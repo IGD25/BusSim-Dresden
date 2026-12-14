@@ -1,0 +1,178 @@
+# Bus-Simulator Dresden: Agenda
+
+Stand: 14.12.2026, Version 22. Neu: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 18, 21, 22b, 22 und 22c, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 19, 20 und 23.
+
+## Entschieden
+
+- **Rahmen:** Klassenprojekt für mehr Spaß im Unterricht, kein privates Nebenprojekt. Die Frage nach einer Pausierung entfällt.
+- **Eine offene Karte für alle:** Keine Modus-Auswahl, kein Wettbewerb, keine Runden, keine Live-Rangliste. Jeder fährt mit seinem eigenen Geld. LAN bis 12 Spieler.
+- **Spielprinzip:** Freies Fahren durch Dresden mit zufälligen Haltestellen. Mit L kann man stattdessen eine echte Buslinie fahren.
+- **Buslinien (umgesetzt):** 61 Tharandter Straße – Fernsehturm (36/35 Halte, 19,2 km), 63 Tharandter Straße – Körnerplatz (39 Halte, 16,3 km), 85 Löbtau Süd – Striesen (27/28 Halte, 11 km), 62 Löbtau Süd – Johannstadt (21/22 Halte, 8 km). Jeweils beide Richtungen, Halte und Weg aus OpenStreetMap.
+- **Karte (umgesetzt):** vom Altmarkt aus 3,0 km nach Westen, 5,6 km nach Osten, 2,8 km nach Norden und 4,4 km nach Süden. Dazu ein Streifen im Osten für die 61 (bis 9,3 km östlich, 1,5 km nach Norden und Süden).
+- **Lenkung (umgesetzt):** Einstellung „Lenkung“ mit drei Stufen, Standard Normal (Querbeschleunigung 3, 5 oder 7 m/s²). Der KI-Gegner lenkt so gut wie der Spieler.
+- **Extra-Turbo (umgesetzt):** Nitro bei 18 bis 22 km/h zünden: 3 Sekunden doppelte Nitro-Kraft ohne Tankverbrauch, Meldung „PERFEKT! EXTRA-TURBO“.
+- **Rennfelder (umgesetzt, Etappe 21):** 9 Felder, jedes mit eigenem Ziel (Liste in Etappe 21). Blau = organisiert (Preis 1.000 €), Rot = illegal (200 € Einsatz). Am Ring und auf der Karte steht das Ziel.
+- **Rennstart (umgesetzt):** Zum Countdown stehen alle Teilnehmer und der KI-Gegner am selben Punkt mit derselben Richtung und demselben Weg. Bis sie sich um 14 m getrennt haben, fahren sie durcheinander durch (Geisterstart). Das gilt auch im Ring vor dem Start und im Ziel nach dem Rennen.
+- **Einladung (umgesetzt):** Im LAN lädt Taste I alle Mitspieler zum Rennen ein: in das Feld, in dem man steht, sonst in das nächste (man wird selbst dorthin gesetzt). Die anderen sehen 20 Sekunden lang „… lädt zum Rennen ein. J = annehmen“. Mit J steht man sofort mit im Ring. Danach startet das Rennen wie gewohnt.
+- **Lackierungen (umgesetzt):** 20 eigene Designs ohne Marken, von 0 € bis 8.000 €. Neu ist eine Modellreihe im Stil der Autoklassen: Kompakt Rot, Mittelklasse Silber (im Stil der C-Klasse, so gewünscht), Business Blau, Oberklasse Schwarz, Gelände Oliv, Sport Mattgrau und Elektro Weiß. Dazu kommen Tarnmuster, Flammen und Neon. Keine Sterne, Logos oder echten Modellnamen.
+- **Fußgänger:** Angefahrene Fußgänger fallen um und bleiben liegen. Sonst passiert nichts: kein Geldabzug, der Haltestellen-Bonus bleibt. Eventuell erscheint ein roter Kreis um die Person (Vorschlag: ja, als Markierung am Boden).
+- **Höchstgeschwindigkeit:** 120 km/h ohne Nitro. Mit Nitro bis 150 km/h, solange der Tank reicht.
+- **Wenden im Schritttempo:** Der Bus dreht sich im Stand auf der Stelle, etwa 180° in 3 Sekunden.
+- **Haltestellen als Hauptquelle für Geld:** Anhalten unter 4 m/s, im Radius von 12 m, für 2 Sekunden. Echte Dresdner Haltestellen aus OpenStreetMap.
+- **Karte:** M öffnet die große Karte mit Zoom, Verschieben und Rechtsklick zum Bus. Mitspieler, alle Rennfelder mit Ziel, bei Linienfahrt der ganze Linienweg, im Rennen das Ziel.
+- **Keine Wetten.**
+- **Rennbeginn:** Sobald mindestens 2 Spieler im selben Rennfeld stehen, startet ein Countdown. Wer zuerst am Ziel des Feldes ankommt, gewinnt. Allein startet nach 6 s ein KI-Gegner.
+- **Nitro:** Tank, der sich beim Fahren füllt. Shift hält Nitro, der Tank leert sich in 10 s.
+- **Bremsen:** Betriebsbremse 3,5 m/s² bei 50 km/h, steigt bis 7 m/s² bei 120 km/h. Handbremse (Leertaste) 9 m/s². Beide brechen Nitro ab.
+- **Einnahmen:** Haltestellen-Ziele, Linienhalte, Linien-Bonus, gefahrene Strecke, Rennpreise. Aufträge sind noch nicht gebaut.
+- **Ausgaben:** Reparaturen, Lackierungen, Einsätze bei illegalen Rennen.
+- **Schaden:** Front, Seite, Heck, Motor einzeln, als Seitengrafik und am Modell.
+- **Werkstatt:** T im Stand. Reparatur kostet Geld nach Schadenshöhe. Von dort geht es auch in die Lackiererei.
+- **Speicherstand:** Das Konto liegt als Datei auf dem eigenen PC (konto.json), auch mit der gewählten Lenkung.
+- **Verkehr:** Anzahl der KI-Autos und Fußgänger wird einstellbar (Etappe 20).
+- **Gelände:** Die Stadt bekommt echte Höhen, also Berg und Tal (Etappe 23).
+- **Basis:** das Repository `BusSim-Dresden`: Godot-Projekt in `godot/`, Python-Werkzeuge in `tools/osm/`, Doku in `docs/`, Hinweise für Claude Code in `CLAUDE.md`. Die Kartenkacheln liegen nicht im Git (eigenes ZIP oder neu bauen, siehe README).
+- **Arbeitsweise:** Je Befehl eine oder mehrere Etappen, Schritte so klein, dass sie in eine Unterrichtsstunde passen.
+
+## Netzwerk-Architektur (Hybrid, umgesetzt)
+
+- **Jeder rechnet seine Welt selbst:** eigener Bus, eigener KI-Verkehr, eigene Fußgänger und Straßenbahnen.
+- **Zustände werden verteilt:** Position, Richtung, Tempo, Lenkung, Schaden, Nitro an/aus, Extra-Turbo, Nummer des Rennfeldes, Kontostand und Linie gehen 15-mal pro Sekunde an alle. Fremde Busse werden 120 ms verzögert und dadurch glatt gezeigt.
+- **Vollvernetzung:** Broadcast auf UDP 7789, ENet auf UDP 7788. Von zwei Rechnern verbindet sich der mit der kleineren Kennung. Jede ausgehende Verbindung hat ihren eigenen kleinen ENet-Host.
+- **Spieler-Nummer:** kleinste freie Nummer 1 bis 12.
+- **Rennen im Netz:** Ein Rennen gilt für ein Feld (Nummer 1 bis 9). Rennhost zufällig unter den Teilnehmern, Zeitabgleich über 5 Pings, Countdown 7 s. Startpunkt, Richtung und Weg berechnet jeder Rechner selbst aus denselben Kartendaten, deshalb sind sie überall gleich.
+- **Einladung:** eine Nachricht an alle mit Feldnummer und Name. Wer annimmt, setzt seinen eigenen Bus ins Feld. Mehr braucht das Netz nicht.
+- **Bus gegen Bus:** rechnet der Spieler mit der kleineren Nummer (unter 1,5 m/s kein Schaden). Durchlässige Busse (Geisterstart) zählen nicht.
+- **Ausfall:** Wer das Spiel beendet, meldet sich ab. Bei einem Absturz merkt ENet das nach 10 bis 30 s.
+- **Linien im Netz:** Mitspieler sehen an deinem Bus „63  Körnerplatz“, in freier Fahrt „Sonderfahrt“.
+- **Gemischte Versionen:** Alle müssen dieselbe EXE haben. Ältere EXEs verstehen die Feldnummern nicht.
+
+## Offen
+
+1. **Lenkung:** Passt Normal als Standard, oder soll es Sportlich sein?
+2. **Extra-Turbo:** Passen Fenster (18 bis 22 km/h), Dauer (3 s) und Stärke (doppelt)?
+3. **Rennstart:** Gefällt der Geisterstart, oder lieber eine Startaufstellung nebeneinander?
+4. **Rennfelder:** Passen Orte und Ziele? Sollen mehr Felder organisiert (blau) statt illegal sein? Jetzt sind 2 blau und 7 rot.
+5. **Entwicklungsrechner:** Welcher Rechner ist dein privater? Dort Godot 4.6.2 (mit Export-Vorlagen) und Python einrichten (README).
+6. **Bestätigung der Standardwerte** (siehe Vorschläge): Renderer, Rennpreise, Einsatz, Abbruchregeln, Reparatur ohne Zeit, Linien-Bonus, Preise der Lackierungen.
+7. **Buslinien:** Fahrplan und Pünktlichkeit oder ohne (jetzt: ohne)?
+8. **Höhendaten:** siehe „Höhendaten besorgen“.
+9. **Verkehr:** Wie viele Autos und Fußgänger sollen höchstens möglich sein?
+10. **Nitro-Effekt:** Stärke im Test prüfen, eventuell Schalter „Kamerawackeln aus“.
+11. **Leistung der größeren Karte:** Bildrate auf den Schul-PCs messen (Testliste).
+
+## Vorschläge von Claude (umgesetzt, noch nicht bestätigt)
+
+Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar ist. Geldwerte stehen in `godot/economy.gd`, Lenkstufen und Extra-Turbo in `godot/bus.gd`, Rennfelder in `godot/race.gd` (FIELD_DEFS), Lackierungen in `godot/skins.gd`.
+
+- **Renderer:** Forward+, bei Problemen automatisch der einfachere Modus (OpenGL).
+- **Geld:** Startgeld 500 €, Haltestelle 100 €, Bonus 50 € ohne Unfall, Fahrgeld 1 € je 100 m, Reparatur 1,5 € je Prozent. Die Strafe für Fußgänger (bisher 100 €) fällt mit Etappe 20 weg.
+- **Linien:** Jeder Linienhalt bringt 100 € plus 50 € ohne Unfall, die ganze Linie 500 € Bonus. Die 63 bringt damit 6.200 € in etwa einer halben Stunde.
+- **Rennen:** Organisiert 1.000 € Preis, illegal 200 € Einsatz je Fahrer. Gegen die KI: 300 € Preis bzw. 200 € gegen 200 €.
+- **Abbruch:** Wer aufgibt oder die Verbindung trennt, bekommt seinen Einsatz nicht zurück. Fällt der Rennhost aus, bekommen alle ihren Einsatz zurück. Nach 10 Minuten ohne Ziel wird abgebrochen.
+- **Rennfeld-Sperre:** 15 Sekunden nach einem Rennen reagieren Rennfelder nicht, weil manche Ziele neben einem anderen Feld liegen (zum Beispiel Hauptbahnhof und Postplatz).
+- **Einladung:** gilt 20 Sekunden.
+- **Geisterstart:** endet bei 14 m Abstand, frühestens 1,5 s nach „LOS“.
+- **Lackierungen:** Preise 0 € bis 8.000 €. Modellreihe: Kompakt 1.500 €, Mittelklasse 2.500 €, Elektro 3.000 €, Business 3.500 €, Gelände 4.000 €, Sport 5.000 €, Oberklasse 6.000 €. Tarnmuster 2.000 €, Flammen 3.200 €, Neon 4.000 €.
+- **Reparatur:** kostet Geld, aber keine Zeit.
+- **Sichtweite der Gebäude:** Niedrig 1.700 m, Mittel 2.500 m, Hoch 3.500 m, Ultra unbegrenzt.
+- **Baustellen und Busspuren:** werden als normale Straßen gebaut (zum Beispiel die Nossener Brücke für die 61).
+- Schaltung (Gänge) und Aufträge: noch nicht umgesetzt.
+
+## Etappen
+
+| # | Etappe | Ergebnis, das man prüfen kann | Umfang |
+|---|---|---|---|
+| 0 bis 14 | Grundspiel (erledigt) | Fahrmodell, Schaden, Nitro, Wirtschaft, Grafik, Lackierungen, Speicherstand, Karte, LAN, Rennen, Lasttest, Menüs | |
+| 15 | Schul-Test und EXE (teilweise) | EXE und Anleitung für die Lehrkraft fertig; Klassenraumtest fehlt (macht Kjell mit der Testliste) | M |
+| 16 | Grafik-Durchgang (erster Teil erledigt) | Tageszeiten, Regen, Straßenbahnen, Fahrerplatz, Geräusche | M |
+| 17 | Nitro-Effekt (erledigt) | Bildwinkel, Kameraruck, Tempostreifen, blaue Flammen, Zischen | S |
+| 18 | Extra-Turbo (erledigt) | Zündung bei 18 bis 22 km/h. Test `--test-sweetspot` | S |
+| – | Rennstart (erledigt) | Alle am selben Punkt, Geisterstart | S |
+| – | Lenkung (erledigt) | Drei Stufen, Test `--test-lenkung` | S |
+| 19 | Freie Kamera | Rechte Maustaste: umschauen. Im Fahrerplatz Kopf drehen, hinter dem Bus um den Bus kreisen, Mausrad für den Abstand. Loslassen: Blick zurück nach vorn | S |
+| 20 | Verkehr einstellbar, Fußgänger fallen um | Regler für Autos und Fußgänger, MultiMesh. Fußgänger fallen um, roter Kreis, kein Geldabzug. Bildrate gemessen | M |
+| 21 | Mehr Rennfelder (erledigt) | 9 Felder mit eigenem Ziel. Test `--test-rennfelder`: Weg zu jedem Ziel, KI fährt ihn ab. LAN-Rennen mit Bots am Postplatz, KI-Rennen am Körnerplatz | M |
+| – | Einladung (erledigt) | I lädt alle ein, J nimmt an. Test mit 3 Bots: Einladung, beide nehmen an, Rennen mit 3 Teilnehmern startet | S |
+| – | Lackierungen (erledigt) | 20 Lackierungen, 6 neue Muster im Lack-Shader. Screenshot aller Lackierungen (`--skin-galerie`) | S |
+| 22b | Karte erweitern (erledigt) | Karte bis zur Südhöhe und zum Körnerplatz | L |
+| 22 | Buslinien (erledigt) | 63, 85, 62 in beiden Richtungen. Test `--test-linien` | L |
+| 22c | Karte nach Osten, Linie 61 (erledigt) | Bis Bühlau, Gönnsdorf, Pappritz, Fernsehturm. Linie 61 | M |
+| – | Repository (erledigt) | Alles als Ordner mit Git, README und CLAUDE.md. Auf einem frischen Stand geprüft: Import, Tests, Stadt-Neubau | S |
+| 23 | Gelände mit Höhen | Boden, Straßen, Gebäude, Bäume und Verkehr folgen dem Gelände. Bus bergauf langsamer, bergab schneller | L |
+
+Umfang: S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
+
+**Reihenfolge:** Als Nächstes 19 (freie Kamera) und 20 (Verkehr, Fußgänger). Zum Schluss 23, sobald die Höhendaten da sind. Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet.
+
+## Etappen im Detail
+
+**21 Rennfelder (umgesetzt).** Gemessen mit `--test-rennfelder` (Weg laut Straßennetz, Zeit der KI mit 61 km/h Höchsttempo, ohne Verkehr):
+
+| # | Art | Start → Ziel | Weg | KI |
+|---|---|---|---|---|
+| 1 | organisiert | Hauptbahnhof → Albertplatz | 3,6 km | 4:16 |
+| 2 | illegal | Hauptbahnhof → Albertplatz | 4,0 km | 4:48 |
+| 3 | illegal | Albertplatz → Hauptbahnhof | 4,3 km | 5:04 |
+| 4 | illegal | Postplatz → Straßburger Platz | 1,8 km | 2:11 |
+| 5 | illegal | Großer Garten → Postplatz | 2,3 km | 2:36 |
+| 6 | illegal | Löbtau (Ebertplatz) → Altmarkt | 3,8 km | 4:14 |
+| 7 | illegal | Körnerplatz → Bühlau | 3,3 km | 3:43 |
+| 8 | illegal | Südhöhe → Hauptbahnhof | 2,4 km | 2:37 |
+| 9 | organisiert | Schillerplatz → Pirnaischer Platz | 4,9 km | 5:29 |
+
+Körnerplatz → Fernsehturm wäre wegen der Straßenführung 7,5 km lang geworden, deshalb endet dieses Rennen in Bühlau. Am Ring steht zum Beispiel „Illegales Rennen: Postplatz → Straßburger Platz“ und der Einsatz. Die große Karte zeigt alle Felder mit ihrem Ziel. Nach der Zieleinfahrt bleiben die Busse durchlässig, bis sie getrennt sind.
+
+**Einladung (umgesetzt).** Taste I im LAN: Einladung an alle Mitspieler. Steht man nicht in einem Rennfeld, wird man ins nächste gesetzt. Die anderen hören einen Gong und sehen oben die Einladung mit Feld und Restzeit. Taste J setzt den eigenen Bus in die Mitte des Rings. Busse im Ring sind durchlässig. Dann gilt das Übliche: 2 Sekunden stehen, Countdown, gemeinsamer Start. Bei illegalen Feldern braucht man 200 € Einsatz.
+
+**Lackierungen (umgesetzt).** Neue Muster im Lack-Shader: Limousine (Chromlinie unter den Fenstern, dunkler Schweller mit Chromkante), Gelände, Flammen, Tarnmuster, Neon (leuchtende Linien) und Elektro (blaues Lichtband). Am Bus ist ein großer Teil der Seite Fensterband, Muster wirken deshalb vor allem unten, am Heck und auf dem Dach.
+
+**Repository (umgesetzt).** `BusSim_Dresden_Komplett.zip` (118 MB) enthält den Ordner `BusSim-Dresden` mit Git-Verlauf (ein Start-Commit), `README.md`, `CLAUDE.md`, Godot-Projekt mit allen 273 Kartenkacheln, Python-Werkzeugen mit relativen Pfaden, OSM-Ausschnitt (11 MB) und Linien-Rohdaten. Die Kacheln sind im Ordner, aber nicht im Git (zu groß für GitHub, per `.gitignore` ausgeschlossen). Der große Sachsen-Auszug ist nicht dabei (Geofabrik, siehe README).
+
+**19 Freie Kamera.** Rechte Maustaste zum Umschauen, Mausrad für den Abstand hinter dem Bus. Zusätzlich Q und E für einen kurzen Blick nach links und rechts. Lässt man los, dreht die Kamera sanft zurück.
+
+**20 Verkehr und Fußgänger (Vorschlag).** Autos 0 bis 300 (Standard 120 statt 60), Fußgänger 0 bis 300 (Standard 120 statt 40). Fußgänger gehen auch über Zebrastreifen. Beim Anfahren kippen sie um und bleiben liegen, mit rotem Kreis, ohne Geldabzug. Umgefallene Fußgänger verschwinden etwa 150 m hinter dem Bus.
+
+**23 Gelände mit Höhen.** Größte Etappe: Bodenflächen, Straßen, Gehwege, Gebäude, Bäume, Laternen, Straßenbahnen, Autos, Fußgänger, Physik und Kamera müssen die Höhe kennen. Die 63 fährt hinauf zur Südhöhe, die 61 vom Körnerplatz hinauf nach Bühlau, das Rennen 7 ist dann ein Bergrennen.
+
+## Höhendaten besorgen
+
+Die Höhendaten gibt das Landesamt für Geobasisinformation Sachsen (GeoSN) kostenlos als offene Daten heraus, im Portal „Offene Geodaten“ unter www.geodaten.sachsen.de, Bereich Höhenmodelle:
+
+- **DGM20:** ein Höhenpunkt alle 20 m, Textdatei (XYZ), Kacheln 2 × 2 km. Klein und für das Spiel ausreichend. Damit beginnen.
+- **DGM1:** ein Punkt pro Meter, XYZ oder GeoTIFF, Kacheln 1 × 1 km oder 2 × 2 km. Viel genauer, aber deutlich größere Dateien.
+
+Gebiet in Koordinaten (ETRS89 UTM 33), bei 2-km-Kacheln:
+
+- Hauptteil: Rechtswert 408 bis 418 km, Hochwert 5650 bis 5660 km, also 25 Kacheln.
+- Erweiterung im Osten: Rechtswert 418 bis 422 km, Hochwert 5654 bis 5658 km, also 4 weitere Kacheln (418/5654, 418/5656, 420/5654, 420/5656).
+
+Der Kachelname enthält die linke untere Ecke in Kilometern. Der Altmarkt liegt bei etwa 411,7 / 5656,2 (Kachel 410/5656), der Fernsehturm bei etwa 418,9 / 5654,9 (Kachel 418/5654). Im Repository gehören die Dateien nach `tools/osm/data/dgm/` (Ordner bei Bedarf anlegen).
+
+Quellenangabe im Spiel: „Geodaten Sachsen“ (Datenlizenz Deutschland – Namensnennung – Version 2.0).
+
+## Tests
+
+Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <Schalter>`):
+
+- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder). Neu geplant: Fußgänger-Umfallen (20), Steigung (23).
+- Netz mit Bots: `--bot --name=X --field=1..9 --at-field`, dazu `--stats`, `--quit-after`, `--leave-if-host`, `--leave-in-race`, `--park`, `--no-jitter`, `--linie=85`, `--einladen-nach=10` (Bot lädt alle ein), `--einladung-annehmen` (Bot nimmt jede Einladung an).
+- Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie`. Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
+
+## Werkzeuge
+
+- Die Stadt baut `tools/osm/build_city.py` aus dem OSM-Ausschnitt `tools/osm/data/dresden_cut3.osm.pbf` (ca. 3 Minuten). Die Kartenfläche steht als Liste von Rechtecken (AREAS) oben im Skript. Den Ausschnitt schneidet `tools/osm/cut.py` aus dem Sachsen-Auszug.
+- Linien: `tools/osm/lines_extract.py` (braucht den Sachsen-Auszug) und `tools/osm/lines_build.py`. Nach jedem Neubau der Stadt muss `lines_build.py` noch einmal laufen.
+- Shader: Fassaden, Dächer, Boden, Wasser, Himmel, Laub, Ampeln, Buslack (14 Muster), Nitro-Flamme, Nitro-Bildeffekt.
+
+## Risiken
+
+- **Noch kein Test auf echter Hardware und mit vielen echten Spielern:** Rennfelder, Einladung und Geisterstart sind nur mit Bots auf einem Rechner getestet.
+- **Größe und Leistung:** 5,0 Mio. Dreiecke, EXE 277 MB, ZIP 200 MB. Die Bildrate auf den Schul-PCs ist unbekannt.
+- **Höhendaten (23):** Ohne die Daten keine Etappe 23.
+- **EXE-Download:** Die Claude-App lässt .exe-Dateien nicht herunterladen. EXE als ZIP verschicken oder direkt in den Downloads-Ordner legen, wenn der PC mit der Claude-Desktop-App verbunden ist.
+- **Gemischte Versionen im LAN:** Alle brauchen dieselbe EXE.
+- **Zwei Arbeitsorte:** Wird in Claude Code weitergearbeitet, ist das Repository der aktuelle Stand. Änderungen nicht parallel in einer anderen Kopie machen, sonst laufen die Stände auseinander.
+- **Firewall und SmartScreen:** siehe Anleitung für die Lehrkraft.
+- **Marken:** Die Modellreihe ist nur im Stil der Autoklassen gestaltet, ohne Logos und Namen.
+- **Grafik und Perfektionismus:** Ein AAA-Look ist mit diesem Aufbau nicht erreichbar. Weitere Grafik nur mit festem Zeitbudget.

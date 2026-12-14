@@ -1,0 +1,2916 @@
+extends Node3D
+## Bus Simulator Dresden: frei durch die echte Innenstadt fahren.
+## Ziele sind echte Haltestellen aus OpenStreetMap. Geld gibt es für Haltestellen, Strecke und Rennen.
+## Im LAN fahren bis zu 12 Spieler in derselben Stadt (Vollvernetzung, siehe net.gd).
+
+const CityScript = preload("res://city.gd")
+const TrafficScript = preload("res://traffic.gd")
+const BusScript = preload("res://bus.gd")
+const ECON = preload("res://economy.gd")
+const GfxScript = preload("res://gfx.gd")
+const NetScript = preload("res://net.gd")
+const RaceScript = preload("res://race.gd")
+const Skins = preload("res://skins.gd")
+const Account = preload("res://account.gd")
+const BusModel = preload("res://bus_model.gd")
+const AI = preload("res://ai_driver.gd")
+const Veh = preload("res://vehicles.gd")
+const Sound = preload("res://sound.gd")
+const LinesScript = preload("res://lines.gd")
+
+const MAX_LIFE := 100.0
+const STOP_RADIUS := 12.0
+const STOP_SPEED := 4.0
+const STOP_TIME := 2.0
+const CAR_HIT_X := 2.4
+const CAR_HIT_Z := 6.0
+const PED_HIT_X := 2.2
+const PED_HIT_Z := 5.5
+const PART_NAMES := {"front": "Front", "seite": "Seite", "heck": "Heck", "motor": "Motor"}
+const ACCENT := Color(1.0, 0.78, 0.15)
+const PANEL_BG := Color(0.07, 0.085, 0.11, 0.92)
+const MAP_MIN := 300.0
+const MAP_MAX := 14000.0
+
+const ST_MENU := 0
+const ST_ROUND := 1
+const ST_SHOP := 2
+const ST_PAUSE := 3
+
+var state := ST_MENU
+var city
+var traffic
+var bus
+var net
+var race
+var gfx
+var snd
+var cam: Camera3D
+var mini_vp: SubViewport
+var mini_cam: Camera3D
+var big_vp: SubViewport
+var big_cam: Camera3D
+var beacon: MeshInstance3D
+var acc: Dictionary = {}
+var no_save := false
+var money: float = ECON.START_MONEY
+var stops_done := 0
+var clean := true
+var seen_impacts := 0
+var next_stop := -1
+var dwell := 0.0
+var toast_t := 0.0
+var save_t := 20.0
+var km_acc := 0.0
+var lan := false
+var cam_mode := 0
+var lines                      # Buslinien (lines.gd)
+var line_panel: Control
+var test_lines := false       # --test-linien
+var line_runs := 0            # ganze Linien in dieser Sitzung (für Tests)
+var arg_line := ""            # --linie=63: Linie 63 direkt starten (Richtung 1: --linie=63/2)
+# Nitro-Effekt (Etappe 17)
+var nitro_fx := 0.0           # 0 = aus, 1 = voll (Bildwinkel, Streifen, Zittern)
+var nitro_kick := 0.0         # Zündstoß, klingt in gut 0,5 s ab
+var seen_ign := 0             # zuletzt gesehene Zündung des Busses
+var fov_base := 68.0
+var shake_t := 0.0
+var force_nitro_fx := false   # --nitro-fx: Effekt für Screenshots dauerhaft an
+var force_turbo_fx := false   # --turbo-fx: zusätzlich Extra-Turbo-Anzeige
+var fx_rect: ColorRect
+var lbl_perfect: Label
+var perfect_t := 0.0
+var seen_supers := 0
+var super_k := 0.0
+var fx_mat: ShaderMaterial
+var fps_on := false
+var street_t := 0.0
+var night_t := 0.0
+var map_center := Vector2.ZERO
+var map_size := 2400.0
+var map_center_arg := Vector2.INF   # nur für Screenshots
+var open_lines_menu := false
+var skin_gallery := false    # --skin-galerie: alle Lackierungen nebeneinander (für Screenshots)
+var invite_after := -1.0     # Bots: nach so vielen Sekunden alle einladen
+var auto_accept := false     # Bots: Einladungen sofort annehmen
+var map_dirty := true
+var map_drag := false
+var big_map := false
+var chat_open := false
+var chat_lines: Array = []
+var list_open := false
+var full_warned := false
+
+# Oberfläche
+var hud: CanvasLayer
+var ui: Control
+var theme_main: Theme
+var lbl_money: Label
+var lbl_stops: Label
+var lbl_target: Label
+var lbl_street: Label
+var lbl_toast: Label
+var lbl_race: Label
+var lbl_fps: Label
+var lbl_hint: Label
+var lbl_chat: Label
+var chat_edit: LineEdit
+var player_list: Label
+var speedo: Control
+var mini_rect: TextureRect
+var mini_over: Control
+var dmg_icon: Control
+var life_bar: ProgressBar
+var big_root: Control
+var big_rect: TextureRect
+var big_over: Control
+var top_box: Control
+var menu_panel: Control
+var menu_info: Label
+var name_edit: LineEdit
+var pause_panel: Control
+var pause_giveup: Button
+var tut_panel: Control
+var set_panel: Control
+var set_quality: OptionButton
+var set_time: OptionButton
+var set_weather: OptionButton
+var set_steer: OptionButton
+var set_volume: HSlider
+var set_back_to := 0
+var garage_panel: Control
+var garage_list: ItemList
+var garage_info: Label
+var garage_btn: Button
+var garage_vp: SubViewport
+var garage_model: Node3D
+var garage_paint: ShaderMaterial
+var garage_sel := 0
+var garage_from_shop := false
+var shop_panel: Control
+var shop_icon: Control
+var shop_labels: Dictionary = {}
+var shop_btns: Dictionary = {}
+var shop_money: Label
+var shop_btn_all: Button
+
+# Tests und Messungen
+var auto_start := false
+var auto_drive := false
+var auto_big := false
+var auto_lan := false
+var bot_mode := false
+var lite := false
+var arg_name := ""
+var arg_field := 1
+var arg_quit := 0.0
+var stats_every := 0.0
+var stats_t := 0.0
+var run_t := 0.0
+var frame_times: Array = []
+var bot_drv = null
+var bot_phase := ""
+var leave_host := -1.0
+var at_field := false
+var no_jitter := false
+var park := Vector3.INF
+var look_tram := false
+var open_garage := false
+var leave_race := -1.0
+var shot_path := ""
+var shot_delay := 5.0
+var shot_cam: Array = []
+var shot_cams: Array = []
+var arg_time := -1
+var arg_wet := -1.0
+var gfx_quality := -1
+var test_near_stop := false
+var test_shop := false
+var bench_s := 0.0
+var bench_t := 0.0
+var bench_frames := 0
+var bench_min_fps := 1e9
+var bench_max_dt := 0.0
+var fm_test := ""
+var fm_t := 0.0
+var fm_dist := 0.0
+var fm_prev := Vector3.ZERO
+var fm_max_lat := 0.0
+var fm_money0 := 0.0
+var fm_rot0 := 0.0
+var fm_m50 := false
+var fm_fx_step := 0
+var fm_case := 0
+var fm_cases: Array = []
+var fm_m100 := false
+
+
+func _ready() -> void:
+	randomize()
+	_parse_args()
+	get_tree().set_auto_accept_quit(false)
+	_bind("gas", [KEY_W, KEY_UP])
+	_bind("brake", [KEY_S, KEY_DOWN])
+	_bind("steer_left", [KEY_A, KEY_LEFT])
+	_bind("steer_right", [KEY_D, KEY_RIGHT])
+	_bind("map_toggle", [KEY_M])
+	_bind("pause_game", [KEY_ESCAPE])
+	_bind("reset_bus", [KEY_R])
+	_bind("fps_toggle", [KEY_F3])
+	_bind("repair", [KEY_T])
+	_bind("nitro", [KEY_SHIFT])
+	_bind("handbrake", [KEY_SPACE])
+	_bind("chat", [KEY_ENTER, KEY_KP_ENTER])
+	_bind("players", [KEY_TAB])
+	_bind("camera", [KEY_C])
+	_bind("horn", [KEY_H])
+	_bind("line_menu", [KEY_L])
+	_bind("race_invite", [KEY_I])
+	_bind("race_accept", [KEY_J])
+	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
+	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
+
+	var testing: bool = fm_test != "" or bot_mode or shot_path != "" or bench_s > 0.0 or test_shop or test_near_stop
+	if testing:
+		no_save = true
+		Account.path = "user://konto_test.json"
+		acc = Account.fresh(_pc_name())
+	else:
+		acc = Account.load_account(_pc_name())
+	if arg_name != "":
+		acc["name"] = arg_name
+	money = float(acc["money"])
+	var st: Dictionary = acc["settings"]
+	if gfx_quality < 0:
+		gfx_quality = int(st["quality"])
+	else:
+		st["quality"] = gfx_quality
+	if cam_mode == 0:
+		cam_mode = int(st.get("cam", 0))
+
+	gfx = GfxScript.new()
+	add_child(gfx)
+	gfx.setup(self)
+
+	city = CityScript.new()
+	add_child(city)
+	city.build(gfx_quality, lite)
+	gfx.city = city
+	gfx.apply_quality(gfx_quality, get_viewport())
+	gfx.set_wetness(1.0 if int(st["weather"]) == 1 else 0.0)
+	gfx.set_time_mode(int(st["time"]))
+
+	traffic = TrafficScript.new()
+	if lite:
+		traffic.CAR_COUNT = 0
+		traffic.PED_COUNT = 0
+		traffic.TRAM_COUNT = 0
+	add_child(traffic)
+	traffic.build(city.data["roads"], CityScript.HALF_W)
+	if city.data.has("trams") and not lite:
+		traffic.build_trams(city.data["trams"])
+	traffic.spawn_all(self)
+
+	lines = LinesScript.new()
+	lines.load_data()
+
+	bus = BusScript.new()
+	bus.skin = Skins.by_id(str(acc["skin"]))
+	add_child(bus)
+	bus.position = city.spawn + Vector3(0.0, 1.0, 0.0)
+	bus.rotation.y = city.spawn_yaw
+	bus.set_handling(int(acc["settings"].get("steer", 1)))
+
+	net = NetScript.new()
+	net.world = self
+	add_child(net)
+	net.joined.connect(_on_joined)
+	net.left.connect(_on_left)
+	net.chat_in.connect(_on_chat)
+	net.bus_hit.connect(_on_bus_hit)
+
+	race = RaceScript.new()
+	add_child(race)
+	race.setup(self, net, traffic, city)
+	net.message.connect(race.on_message)
+
+	snd = Sound.new()
+	add_child(snd)
+	snd.setup(self)
+	snd.set_volume(float(st["volume"]))
+
+	cam = Camera3D.new()
+	cam.near = 0.25
+	cam.far = 6000.0
+	cam.fov = 70.0
+	cam.cull_mask = 0xFFFFF & ~GfxScript.LAYER_MAPLIGHT
+	add_child(cam)
+	cam.current = true
+
+	_build_beacon()
+	_build_maps()
+	_build_theme()
+	_build_hud()
+	_build_panels()
+	_show_menu()
+	print("Ladezeit bis Spielstart: %d ms, Arbeitsspeicher %.0f MB" % [Time.get_ticks_msec(), OS.get_static_memory_usage() / 1.0e6])
+	if arg_time >= 0:
+		gfx.set_time_mode(arg_time)
+	if arg_wet >= 0.0:
+		gfx.set_wetness(arg_wet)
+		gfx.set_time_mode(gfx.time_mode)
+	if bot_mode:
+		call_deferred("_bot_start")
+		if arg_line != "":
+			call_deferred("_auto_line")
+	elif auto_lan:
+		call_deferred("_start_lan")
+		if arg_line != "":
+			call_deferred("_auto_line")
+	elif auto_start:
+		call_deferred("_start_round")
+		if arg_line != "":
+			call_deferred("_auto_line")
+	if auto_big:
+		get_tree().create_timer(1.0).timeout.connect(_toggle_map)
+	if open_lines_menu:
+		get_tree().create_timer(1.0).timeout.connect(_open_lines)
+	if skin_gallery:
+		_build_skin_gallery()
+	if open_garage:
+		call_deferred("_open_garage", false)
+	if test_near_stop:
+		call_deferred("_test_near_stop")
+	if test_shop:
+		call_deferred("_test_shop")
+	if auto_drive:
+		Input.action_press("gas")
+	if shot_path != "":
+		get_tree().create_timer(shot_delay).timeout.connect(_take_shot)
+
+
+func _parse_args() -> void:
+	for s in OS.get_cmdline_user_args():
+		if s == "--start":
+			auto_start = true
+		elif s == "--drive":
+			auto_drive = true
+		elif s == "--bigmap":
+			auto_big = true
+		elif s == "--near-stop":
+			test_near_stop = true
+		elif s == "--shop":
+			test_shop = true
+		elif s == "--lan":
+			auto_lan = true
+		elif s == "--bot":
+			bot_mode = true
+			lite = true
+		elif s == "--lite":
+			lite = true
+		elif s.begins_with("--name="):
+			arg_name = s.substr(7)
+		elif s.begins_with("--field="):
+			arg_field = int(s.substr(8))
+		elif s.begins_with("--quit-after="):
+			arg_quit = float(s.substr(13))
+		elif s == "--at-field":
+			at_field = true
+		elif s == "--garage":
+			open_garage = true
+		elif s == "--look-tram":
+			look_tram = true
+		elif s == "--no-jitter":
+			no_jitter = true
+		elif s.begins_with("--park="):
+			var pv := s.substr(7).split(",")
+			park = Vector3(float(pv[0]), 0.0, float(pv[1]))
+		elif s.begins_with("--leave-if-host="):
+			leave_host = float(s.substr(16))
+		elif s.begins_with("--leave-in-race="):
+			leave_race = float(s.substr(16))
+		elif s.begins_with("--stats="):
+			stats_every = float(s.substr(8))
+		elif s.begins_with("--bench="):
+			bench_s = float(s.substr(8))
+		elif s == "--test-fahrmodell":
+			fm_test = "start"
+		elif s == "--test-schaden":
+			fm_test = "dmg_start"
+		elif s == "--test-nitro":
+			fm_test = "nitro_start"
+		elif s == "--test-flammen-netz":
+			fm_test = "rflame_start"
+		elif s == "--test-geld":
+			fm_test = "geld_start"
+		elif s == "--test-weg":
+			fm_test = "path_start"
+		elif s == "--test-konto":
+			fm_test = "konto_start"
+		elif s.begins_with("--shot="):
+			shot_path = s.substr(7)
+		elif s.begins_with("--shot-after="):
+			shot_delay = float(s.substr(13))
+		elif s.begins_with("--cam="):
+			var v := s.substr(6).split(",")
+			if v.size() == 6:
+				shot_cams.append([Vector3(float(v[0]), float(v[1]), float(v[2])), Vector3(float(v[3]), float(v[4]), float(v[5]))])
+		elif s.begins_with("--cam-bus="):
+			# wie --cam, aber in Bus-Koordinaten (x rechts, y hoch, z nach hinten)
+			var v := s.substr(10).split(",")
+			if v.size() == 6:
+				shot_cams.append([Vector3(float(v[0]), float(v[1]), float(v[2])), Vector3(float(v[3]), float(v[4]), float(v[5])), true])
+		elif s.begins_with("--time="):
+			arg_time = int(s.substr(7))
+		elif s.begins_with("--wet="):
+			arg_wet = float(s.substr(6))
+		elif s.begins_with("--quality="):
+			gfx_quality = int(s.substr(10))
+		elif s.begins_with("--cammode="):
+			cam_mode = int(s.substr(10))
+		elif s == "--nitro-fx":
+			force_nitro_fx = true
+		elif s == "--turbo-fx":
+			force_nitro_fx = true
+			force_turbo_fx = true
+		elif s == "--test-linien":
+			fm_test = "lines_start"
+		elif s == "--test-lenkung":
+			fm_test = "lenk_start"
+		elif s == "--test-sweetspot":
+			fm_test = "sweet_start"
+		elif s == "--test-rennfelder":
+			fm_test = "fields_start"
+		elif s.begins_with("--linie="):
+			arg_line = s.substr(8)
+		elif s == "--linienmenue":
+			open_lines_menu = true
+		elif s == "--skin-galerie":
+			skin_gallery = true
+		elif s.begins_with("--einladen-nach="):
+			invite_after = float(s.substr(16))
+		elif s == "--einladung-annehmen":
+			auto_accept = true
+		elif s.begins_with("--map-size="):
+			map_size = float(s.substr(11))
+		elif s.begins_with("--map-center="):
+			var mc := s.substr(13).split(",")
+			map_center_arg = Vector2(float(mc[0]), float(mc[1]))
+
+
+func _pc_name() -> String:
+	var n: String = OS.get_environment("USERNAME")
+	if n == "":
+		n = OS.get_environment("USER")
+	if n == "" or n == "root":
+		n = OS.get_environment("COMPUTERNAME")
+	return n if n != "" else "Fahrer"
+
+
+func _bind(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+
+func _take_shot() -> void:
+	if shot_cams.is_empty():
+		for _f in range(3):
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	else:
+		for i in range(shot_cams.size()):
+			shot_cam = shot_cams[i]
+			for _f in range(4):
+				await RenderingServer.frame_post_draw
+			var p: String = shot_path.get_basename() + "_%d.png" % i
+			get_viewport().get_texture().get_image().save_png(p)
+	print("Bild: %d Draw Calls, %.2f Mio. Dreiecke, Grafikspeicher %.0f MB" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1.0e6])
+	print("Schnappschuss: Geld %d €, Haltestellen %d, Leben %d, Tempo %.1f m/s, Pos (%.0f, %.0f)" % [int(money), stops_done, int(bus.life), bus.speed, bus.position.x, bus.position.z])
+	get_tree().quit()
+
+
+## Konto ------------------------------------------------------------------------
+
+func save_now() -> void:
+	acc["money"] = money
+	if not no_save:
+		Account.save_account(acc)
+
+
+func stat_add(key: String, v: float) -> void:
+	var s: Dictionary = acc["stats"]
+	s[key] = float(s.get(key, 0.0)) + v
+
+
+## Welt ---------------------------------------------------------------------------
+
+func _build_beacon() -> void:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.2
+	cyl.bottom_radius = 1.2
+	cyl.height = 60.0
+	beacon = MeshInstance3D.new()
+	beacon.mesh = cyl
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.85, 0.2, 0.35)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beacon.material_override = m
+	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon.visible = false
+	add_child(beacon)
+
+
+func _build_maps() -> void:
+	mini_vp = SubViewport.new()
+	mini_vp.size = Vector2i(320, 320)
+	mini_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	mini_vp.msaa_3d = Viewport.MSAA_DISABLED
+	add_child(mini_vp)
+	mini_cam = Camera3D.new()
+	mini_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	mini_cam.size = 300.0
+	mini_cam.far = 3000.0
+	mini_cam.near = 1.0
+	mini_cam.environment = gfx.env_flat
+	mini_cam.cull_mask = 1 | GfxScript.LAYER_MAPLIGHT | 16
+	mini_vp.add_child(mini_cam)
+	mini_cam.current = true
+
+	big_vp = SubViewport.new()
+	big_vp.size = Vector2i(1024, 1024)
+	big_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	big_vp.msaa_3d = Viewport.MSAA_2X
+	add_child(big_vp)
+	big_cam = Camera3D.new()
+	big_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	big_cam.size = map_size
+	big_cam.far = 4000.0
+	big_cam.near = 1.0
+	big_cam.environment = gfx.env_flat
+	big_cam.cull_mask = 1 | GfxScript.LAYER_MAPLIGHT
+	big_cam.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	big_vp.add_child(big_cam)
+	big_cam.current = true
+
+
+## Oberfläche ---------------------------------------------------------------------
+
+func _sb(col: Color, radius: int = 8, margin: int = 10, border := Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(margin)
+	if bw > 0:
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+	return sb
+
+
+func _build_theme() -> void:
+	theme_main = Theme.new()
+	theme_main.default_font_size = 18
+	theme_main.set_stylebox("panel", "PanelContainer", _sb(PANEL_BG, 12, 20))
+	theme_main.set_stylebox("normal", "Button", _sb(Color(0.16, 0.18, 0.22), 8, 10))
+	theme_main.set_stylebox("hover", "Button", _sb(Color(0.24, 0.27, 0.32), 8, 10, ACCENT, 2))
+	theme_main.set_stylebox("pressed", "Button", _sb(Color(0.3, 0.26, 0.1), 8, 10, ACCENT, 2))
+	theme_main.set_stylebox("disabled", "Button", _sb(Color(0.12, 0.13, 0.15), 8, 10))
+	theme_main.set_stylebox("focus", "Button", _sb(Color(0, 0, 0, 0), 8, 10, ACCENT, 2))
+	theme_main.set_color("font_color", "Button", Color(0.95, 0.95, 0.95))
+	theme_main.set_color("font_hover_color", "Button", ACCENT)
+	theme_main.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.5))
+	theme_main.set_stylebox("normal", "LineEdit", _sb(Color(0.12, 0.13, 0.16), 6, 8))
+	theme_main.set_stylebox("focus", "LineEdit", _sb(Color(0.12, 0.13, 0.16), 6, 8, ACCENT, 2))
+	theme_main.set_stylebox("normal", "OptionButton", _sb(Color(0.16, 0.18, 0.22), 8, 8))
+	theme_main.set_stylebox("hover", "OptionButton", _sb(Color(0.24, 0.27, 0.32), 8, 8, ACCENT, 2))
+	theme_main.set_stylebox("background", "ProgressBar", _sb(Color(0.1, 0.1, 0.12, 0.8), 5, 0))
+	theme_main.set_stylebox("fill", "ProgressBar", _sb(Color(0.3, 0.85, 0.4), 5, 0))
+	theme_main.set_stylebox("panel", "ItemList", _sb(Color(0.1, 0.11, 0.14), 6, 6))
+	theme_main.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.75))
+	theme_main.set_constant("shadow_offset_x", "Label", 2)
+	theme_main.set_constant("shadow_offset_y", "Label", 2)
+
+
+func _label(parent: Control, fs: int, col := Color(1, 1, 1)) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _anchor(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:
+	c.anchor_left = al
+	c.anchor_top = at
+	c.anchor_right = ar
+	c.anchor_bottom = ab
+	c.offset_left = ol
+	c.offset_top = ot
+	c.offset_right = orr
+	c.offset_bottom = ob
+
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+	# Nitro-Effekt über dem Bild, unter allen Anzeigen: Tempostreifen, Unschärfe am Rand, blauer Rand
+	fx_rect = ColorRect.new()
+	fx_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx_mat = ShaderMaterial.new()
+	fx_mat.shader = load("res://shaders/nitro_fx.gdshader")
+	fx_rect.material = fx_mat
+	fx_rect.visible = false
+	hud.add_child(fx_rect)
+	ui = Control.new()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = theme_main
+	hud.add_child(ui)
+
+	# Oben links: Geld, Haltestellen, Ziel
+	var tp := PanelContainer.new()
+	tp.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.06, 0.08, 0.6), 10, 12))
+	_anchor(tp, 0, 0, 0, 0, 14, 12, 440, 118)
+	tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(tp)
+	top_box = tp
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tp.add_child(vb)
+	lbl_money = _label(vb, 30, ACCENT)
+	lbl_stops = _label(vb, 15, Color(0.85, 0.87, 0.9))
+	lbl_target = _label(vb, 18)
+
+	# Oben rechts: Schaden und Leben
+	dmg_icon = Control.new()
+	dmg_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(dmg_icon, 1, 0, 1, 0, -280, 40, -20, 130)
+	ui.add_child(dmg_icon)
+	dmg_icon.draw.connect(Callable(self, "_draw_damage").bind(dmg_icon))
+	life_bar = ProgressBar.new()
+	life_bar.max_value = MAX_LIFE
+	life_bar.show_percentage = false
+	life_bar.add_theme_stylebox_override("fill", _sb(Color(0.3, 0.85, 0.4), 5, 0))
+	_anchor(life_bar, 1, 0, 1, 0, -270, 16, -20, 30)
+	ui.add_child(life_bar)
+	lbl_fps = _label(ui, 14, Color(0.8, 0.8, 0.8))
+	_anchor(lbl_fps, 1, 0, 1, 0, -420, 134, -20, 154)
+	lbl_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	# Mitte oben: Meldungen und Rennen
+	lbl_toast = _label(ui, 28)
+	_anchor(lbl_toast, 0.5, 0, 0.5, 0, -480, 70, 480, 110)
+	lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_race = _label(ui, 24, Color(1.0, 0.92, 0.6))
+	_anchor(lbl_race, 0.5, 0, 0.5, 0, -520, 16, 520, 56)
+	lbl_race.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Extra-Turbo: große Meldung in der Bildmitte
+	lbl_perfect = _label(ui, 54, Color(1.0, 0.85, 0.2))
+	_anchor(lbl_perfect, 0.5, 0.3, 0.5, 0.3, -500, -40, 500, 40)
+	lbl_perfect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_perfect.add_theme_constant_override("outline_size", 10)
+	lbl_perfect.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.3))
+	lbl_perfect.text = "PERFEKT!  EXTRA-TURBO"
+	lbl_perfect.visible = false
+
+	# Unten links: Tacho
+	speedo = Control.new()
+	speedo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(speedo, 0, 1, 0, 1, 14, -244, 244, -14)
+	ui.add_child(speedo)
+	speedo.draw.connect(_draw_speedo)
+	lbl_hint = _label(ui, 13, Color(0.85, 0.85, 0.85, 0.8))
+	_anchor(lbl_hint, 0, 1, 0, 1, 256, -34, 900, -14)
+	lbl_hint.text = "L Linie   T Werkstatt   M Karte   C Kamera   H Hupe   Esc Menü"
+
+	# Unten Mitte: Straßenname
+	lbl_street = _label(ui, 20, Color(0.95, 0.95, 0.95))
+	_anchor(lbl_street, 0.5, 1, 0.5, 1, -300, -64, 300, -36)
+	lbl_street.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# Unten rechts: runde Mini-Karte
+	mini_rect = TextureRect.new()
+	mini_rect.texture = mini_vp.get_texture()
+	mini_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mini_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_anchor(mini_rect, 1, 1, 1, 1, -254, -254, -14, -14)
+	var mm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment(){ vec2 d = UV - 0.5; float r = length(d); vec4 c = texture(TEXTURE, UV); float edge = 1.0 - smoothstep(0.485, 0.5, r); float ring = smoothstep(0.47, 0.48, r) * (1.0 - smoothstep(0.49, 0.5, r)); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.78, 0.15), ring), edge); }"
+	mm.shader = sh
+	mini_rect.material = mm
+	mini_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(mini_rect)
+	mini_over = Control.new()
+	mini_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(mini_over, 1, 1, 1, 1, -254, -254, -14, -14)
+	ui.add_child(mini_over)
+	mini_over.draw.connect(_draw_mini)
+
+	# Chat links
+	lbl_chat = _label(ui, 17)
+	_anchor(lbl_chat, 0, 0.5, 0, 0.5, 16, -60, 620, 120)
+	lbl_chat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_chat.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Nachricht (Enter sendet, Esc bricht ab)"
+	_anchor(chat_edit, 0, 0.5, 0, 0.5, 16, 128, 560, 164)
+	chat_edit.visible = false
+	chat_edit.max_length = 120
+	chat_edit.text_submitted.connect(_on_chat_submit)
+	ui.add_child(chat_edit)
+
+	# Spielerliste (Tab)
+	player_list = _label(ui, 18)
+	_anchor(player_list, 0.5, 0.5, 0.5, 0.5, -260, -200, 260, 200)
+	player_list.add_theme_stylebox_override("normal", _sb(PANEL_BG, 12, 18))
+	player_list.visible = false
+
+	# Große Karte
+	big_root = Control.new()
+	big_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	big_root.visible = false
+	big_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	big_root.gui_input.connect(_on_map_input)
+	ui.add_child(big_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.04, 0.85)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_root.add_child(dim)
+	big_rect = TextureRect.new()
+	big_rect.texture = big_vp.get_texture()
+	big_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	big_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	big_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_root.add_child(big_rect)
+	big_over = Control.new()
+	big_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_root.add_child(big_over)
+	big_over.draw.connect(_draw_big)
+	var mh := _label(big_root, 15, Color(0.9, 0.9, 0.9))
+	_anchor(mh, 0, 1, 0, 1, 20, -36, 900, -10)
+	mh.text = "Mausrad oder +/-: zoomen   Ziehen: verschieben   Rechtsklick: zum Bus   M: schließen"
+
+
+func _make_panel(title: String, items: Array, width: float = 440.0) -> Control:
+	var root := CenterContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	ui.add_child(root)
+	var pc := PanelContainer.new()
+	root.add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(width, 0)
+	vb.add_theme_constant_override("separation", 10)
+	pc.add_child(vb)
+	var t := Label.new()
+	t.text = title
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", ACCENT)
+	vb.add_child(t)
+	for it in items:
+		var b := Button.new()
+		b.text = it[0]
+		b.custom_minimum_size = Vector2(0, 42)
+		b.pressed.connect(it[1])
+		vb.add_child(b)
+	return root
+
+
+func _panel_box(p: Control) -> VBoxContainer:
+	return p.get_child(0).get_child(0) as VBoxContainer
+
+
+func _build_panels() -> void:
+	# Hauptmenü
+	menu_panel = _make_panel("Bus Simulator Dresden", [])
+	var mv := _panel_box(menu_panel)
+	var sub := Label.new()
+	sub.text = "Freie Fahrt durch die echte Innenstadt"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
+	mv.add_child(sub)
+	var nh := HBoxContainer.new()
+	mv.add_child(nh)
+	var nl := Label.new()
+	nl.text = "Dein Name:"
+	nl.custom_minimum_size = Vector2(110, 0)
+	nh.add_child(nl)
+	name_edit = LineEdit.new()
+	name_edit.text = str(acc["name"])
+	name_edit.max_length = 20
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.text_changed.connect(func(t): acc["name"] = t)
+	nh.add_child(name_edit)
+	for it in [["Allein fahren", _start_round], ["Im LAN fahren (bis 12 Spieler)", _start_lan],
+			["Garage: Lackierungen", _open_garage.bind(false)], ["Einstellungen", _open_settings.bind(0)],
+			["Anleitung", _show_tut], ["Beenden", _quit]]:
+		var b := Button.new()
+		b.text = it[0]
+		b.custom_minimum_size = Vector2(0, 44)
+		b.pressed.connect(it[1])
+		mv.add_child(b)
+	menu_info = Label.new()
+	menu_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_info.custom_minimum_size = Vector2(400, 0)
+	menu_info.add_theme_color_override("font_color", Color(0.8, 0.82, 0.86))
+	mv.add_child(menu_info)
+
+	# Pause
+	pause_panel = _make_panel("Pause", [
+		["Weiterfahren", _resume],
+		["Einstellungen", _open_settings.bind(1)],
+		["Anleitung", _show_tut],
+		["Hauptmenü", _back_to_menu],
+	])
+	pause_giveup = Button.new()
+	pause_giveup.text = "Rennen aufgeben (Einsatz bleibt im Topf)"
+	pause_giveup.custom_minimum_size = Vector2(0, 42)
+	pause_giveup.pressed.connect(func(): race.give_up(); _resume())
+	_panel_box(pause_panel).add_child(pause_giveup)
+	_panel_box(pause_panel).move_child(pause_giveup, 2)
+
+	# Anleitung
+	tut_panel = _make_panel("Anleitung", [], 760)
+	var tv := _panel_box(tut_panel)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(740, 430)
+	tv.add_child(sc)
+	var tl := Label.new()
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.custom_minimum_size = Vector2(710, 0)
+	tl.add_theme_font_size_override("font_size", 16)
+	tl.text = _tutorial_text()
+	sc.add_child(tl)
+	var tb := Button.new()
+	tb.text = "Zurück"
+	tb.custom_minimum_size = Vector2(0, 42)
+	tb.pressed.connect(_close_tut)
+	tv.add_child(tb)
+
+	_build_settings()
+	_build_garage()
+	shop_panel = _build_shop()
+	line_panel = _build_lines_panel()
+
+
+func _tutorial_text() -> String:
+	return ("Fahr frei durch Dresden. Die Stadt ist aus echten Kartendaten gebaut (OpenStreetMap).\n\n"
+		+ "TASTEN\n"
+		+ "W / S oder Pfeile: Gas und Bremse (S im Stand: rückwärts)\n"
+		+ "A / D oder Pfeile: lenken. Im Schritttempo dreht der Bus auf der Stelle.\n"
+		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
+		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen\n"
+		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
+		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab)\n"
+		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
+		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
+		+ "GELD\n"
+		+ "Die gelbe Säule zeigt die nächste Haltestelle. Dort 2 Sekunden anhalten: +%d €, ohne Unfall seit der letzten Haltestelle +%d € Bonus.\n" % [int(ECON.STOP_PAY), int(ECON.STOP_BONUS)]
+		+ "Jede Strecke bringt etwas Fahrgeld (1 € je 100 m). Fußgänger anfahren kostet %d €.\n" % int(ECON.PED_PENALTY)
+		+ "Das Geld wird auf deinem PC gespeichert und bleibt zwischen den Fahrten erhalten.\n\n"
+		+ "BUSLINIEN\n"
+		+ "Mit L wählst du eine echte Dresdner Linie (61, 63, 85 oder 62) und eine Richtung. Der Bus steht dann an der Endhaltestelle.\n"
+		+ "Fahr die Halte der Reihe nach an, die Karte zeigt den Weg. Jeder Halt bringt Geld wie oben, die ganze Linie bis zur Endhaltestelle +%d € Bonus.\n" % int(ECON.LINE_BONUS)
+		+ "Danach geht es automatisch in Gegenrichtung weiter. Ein ausgelassener Halt bringt nichts, du kannst aber einfach weiterfahren. R setzt dich an den letzten Halt zurück.\n\n"
+		+ "SCHADEN UND WERKSTATT\n"
+		+ "Unfälle beschädigen Front, Seite, Heck und Motor. Front: Lenkung schwächer, kurz gesperrt. Heck: längerer Bremsweg. Motor: weniger Leistung, ganz kaputt fährt der Bus nicht mehr.\n"
+		+ "Die Seitengrafik oben rechts zeigt den Zustand (grün = gut, rot = kaputt). In der Werkstatt (T) kostet die Reparatur %.1f € je Prozent Schaden.\n" % ECON.REPAIR_PER_PERCENT
+		+ "Alle Teile kaputt: der Bus wird abgeschleppt.\n\n"
+		+ "LACKIERUNGEN\n"
+		+ "In der Garage (Hauptmenü oder Werkstatt) kannst du Lackierungen kaufen und auswählen.\n\n"
+		+ "RENNEN\n"
+		+ "In der ganzen Stadt liegen Rennfelder (leuchtende Ringe, auf der Karte markiert), jedes mit eigenem Ziel.\n"
+		+ "Blau: Organisiertes Rennen. Kostet nichts, der Sieger bekommt %d €.\n" % int(ECON.RACE_PRIZE)
+		+ "Rot: Illegales Straßenrennen. Jeder zahlt %d € Einsatz, der Sieger bekommt den ganzen Topf.\n" % int(ECON.RACE_STAKE)
+		+ "Im Feld anhalten. Sobald mindestens zwei Spieler bereit sind, startet ein Countdown. Das Ziel steht am Ring und auf der Karte.\n"
+		+ "Zum Countdown stehen alle am selben Startpunkt mit derselben Richtung. Bis ihr euch getrennt habt, fahrt ihr durcheinander durch.\n"
+		+ "Im LAN lädt I alle zum Rennen ein (Feld, in dem du stehst, sonst das nächste). Wer J drückt, steht sofort mit im Ring.\n"
+		+ "Bist du allein im Feld, startet nach einigen Sekunden ein KI-Gegner (organisiert: %d € Preis).\n" % int(ECON.AI_RACE_PRIZE)
+		+ "Wer das Rennen aufgibt oder die Verbindung trennt, bekommt seinen Einsatz nicht zurück. Verlässt der Rennhost das Spiel, gibt es alles zurück.\n\n"
+		+ "LAN\n"
+		+ "„Im LAN fahren“ sucht automatisch andere Spieler im selben Netz. Windows fragt beim ersten Start nach der Firewall: bitte „Zulassen“ (UDP 7788 und 7789).")
+
+
+func _build_settings() -> void:
+	set_panel = _make_panel("Einstellungen", [], 520)
+	var v := _panel_box(set_panel)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	var steer_names: Array = []
+	for hd in BusScript.HANDLING:
+		steer_names.append(str(hd[0]))
+	for row in [["Grafikstufe", GfxScript.QUALITY_NAMES], ["Tageszeit", GfxScript.TIME_NAMES], ["Wetter", ["Klar", "Regen"]], ["Lenkung", steer_names]]:
+		var l := Label.new()
+		l.text = row[0]
+		grid.add_child(l)
+		var ob := OptionButton.new()
+		for n in row[1]:
+			ob.add_item(n)
+		ob.custom_minimum_size = Vector2(260, 38)
+		grid.add_child(ob)
+		match row[0]:
+			"Grafikstufe":
+				set_quality = ob
+			"Tageszeit":
+				set_time = ob
+			"Wetter":
+				set_weather = ob
+			"Lenkung":
+				set_steer = ob
+	var vl := Label.new()
+	vl.text = "Lautstärke"
+	grid.add_child(vl)
+	set_volume = HSlider.new()
+	set_volume.min_value = 0.0
+	set_volume.max_value = 1.0
+	set_volume.step = 0.05
+	set_volume.custom_minimum_size = Vector2(260, 30)
+	grid.add_child(set_volume)
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(480, 0)
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
+	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo."
+	v.add_child(hint)
+	var b := Button.new()
+	b.text = "Übernehmen und zurück"
+	b.custom_minimum_size = Vector2(0, 42)
+	b.pressed.connect(_apply_settings)
+	v.add_child(b)
+
+
+func _open_settings(from: int) -> void:
+	set_back_to = from
+	var st: Dictionary = acc["settings"]
+	set_quality.select(clampi(int(st["quality"]), 0, 3))
+	set_time.select(clampi(int(st["time"]), 0, 3))
+	set_weather.select(clampi(int(st["weather"]), 0, 1))
+	set_steer.select(clampi(int(st.get("steer", 1)), 0, BusScript.HANDLING.size() - 1))
+	set_volume.value = float(st["volume"])
+	menu_panel.visible = false
+	pause_panel.visible = false
+	set_panel.visible = true
+
+
+func _apply_settings() -> void:
+	var st: Dictionary = acc["settings"]
+	st["quality"] = set_quality.selected
+	st["time"] = set_time.selected
+	st["weather"] = set_weather.selected
+	st["steer"] = set_steer.selected
+	bus.set_handling(int(st["steer"]))
+	st["volume"] = set_volume.value
+	gfx.apply_quality(int(st["quality"]), get_viewport())
+	city.set_far_range(int(st["quality"]))
+	gfx.set_wetness(1.0 if int(st["weather"]) == 1 else 0.0)
+	gfx.set_time_mode(int(st["time"]))
+	snd.set_volume(float(st["volume"]))
+	save_now()
+	set_panel.visible = false
+	if set_back_to == 0:
+		menu_panel.visible = true
+	else:
+		pause_panel.visible = true
+
+
+## Garage (Etappe 6): Lackierungen kaufen und auswählen, mit drehender Vorschau
+
+func _build_garage() -> void:
+	garage_panel = _make_panel("Garage: Lackierungen", [], 860)
+	var v := _panel_box(garage_panel)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 16)
+	v.add_child(hb)
+	garage_list = ItemList.new()
+	garage_list.custom_minimum_size = Vector2(300, 380)
+	garage_list.item_selected.connect(_garage_select)
+	hb.add_child(garage_list)
+	var right := VBoxContainer.new()
+	hb.add_child(right)
+	garage_vp = SubViewport.new()
+	garage_vp.size = Vector2i(520, 320)
+	garage_vp.own_world_3d = true
+	garage_vp.msaa_3d = Viewport.MSAA_4X
+	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var w3 := Node3D.new()
+	garage_vp.add_child(w3)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.14, 0.15, 0.18)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.75, 0.8, 0.9)
+	e.ambient_light_energy = 0.5
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.environment = e
+	w3.add_child(env)
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-35, -40, 0)
+	key.light_energy = 1.6
+	key.shadow_enabled = true
+	w3.add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-20, 140, 0)
+	fill.light_energy = 0.5
+	w3.add_child(fill)
+	var floor_mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 9.0
+	cyl.bottom_radius = 9.0
+	cyl.height = 0.1
+	floor_mi.mesh = cyl
+	floor_mi.position.y = -0.05
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.22, 0.23, 0.26)
+	fm.roughness = 0.35
+	floor_mi.material_override = fm
+	w3.add_child(floor_mi)
+	var m: Dictionary = BusModel.make(Skins.LIST[0])
+	garage_model = m["root"]
+	garage_paint = m["visuals"]["paint"]
+	w3.add_child(garage_model)
+	var gc := Camera3D.new()
+	gc.position = Vector3(9.5, 3.6, -7.5)
+	gc.fov = 42.0
+	w3.add_child(gc)
+	gc.look_at_from_position(gc.position, Vector3(0.0, 1.4, 0.0), Vector3.UP)
+	gc.current = true
+	add_child(garage_vp)
+	var tr := TextureRect.new()
+	tr.texture = garage_vp.get_texture()
+	tr.custom_minimum_size = Vector2(520, 320)
+	right.add_child(tr)
+	garage_info = Label.new()
+	garage_info.add_theme_font_size_override("font_size", 20)
+	right.add_child(garage_info)
+	garage_btn = Button.new()
+	garage_btn.custom_minimum_size = Vector2(0, 44)
+	garage_btn.pressed.connect(_garage_action)
+	right.add_child(garage_btn)
+	var back := Button.new()
+	back.text = "Zurück"
+	back.custom_minimum_size = Vector2(0, 42)
+	back.pressed.connect(_close_garage)
+	v.add_child(back)
+
+
+func _open_garage(from_shop: bool) -> void:
+	garage_from_shop = from_shop
+	menu_panel.visible = false
+	shop_panel.visible = false
+	garage_panel.visible = true
+	garage_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	garage_sel = Skins.index_of(str(acc["skin"]))
+	_garage_fill()
+	garage_list.select(garage_sel)
+	_garage_select(garage_sel)
+
+
+func _garage_fill() -> void:
+	garage_list.clear()
+	for s in Skins.LIST:
+		var owned: bool = acc["skins"].has(s["id"])
+		var txt: String = s["name"]
+		if s["id"] == acc["skin"]:
+			txt += "  (aktiv)"
+		elif owned:
+			txt += "  (gekauft)"
+		else:
+			txt += "  %d €" % int(s["price"])
+		garage_list.add_item(txt)
+
+
+func _garage_select(i: int) -> void:
+	garage_sel = i
+	var s: Dictionary = Skins.LIST[i]
+	BusModel.apply_skin(garage_paint, s)
+	var owned: bool = acc["skins"].has(s["id"])
+	if s["id"] == acc["skin"]:
+		garage_btn.text = "Ist ausgewählt"
+		garage_btn.disabled = true
+	elif owned:
+		garage_btn.text = "Auswählen"
+		garage_btn.disabled = false
+	else:
+		garage_btn.text = "Kaufen für %d €" % int(s["price"])
+		garage_btn.disabled = money < float(s["price"])
+	garage_info.text = "%s    Dein Geld: %s €" % [s["name"], _fmt_money(money)]
+
+
+func _garage_action() -> void:
+	var s: Dictionary = Skins.LIST[garage_sel]
+	if not acc["skins"].has(s["id"]):
+		if money < float(s["price"]):
+			toast("Zu wenig Geld")
+			return
+		money -= float(s["price"])
+		acc["skins"].append(s["id"])
+		toast("%s gekauft: -%d €" % [s["name"], int(s["price"])])
+	acc["skin"] = s["id"]
+	bus.set_skin(s)
+	net.my_skin = Skins.pack(s)
+	save_now()
+	_garage_fill()
+	garage_list.select(garage_sel)
+	_garage_select(garage_sel)
+
+
+func _close_garage() -> void:
+	garage_panel.visible = false
+	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if garage_from_shop:
+		shop_panel.visible = true
+		_update_shop()
+	else:
+		_show_menu()
+
+
+## Werkstatt ------------------------------------------------------------------------
+
+func _build_shop() -> Control:
+	var root := CenterContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	ui.add_child(root)
+	var pc := PanelContainer.new()
+	root.add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(420, 0)
+	vb.add_theme_constant_override("separation", 10)
+	pc.add_child(vb)
+	var t := Label.new()
+	t.text = "Werkstatt"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", ACCENT)
+	vb.add_child(t)
+	shop_icon = Control.new()
+	shop_icon.custom_minimum_size = Vector2(400, 170)
+	shop_icon.draw.connect(Callable(self, "_draw_damage").bind(shop_icon))
+	vb.add_child(shop_icon)
+	shop_money = Label.new()
+	shop_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_money.add_theme_font_size_override("font_size", 20)
+	vb.add_child(shop_money)
+	for part in BusScript.PARTS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		vb.add_child(row)
+		var lb := Label.new()
+		lb.custom_minimum_size = Vector2(230, 0)
+		lb.add_theme_font_size_override("font_size", 18)
+		row.add_child(lb)
+		shop_labels[part] = lb
+		var b := Button.new()
+		b.text = "Reparieren"
+		b.custom_minimum_size = Vector2(170, 36)
+		b.pressed.connect(Callable(self, "_repair_part").bind(part))
+		row.add_child(b)
+		shop_btns[part] = b
+	shop_btn_all = Button.new()
+	shop_btn_all.custom_minimum_size = Vector2(0, 42)
+	shop_btn_all.pressed.connect(_repair_all_parts)
+	vb.add_child(shop_btn_all)
+	var paint := Button.new()
+	paint.text = "Lackiererei (Lackierungen)"
+	paint.custom_minimum_size = Vector2(0, 42)
+	paint.pressed.connect(_open_garage.bind(true))
+	vb.add_child(paint)
+	var btn_back := Button.new()
+	btn_back.text = "Zurück (T oder Esc)"
+	btn_back.custom_minimum_size = Vector2(0, 42)
+	btn_back.pressed.connect(_close_shop)
+	vb.add_child(btn_back)
+	return root
+
+
+func _open_shop() -> void:
+	state = ST_SHOP
+	bus.controlled = false
+	shop_panel.visible = true
+	_update_shop()
+
+
+func _close_shop() -> void:
+	if state != ST_SHOP:
+		return
+	state = ST_ROUND
+	bus.controlled = not race.is_racing() or race.state == race.RUN
+	shop_panel.visible = false
+	garage_panel.visible = false
+	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	save_now()
+
+
+func _repair_cost(part: String) -> float:
+	return ECON.REPAIR_PER_PERCENT * float(bus.parts[part])
+
+
+func _repair_total() -> float:
+	var t: float = 0.0
+	for part in BusScript.PARTS:
+		t += _repair_cost(part)
+	return t
+
+
+func _repair_part(part: String) -> void:
+	var c: float = _repair_cost(part)
+	if c > money:
+		toast("Zu wenig Geld: %d € nötig" % int(ceilf(c)))
+		return
+	money -= c
+	bus.repair_part(part)
+	toast("%s repariert: -%d €" % [PART_NAMES[part], int(ceilf(c))])
+	_update_shop()
+
+
+func _repair_all_parts() -> void:
+	var t: float = _repair_total()
+	if t > money:
+		toast("Zu wenig Geld: %d € nötig" % int(ceilf(t)))
+		return
+	money -= t
+	bus.repair_all()
+	toast("Bus komplett repariert: -%d €" % int(ceilf(t)))
+	_update_shop()
+
+
+func _update_shop() -> void:
+	shop_money.text = "Geld: %s €" % _fmt_money(money)
+	for part in BusScript.PARTS:
+		var d: float = float(bus.parts[part])
+		var c: float = _repair_cost(part)
+		var lb: Label = shop_labels[part]
+		lb.text = "%s: %s" % [PART_NAMES[part], _status_text(part, d)]
+		lb.add_theme_color_override("font_color", _dmg_color(d))
+		var b: Button = shop_btns[part]
+		b.text = "Reparieren (%d €)" % int(ceilf(c))
+		b.disabled = d < 1.0 or c > money
+	var t: float = _repair_total()
+	shop_btn_all.text = "Alles reparieren (%d €)" % int(ceilf(t))
+	shop_btn_all.disabled = t < 1.0 or t > money
+	shop_icon.queue_redraw()
+
+
+func _status_text(part: String, d: float) -> String:
+	if d < 1.0:
+		return "intakt"
+	if part == "motor" and d >= 100.0:
+		return "ausgefallen"
+	if d < 30.0:
+		return "leicht beschädigt"
+	if d < 60.0:
+		return "schwer beschädigt"
+	if d < 100.0:
+		return "stark beschädigt"
+	return "kaputt"
+
+
+func _dmg_color(d: float) -> Color:
+	if d < 1.0:
+		return Color(0.35, 0.8, 0.4)
+	if d < 30.0:
+		return Color(0.85, 0.85, 0.3)
+	if d < 60.0:
+		return Color(0.95, 0.6, 0.2)
+	if d < 100.0:
+		return Color(0.9, 0.3, 0.2)
+	return Color(0.55, 0.08, 0.08)
+
+
+# Seitengrafik: Bus von der Seite, vorne rechts. Jedes Bauteil in der Farbe seines Schadens
+# (grün = intakt, rot = kaputt). Zonen: Heck hinten, Motor unten hinten, Seite Mitte, Front vorne.
+# Ab 300 px Breite (Werkstatt) mit Beschriftung.
+func _draw_damage(c: Control) -> void:
+	var w: float = c.size.x
+	var h: float = c.size.y
+	var wheel := Color(0.07, 0.07, 0.08)
+	var hub := Color(0.55, 0.56, 0.6)
+	var glass := Color(0.1, 0.13, 0.18)
+	c.draw_rect(Rect2(w * 0.02, h * 0.18, w * 0.84, h * 0.56), Color(0.25, 0.27, 0.31))
+	c.draw_rect(Rect2(w * 0.07, h * 0.18, w * 0.79, h * 0.56), _dmg_color(float(bus.parts["seite"])))
+	var front_pts := PackedVector2Array([
+		Vector2(w * 0.86, h * 0.18), Vector2(w * 0.94, h * 0.24), Vector2(w * 0.98, h * 0.42),
+		Vector2(w * 0.98, h * 0.74), Vector2(w * 0.86, h * 0.74)])
+	c.draw_colored_polygon(front_pts, _dmg_color(float(bus.parts["front"])))
+	c.draw_rect(Rect2(w * 0.02, h * 0.24, w * 0.05, h * 0.5), _dmg_color(float(bus.parts["heck"])))
+	c.draw_rect(Rect2(w * 0.08, h * 0.56, w * 0.17, h * 0.2), _dmg_color(float(bus.parts["motor"])))
+	for seg in [[0.10, 0.20], [0.23, 0.38], [0.41, 0.56], [0.59, 0.72], [0.76, 0.84]]:
+		c.draw_rect(Rect2(w * seg[0], h * 0.25, w * (seg[1] - seg[0]), h * 0.22), glass)
+	c.draw_colored_polygon(PackedVector2Array([
+		Vector2(w * 0.915, h * 0.27), Vector2(w * 0.94, h * 0.28),
+		Vector2(w * 0.955, h * 0.42), Vector2(w * 0.915, h * 0.42)]), glass)
+	for wx in [0.28, 0.74]:
+		c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.13, wheel)
+		c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.05, hub)
+	if w >= 300.0:
+		var f: Font = ThemeDB.fallback_font
+		var tc := Color(0.92, 0.92, 0.92)
+		c.draw_string(f, Vector2(w * 0.02, h * 0.14), "Heck", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tc)
+		c.draw_string(f, Vector2(w * 0.84, h * 0.13), "Front", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tc)
+		c.draw_string(f, Vector2(w * 0.40, h * 0.99), "Seite", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tc)
+		c.draw_string(f, Vector2(w * 0.07, h * 0.99), "Motor", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tc)
+
+
+## Tacho: Zeiger von 0 bis 160 km/h, innen der Nitro-Bogen
+func _draw_speedo() -> void:
+	var c: Control = speedo
+	var ctr := c.size * 0.5
+	var r: float = minf(c.size.x, c.size.y) * 0.5 - 6.0
+	c.draw_circle(ctr, r + 4.0, Color(0.04, 0.05, 0.07, 0.72))
+	var a0 := deg_to_rad(135.0)
+	var a1 := deg_to_rad(405.0)
+	c.draw_arc(ctr, r - 4.0, a0, a1, 64, Color(1, 1, 1, 0.18), 3.0, true)
+	var f: Font = ThemeDB.fallback_font
+	for v in range(0, 161, 10):
+		var a: float = lerpf(a0, a1, float(v) / 160.0)
+		var dir := Vector2(cos(a), sin(a))
+		var big: bool = v % 20 == 0
+		c.draw_line(ctr + dir * (r - (16.0 if big else 10.0)), ctr + dir * (r - 4.0), Color(1, 1, 1, 0.8 if big else 0.4), 2.0 if big else 1.0, true)
+		if big:
+			var tp: Vector2 = ctr + dir * (r - 30.0) + Vector2(-11, 5)
+			c.draw_string(f, tp, str(v), HORIZONTAL_ALIGNMENT_CENTER, 22, 12, Color(1, 1, 1, 0.75))
+	# Bereich über 120 km/h (nur mit Nitro) rot markieren
+	c.draw_arc(ctr, r - 6.0, lerpf(a0, a1, 120.0 / 160.0), a1, 16, Color(1.0, 0.3, 0.2, 0.7), 4.0, true)
+	# Fenster für den Extra-Turbo (Nitro hier zünden)
+	var sw0: float = lerpf(a0, a1, bus.SWEET_LO * 3.6 / 160.0)
+	var sw1: float = lerpf(a0, a1, bus.SWEET_HI * 3.6 / 160.0)
+	c.draw_arc(ctr, r - 6.0, sw0, sw1, 8, Color(1.0, 0.85, 0.2, 0.95), 6.0, true)
+	var nk: float = clampf(float(bus.nitro) / 100.0, 0.0, 1.0)
+	if nitro_fx > 0.01:
+		# Leuchtring um den Tacho, solange Nitro läuft
+		c.draw_arc(ctr, r + 3.0, 0.0, TAU, 64, Color(0.4, 0.7, 1.0, 0.55 * nitro_fx + 0.4 * nitro_kick), 5.0, true)
+	if nk > 0.0:
+		var nc: Color = Color(0.75, 0.92, 1.0) if bus.boost_on else Color(0.3, 0.7, 1.0)
+		if bus.boost_on:
+			c.draw_arc(ctr, r * 0.42, a0, lerpf(a0, a1, nk), 32, Color(0.3, 0.6, 1.0, 0.35), 14.0, true)
+		c.draw_arc(ctr, r * 0.42, a0, lerpf(a0, a1, nk), 32, nc, 6.0, true)
+	var kmh: float = absf(bus.speed) * 3.6
+	var an: float = lerpf(a0, a1, clampf(kmh / 160.0, 0.0, 1.0))
+	var nd := Vector2(cos(an), sin(an))
+	c.draw_line(ctr - nd * 12.0, ctr + nd * (r - 14.0), Color(1.0, 0.25, 0.15), 4.0, true)
+	c.draw_circle(ctr, 8.0, Color(0.9, 0.9, 0.9))
+	var txt: String = ("R " if bus.speed < -0.1 else "") + str(int(kmh))
+	c.draw_string(f, ctr + Vector2(-60, r * 0.62), txt, HORIZONTAL_ALIGNMENT_CENTER, 120, 34, Color(1, 1, 1))
+	c.draw_string(f, ctr + Vector2(-60, r * 0.62 + 18), "km/h", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
+	var nl: Color = Color(0.7, 0.9, 1.0, 0.6 + 0.4 * nitro_fx) if nitro_fx > 0.01 else Color(1, 1, 1, 0.5)
+	if bus.super_t > 0.0:
+		c.draw_string(f, ctr + Vector2(-70, -r * 0.18), "EXTRA-TURBO", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1.0, 0.85, 0.2))
+	else:
+		c.draw_string(f, ctr + Vector2(-60, -r * 0.18), "NITRO", HORIZONTAL_ALIGNMENT_CENTER, 120, 11 + int(3.0 * nitro_fx), nl)
+
+
+## Mini-Karte: Pfeil in der Mitte (Bus), Ziel als Punkt am Rand, wenn es außerhalb liegt
+func _draw_mini() -> void:
+	var c: Control = mini_over
+	var ctr := c.size * 0.5
+	var r: float = c.size.x * 0.5
+	var arrow := PackedVector2Array([ctr + Vector2(0, -11), ctr + Vector2(8, 9), ctr + Vector2(0, 4), ctr + Vector2(-8, 9)])
+	c.draw_colored_polygon(arrow, Color(1.0, 0.3, 0.2))
+	c.draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color(1, 1, 1), 1.5, true)
+	var tgt := Vector3.INF
+	if lines.active and not race.is_racing():
+		_draw_mini_route(c, ctr, r)
+	if race.is_racing():
+		tgt = race.finish
+	elif lines.active:
+		var nx: Vector2 = lines.next_xy()
+		tgt = Vector3(nx.x, 0.0, nx.y)
+	elif next_stop >= 0:
+		tgt = city.stop_pos[next_stop]
+	if tgt != Vector3.INF:
+		var off: Vector2 = _mini_project(tgt) - ctr
+		if off.length() > r - 10.0:
+			off = off.normalized() * (r - 10.0)
+		c.draw_circle(ctr + off, 6.0, Color(1.0, 0.85, 0.2))
+		c.draw_arc(ctr + off, 6.0, 0, TAU, 16, Color(0, 0, 0, 0.6), 1.5)
+	if net.active:
+		for t in net.players:
+			var pl: Dictionary = net.players[t]
+			var node: Node3D = pl["node"]
+			if node and node.visible:
+				var o: Vector2 = _mini_project(node.global_position) - ctr
+				if o.length() < r - 6.0:
+					c.draw_circle(ctr + o, 5.0, Color(0.3, 0.8, 1.0))
+	var f: Font = ThemeDB.fallback_font
+	var n_dir: Vector2 = _mini_project(bus.global_position + Vector3(0, 0, -1000.0)) - ctr
+	var np: Vector2 = ctr + n_dir.normalized() * (r - 12.0)
+	c.draw_string(f, np + Vector2(-6, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+
+
+## Linienweg auf der Mini-Karte (nur das Stück in der Nähe)
+func _draw_mini_route(c: Control, ctr: Vector2, r: float) -> void:
+	var bp := Vector2(bus.global_position.x, bus.global_position.z)
+	var reach: float = mini_cam.size * 0.75
+	var col: Color = lines.color()
+	col.a = 0.9
+	var prev := Vector2.INF
+	for q in lines.path:
+		if q.distance_to(bp) > reach:
+			prev = Vector2.INF
+			continue
+		var v: Vector2 = _mini_project(Vector3(q.x, 0.0, q.y))
+		if prev != Vector2.INF and (v - ctr).length() < r - 3.0 and (prev - ctr).length() < r - 3.0:
+			c.draw_line(prev, v, col, 4.0, true)
+		prev = v
+	for k in range(lines.next, lines.total()):
+		var sq: Vector2 = lines.stop_xy[k]
+		if sq.distance_to(bp) > reach:
+			continue
+		var sv: Vector2 = _mini_project(Vector3(sq.x, 0.0, sq.y))
+		if (sv - ctr).length() < r - 6.0:
+			c.draw_circle(sv, 4.0, Color(1, 1, 1))
+			c.draw_arc(sv, 4.0, 0, TAU, 12, col, 1.5)
+
+
+func _mini_project(p: Vector3) -> Vector2:
+	var bp: Vector3 = bus.global_position
+	var rel := Vector2(p.x - bp.x, p.z - bp.z)
+	var yaw: float = bus.rotation.y
+	var x: float = rel.x * cos(yaw) - rel.y * sin(yaw)
+	var z: float = rel.x * sin(yaw) + rel.y * cos(yaw)
+	var scale: float = mini_over.size.x / mini_cam.size
+	return mini_over.size * 0.5 + Vector2(x, z) * scale
+
+
+## Spielablauf ------------------------------------------------------------------------
+
+func _hide_panels() -> void:
+	line_panel.visible = false
+	menu_panel.visible = false
+	pause_panel.visible = false
+	tut_panel.visible = false
+	set_panel.visible = false
+	garage_panel.visible = false
+	shop_panel.visible = false
+
+
+func _show_menu() -> void:
+	state = ST_MENU
+	bus.controlled = false
+	_hide_panels()
+	menu_panel.visible = true
+	beacon.visible = false
+	var s: Dictionary = acc["stats"]
+	menu_info.text = "Konto: %s €   Haltestellen: %d   Rennen gewonnen: %d   Lackierungen: %d" % [_fmt_money(money), int(s["stops"]), int(s["wins"]), acc["skins"].size()]
+
+
+func _show_tut() -> void:
+	menu_panel.visible = false
+	pause_panel.visible = false
+	tut_panel.visible = true
+
+
+func _close_tut() -> void:
+	tut_panel.visible = false
+	if state == ST_MENU:
+		menu_panel.visible = true
+	else:
+		pause_panel.visible = true
+
+
+func _quit() -> void:
+	save_now()
+	net.stop()
+	get_tree().quit()
+
+
+func _start_round() -> void:
+	state = ST_ROUND
+	bus.nitro = 100.0
+	seen_impacts = bus.impacts
+	stops_done = 0
+	clean = true
+	lines.stop()
+	_reset_bus()
+	next_stop = -1
+	_pick_stop()
+	bus.controlled = true
+	_hide_panels()
+	save_now()
+
+
+func _start_lan() -> void:
+	if name_edit and name_edit.text.strip_edges() != "":
+		acc["name"] = name_edit.text.strip_edges()
+	if str(acc["name"]) == "":
+		acc["name"] = _pc_name()
+	var err: String = net.start(str(acc["name"]), Skins.pack(Skins.by_id(str(acc["skin"]))))
+	if err != "":
+		menu_info.text = err
+		return
+	lan = true
+	_start_round()
+	toast("LAN: suche Mitspieler im Netz ...")
+
+
+func _back_to_menu() -> void:
+	if race.is_racing():
+		race.give_up()
+	if lan:
+		net.stop()
+		lan = false
+	save_now()
+	_show_menu()
+
+
+func _pause() -> void:
+	state = ST_PAUSE
+	if not lan:
+		bus.controlled = false
+	pause_giveup.visible = race.is_racing()
+	pause_panel.visible = true
+
+
+func _resume() -> void:
+	state = ST_ROUND
+	bus.controlled = not race.is_racing() or race.state == race.RUN
+	pause_panel.visible = false
+	set_panel.visible = false
+	tut_panel.visible = false
+
+
+func _reset_bus() -> void:
+	var sp: Array = city.spawn_point(randi() if lan else 0)
+	if lines != null and lines.active:
+		sp = lines.pose_at(lines.next - 1)
+	bus.position = (sp[0] as Vector3) + Vector3(0.0, 0.5, 0.0)
+	bus.rotation = Vector3(0.0, float(sp[1]), 0.0)
+	bus.velocity = Vector3.ZERO
+	bus.speed = 0.0
+	bus.steer = 0.0
+	cam.global_position = bus.global_transform * Vector3(0.0, 5.0, 14.0)
+
+
+func _tow_bus() -> void:
+	bus.repair_all()
+	_reset_bus()
+	toast("Bus abgeschleppt und zum Start gebracht")
+
+
+func toast(text: String) -> void:
+	lbl_toast.text = text
+	toast_t = 4.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if chat_open:
+		if event.is_action_pressed("pause_game"):
+			_close_chat()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("map_toggle") and (state == ST_ROUND or big_map):
+		_toggle_map()
+	elif event.is_action_pressed("pause_game"):
+		if big_map:
+			_toggle_map()
+		elif state == ST_ROUND:
+			_pause()
+		elif state == ST_PAUSE:
+			_resume()
+		elif state == ST_SHOP:
+			if garage_panel.visible:
+				_close_garage()
+			elif line_panel.visible:
+				_close_lines()
+			else:
+				_close_shop()
+		elif garage_panel.visible:
+			_close_garage()
+		elif set_panel.visible:
+			_apply_settings()
+		elif tut_panel.visible:
+			_close_tut()
+	elif event.is_action_pressed("fps_toggle"):
+		fps_on = not fps_on
+	elif event.is_action_pressed("race_invite") and state == ST_ROUND:
+		race.send_invite()
+	elif event.is_action_pressed("race_accept") and state == ST_ROUND:
+		if not race.accept_invite():
+			toast("Keine Einladung offen.")
+	elif event.is_action_pressed("line_menu") and state == ST_SHOP and line_panel.visible:
+		_close_lines()
+	elif event.is_action_pressed("line_menu") and state == ST_ROUND:
+		if race.is_racing():
+			toast("Während des Rennens geht das nicht")
+		else:
+			_open_lines()
+	elif event.is_action_pressed("repair") and state == ST_SHOP and not garage_panel.visible and not line_panel.visible:
+		_close_shop()
+	elif event.is_action_pressed("repair") and state == ST_ROUND:
+		if race.is_racing():
+			toast("Während des Rennens geht das nicht")
+		elif absf(bus.speed) < 1.0:
+			_open_shop()
+		else:
+			toast("Zum Reparieren anhalten")
+	elif event.is_action_pressed("reset_bus") and state == ST_ROUND and not race.is_racing():
+		_reset_bus()
+	elif event.is_action_pressed("chat") and state == ST_ROUND and lan:
+		_open_chat()
+	elif event.is_action_pressed("players") and lan:
+		list_open = not list_open
+	elif event.is_action_pressed("camera") and state == ST_ROUND:
+		cam_mode = (cam_mode + 1) % 3
+		acc["settings"]["cam"] = cam_mode
+		toast(["Kamera: hinter dem Bus", "Kamera: weit", "Kamera: Fahrerplatz"][cam_mode])
+	elif event.is_action_pressed("horn") and state == ST_ROUND:
+		snd.horn()
+	elif big_map and event.is_action_pressed("map_zoom_in"):
+		_map_zoom(0.8, big_rect.size * 0.5)
+	elif big_map and event.is_action_pressed("map_zoom_out"):
+		_map_zoom(1.25, big_rect.size * 0.5)
+
+
+## Chat
+func _open_chat() -> void:
+	chat_open = true
+	chat_edit.visible = true
+	chat_edit.text = ""
+	chat_edit.grab_focus()
+	bus.controlled = false
+
+
+func _close_chat() -> void:
+	chat_open = false
+	chat_edit.visible = false
+	chat_edit.release_focus()
+	bus.controlled = state == ST_ROUND and (not race.is_racing() or race.state == race.RUN)
+
+
+func _on_chat_submit(t: String) -> void:
+	net.send_chat(t)
+	_close_chat()
+
+
+func _on_chat(pname: String, text: String) -> void:
+	if bot_mode:
+		print("CHAT bei %s: %s: %s" % [net.my_name, pname, text])
+	chat_lines.append([Time.get_ticks_msec(), "%s: %s" % [pname, text]])
+	while chat_lines.size() > 8:
+		chat_lines.pop_front()
+
+
+func _on_joined(_tok: int, pname: String) -> void:
+	toast("%s fährt jetzt mit" % pname)
+	_on_chat("LAN", "%s ist dabei" % pname)
+
+
+func _on_left(tok: int, pname: String) -> void:
+	toast("%s hat das Spiel verlassen" % pname)
+	_on_chat("LAN", "%s ist weg" % pname)
+	race.on_peer_left(tok)
+
+
+func _on_bus_hit(rel: float, lp: Vector3) -> void:
+	bus.take_car_hit(rel, lp)
+	if bot_mode:
+		print("BUSBUS %s (Nr %d) übernimmt Ergebnis: Relativtempo %.1f m/s, eigener Schaden %s" % [net.my_name, net.my_number, rel, str(bus.parts)])
+	clean = false
+	snd.crash(rel)
+	toast("Zusammenstoß mit einem Mitspieler!")
+
+
+## Große Karte (Etappe 8): Zoom mit Mausrad oder +/-, Verschieben durch Ziehen
+
+func _toggle_map() -> void:
+	big_map = not big_map
+	big_root.visible = big_map
+	if big_map:
+		map_center = Vector2(bus.global_position.x, bus.global_position.z)
+		if map_center_arg != Vector2.INF:
+			map_center = map_center_arg
+		map_dirty = true
+		_layout_map()
+
+
+func _layout_map() -> void:
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var side: float = minf(vs.x - 40.0, vs.y - 70.0)
+	big_rect.position = Vector2((vs.x - side) * 0.5, 16.0)
+	big_rect.size = Vector2(side, side)
+	big_over.position = big_rect.position
+	big_over.size = big_rect.size
+
+
+func _on_map_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev
+		var local: Vector2 = mb.position - big_rect.position
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_map_zoom(0.85, local)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_map_zoom(1.18, local)
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			map_drag = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			map_center = Vector2(bus.global_position.x, bus.global_position.z)
+			map_dirty = true
+	elif ev is InputEventMouseMotion and map_drag:
+		var mm: InputEventMouseMotion = ev
+		map_center -= mm.relative * map_size / maxf(1.0, big_rect.size.x)
+		map_dirty = true
+
+
+func _map_zoom(f: float, local: Vector2) -> void:
+	var before: Vector2 = _map_unproject(local)
+	map_size = clampf(map_size * f, MAP_MIN, MAP_MAX)
+	var after: Vector2 = _map_unproject(local)
+	map_center += before - after
+	map_dirty = true
+
+
+func _map_unproject(local: Vector2) -> Vector2:
+	var s: float = map_size / maxf(1.0, big_rect.size.x)
+	return map_center + (local - big_rect.size * 0.5) * s
+
+
+func _map_project(p: Vector3) -> Vector2:
+	var s: float = big_rect.size.x / map_size
+	return big_rect.size * 0.5 + (Vector2(p.x, p.z) - map_center) * s
+
+
+func _draw_big() -> void:
+	var c: Control = big_over
+	var f: Font = ThemeDB.fallback_font
+	var zoom_k: float = clampf(2400.0 / map_size, 0.6, 3.0)
+	var box := Rect2(Vector2.ZERO, c.size)
+	for p in city.stop_pos:
+		var v: Vector2 = _map_project(p)
+		if box.has_point(v):
+			c.draw_circle(v, 2.5 * zoom_k, Color(0.4, 0.65, 1.0))
+	if lines.active:
+		var lpts := PackedVector2Array()
+		for q in lines.path:
+			lpts.append(_map_project(Vector3(q.x, 0, q.y)))
+		var lc: Color = lines.color()
+		c.draw_polyline(lpts, Color(0, 0, 0, 0.5), 7.0, true)
+		c.draw_polyline(lpts, lc, 4.0, true)
+		for k in range(lines.total()):
+			var sv: Vector2 = _map_project(Vector3(lines.stop_xy[k].x, 0, lines.stop_xy[k].y))
+			if not box.has_point(sv):
+				continue
+			var done_k: bool = k < lines.next
+			c.draw_circle(sv, 5.0, Color(0.6, 0.6, 0.6) if done_k else Color(1, 1, 1))
+			c.draw_arc(sv, 5.0, 0, TAU, 12, lc, 2.0)
+			if zoom_k > 1.2 and not done_k:
+				c.draw_string(f, sv + Vector2(8, 4), str(lines.stop_names[k]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.85))
+		var nv: Vector2 = _map_project(Vector3(lines.next_xy().x, 0, lines.next_xy().y))
+		if box.has_point(nv):
+			c.draw_circle(nv, 8.0, Color(1.0, 0.85, 0.2))
+			c.draw_string(f, nv + Vector2(10, 5), "%s  (%d/%d)" % [lines.next_name(), lines.next + 1, lines.total()], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.9, 0.5))
+	if race.route.size() > 1:
+		var pts := PackedVector2Array()
+		for q in race.route:
+			pts.append(_map_project(Vector3(q.x, 0, q.y)))
+		c.draw_polyline(pts, Color(1.0, 0.9, 0.2, 0.85), 4.0, true)
+	for fd in race.fields:
+		var fp: Vector2 = _map_project(fd["pos"])
+		if not box.has_point(fp):
+			continue
+		var col: Color = Color(0.2, 0.75, 1.0) if int(fd["kind"]) == 1 else Color(1.0, 0.3, 0.2)
+		c.draw_circle(fp, 7.0, col)
+		c.draw_arc(fp, 10.0, 0, TAU, 24, Color(1, 1, 1), 2.0)
+		var ftxt: String = ("Rennen → " if int(fd["kind"]) == 1 else "Illegal → ") + str(fd["finish_name"])
+		c.draw_string_outline(f, fp + Vector2(12, 5), ftxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
+		c.draw_string(f, fp + Vector2(12, 5), ftxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.lightened(0.45))
+	var fin: Vector2 = _map_project(race.finish)
+	if race.is_racing() and box.has_point(fin):
+		c.draw_rect(Rect2(fin - Vector2(7, 7), Vector2(14, 14)), Color(1, 1, 1))
+		c.draw_rect(Rect2(fin - Vector2(7, 7), Vector2(7, 7)), Color(0, 0, 0))
+		c.draw_rect(Rect2(fin, Vector2(7, 7)), Color(0, 0, 0))
+		c.draw_string(f, fin + Vector2(10, 5), "Ziel " + race.finish_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1))
+	if next_stop >= 0 and not lines.active and not race.is_racing() and box.has_point(_map_project(city.stop_pos[next_stop])):
+		var tp: Vector2 = _map_project(city.stop_pos[next_stop])
+		c.draw_circle(tp, 8.0, Color(1.0, 0.85, 0.2))
+		c.draw_string(f, tp + Vector2(10, 5), str(city.stop_names[next_stop]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.9, 0.5))
+	if net.active:
+		for t in net.players:
+			var pl: Dictionary = net.players[t]
+			var node: Node3D = pl["node"]
+			if node and node.visible:
+				var pp: Vector2 = _map_project(node.global_position)
+				_draw_player_arrow(c, pp, node.rotation.y, Color(0.3, 0.8, 1.0))
+				c.draw_string(f, pp + Vector2(12, -8), str(pl["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.9, 1.0))
+	if not race.ai.is_empty():
+		var an: Node3D = race.ai["node"]
+		_draw_player_arrow(c, _map_project(an.global_position), an.rotation.y, Color(0.9, 0.2, 0.2))
+	var bpp: Vector2 = _map_project(bus.global_position)
+	_draw_player_arrow(c, bpp, bus.rotation.y, Color(1.0, 0.3, 0.2))
+	c.draw_string(f, bpp + Vector2(12, -8), "Du", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+	# Maßstab
+	var step := 100.0
+	var px: float = step * c.size.x / map_size
+	while px < 60.0:
+		step *= 5.0
+		px *= 5.0
+	c.draw_line(Vector2(16, c.size.y - 18), Vector2(16 + px, c.size.y - 18), Color(1, 1, 1), 3.0)
+	c.draw_string(f, Vector2(16, c.size.y - 26), "%d m" % int(step), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1))
+
+
+func _draw_player_arrow(c: Control, p: Vector2, yaw: float, col: Color) -> void:
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(-fwd.y, fwd.x)
+	var pts := PackedVector2Array([p + fwd * 12.0, p - fwd * 7.0 + right * 7.0, p - fwd * 3.0, p - fwd * 7.0 - right * 7.0])
+	c.draw_colored_polygon(pts, col)
+	c.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(1, 1, 1), 1.5, true)
+
+
+## Rennen-Einladung --------------------------------------------------------------
+
+func on_invite(inv: Dictionary) -> void:
+	snd.chime()
+	if bot_mode:
+		print("EINLADUNG bei %s: von %s, Feld %d" % [net.my_name, str(inv["name"]), int(inv["fid"])])
+	if auto_accept:
+		call_deferred("_bot_accept")
+
+
+func _bot_accept() -> void:
+	race.accept_invite()
+
+
+## Nach dem Setzen in ein Rennfeld: Test-Bots bleiben dort stehen
+func on_entered_field() -> void:
+	if bot_mode:
+		bot_drv = AI.new()
+		bot_drv.setup(PackedVector2Array(), Vector2(bus.global_position.x, bus.global_position.z), bus.rotation.y, 15.0)
+		bot_phase = "to_field"
+
+
+## Buslinien -------------------------------------------------------------------
+
+func _build_lines_panel() -> Control:
+	var root := CenterContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	ui.add_child(root)
+	var pc := PanelContainer.new()
+	root.add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(640, 0)
+	vb.add_theme_constant_override("separation", 5)
+	pc.add_child(vb)
+	var t := Label.new()
+	t.text = "Buslinie wählen"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", ACCENT)
+	vb.add_child(t)
+	var info := Label.new()
+	info.text = "Der Bus wird an die Endhaltestelle gesetzt. Halte der Reihe nach anfahren,\nam Ende gibt es %d € Bonus und es geht in Gegenrichtung weiter." % int(ECON.LINE_BONUS)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_theme_font_size_override("font_size", 15)
+	vb.add_child(info)
+	for pr in lines.all_dirs():
+		var b := Button.new()
+		b.text = lines.label(int(pr[0]), int(pr[1]))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 34)
+		b.add_theme_color_override("font_color", lines.color(int(pr[0])).lightened(0.35))
+		b.pressed.connect(_start_line.bind(int(pr[0]), int(pr[1])))
+		vb.add_child(b)
+	var free := Button.new()
+	free.text = "Freie Fahrt (zufällige Haltestellen)"
+	free.custom_minimum_size = Vector2(0, 40)
+	free.pressed.connect(_free_ride)
+	vb.add_child(free)
+	var back := Button.new()
+	back.text = "Zurück (L oder Esc)"
+	back.custom_minimum_size = Vector2(0, 40)
+	back.pressed.connect(_close_lines)
+	vb.add_child(back)
+	return root
+
+
+func _open_lines() -> void:
+	state = ST_SHOP
+	bus.controlled = false
+	line_panel.visible = true
+
+
+func _close_lines() -> void:
+	if state != ST_SHOP:
+		return
+	state = ST_ROUND
+	bus.controlled = true
+	line_panel.visible = false
+
+
+## Bus an eine Stelle setzen (Linienstart, Rennstart)
+func place_bus(p: Vector3, yaw: float) -> void:
+	bus.position = Vector3(p.x, 0.8, p.z)
+	bus.rotation = Vector3(0.0, yaw, 0.0)
+	bus.velocity = Vector3.ZERO
+	bus.speed = 0.0
+	bus.steer = 0.0
+	cam.global_position = bus.global_transform * Vector3(0.0, 5.0, 14.0)
+	if bot_drv != null:
+		bot_drv.pos = Vector2(p.x, p.z)
+		bot_drv.yaw = yaw
+		bot_drv.speed = 0.0
+
+
+func _start_line(i: int, j: int) -> void:
+	lines.start(i, j)
+	var pose: Array = lines.start_pose()
+	place_bus(pose[0], float(pose[1]))
+	next_stop = -1
+	clean = true
+	bus.set_destination(lines.display_text())
+	_line_beacon()
+	traffic.update(0.0, bus.global_position)
+	_close_lines()
+	toast("Linie %s nach %s: nächster Halt %s" % [lines.ref(), lines.to_name(), lines.next_name()])
+
+
+## Alle Lackierungen in Reihen auf freiem Feld westlich der Stadt (x -4300, z 2000)
+func _build_skin_gallery() -> void:
+	for i in range(Skins.LIST.size()):
+		var sk: Dictionary = Skins.LIST[i]
+		var m: Dictionary = BusModel.make(sk)
+		var root: Node3D = m["root"]
+		add_child(root)
+		root.position = Vector3(-4300.0 + float(i) * 15.0, 0.0, 2000.0)
+		root.rotation.y = PI * 0.5
+		var lb := Label3D.new()
+		lb.text = str(sk["name"]).replace("Modellreihe: ", "")
+		lb.font_size = 48
+		lb.pixel_size = 0.01
+		lb.outline_size = 10
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.position = Vector3(0.0, 4.2, 0.0)
+		root.add_child(lb)
+
+
+## --linie=63 oder --linie=63/2 (zweite Richtung)
+func _auto_line() -> void:
+	var parts: PackedStringArray = arg_line.split("/")
+	var want_dir: int = (int(parts[1]) - 1) if parts.size() > 1 else 0
+	for pr in lines.all_dirs():
+		if lines.ref(int(pr[0])) == parts[0] and int(pr[1]) == want_dir:
+			_start_line(int(pr[0]), int(pr[1]))
+			return
+	print("Linie nicht gefunden: ", arg_line)
+
+
+## Test: KI fährt eine Linienrichtung komplett ab und hält an jedem Halt (Simulationszeit)
+func _sim_line(i: int, j: int) -> String:
+	_start_line(i, j)
+	var m0: float = money
+	var runs0: int = line_runs
+	var total: int = lines.total()
+	var label: String = lines.label(i, j)
+	var shown: String = lines.display_text()
+	var drv = AI.new()
+	var pose: Array = lines.start_pose()
+	var p0: Vector3 = pose[0]
+	drv.setup(lines.path, Vector2(p0.x, p0.z), float(pose[1]), 13.0)
+	# Wegpunkte vor der Endhaltestelle überspringen
+	var bi := 0
+	var bd := 1.0e18
+	for k in range(lines.path.size()):
+		var dd: float = lines.path[k].distance_squared_to(Vector2(p0.x, p0.z))
+		if dd < bd:
+			bd = dd
+			bi = k
+	drv.idx = mini(bi + 1, lines.path.size() - 1)
+	drv.halts = lines.stop_xy.slice(1)
+	var dt := 1.0 / 30.0
+	var t := 0.0
+	var served := 0
+	var idle := 0.0
+	var max_off := 0.0
+	while t < 5400.0 and line_runs == runs0:
+		drv.step(dt)
+		bus.global_position = Vector3(drv.pos.x, 0.3, drv.pos.y)
+		bus.speed = drv.speed
+		var before: int = lines.next
+		_update_line(dt)
+		if lines.next != before or line_runs != runs0:
+			served += 1
+		t += dt
+		if drv.done:
+			idle += dt
+			if idle > 10.0:
+				break
+	var full: bool = line_runs > runs0
+	var after: String = lines.display_text() if full else "-"
+	if not full:
+		print("  offen: nächster Halt %d %s, Abstand %.1f m, KI fertig %s, KI-Halt %d/%d, Weg %d/%d" % [lines.next, lines.next_name(),
+			drv.pos.distance_to(lines.next_xy()), str(drv.done), drv.halt_i, drv.halts.size(), drv.idx, lines.path.size()])
+	return "LINIE %s: Halte bedient %d von %d, Fahrzeit %.0f min, Geld +%.0f €, ganze Linie %s, Anzeige vorher „%s“, danach „%s“" % [
+		label, served, total - 1, t / 60.0, money - m0, str(full), shown, after]
+
+
+func _free_ride() -> void:
+	lines.stop()
+	next_stop = -1
+	_pick_stop()
+	_close_lines()
+	toast("Freie Fahrt")
+
+
+func _line_beacon() -> void:
+	var nx: Vector2 = lines.next_xy()
+	beacon.position = Vector3(nx.x, 30.0, nx.y)
+
+
+func _update_line(dt: float) -> void:
+	var k: int = lines.update(dt, Vector2(bus.global_position.x, bus.global_position.z), bus.speed)
+	if k < 0:
+		return
+	var bonus: float = ECON.STOP_BONUS if clean else 0.0
+	var pay: float = ECON.STOP_PAY + bonus
+	money += pay
+	stops_done += 1
+	stat_add("stops", 1)
+	snd.chime()
+	clean = true
+	var msg := "%s: +%d €  (Halt %d/%d)" % [lines.stop_names[k], int(pay), k + 1, lines.total()]
+	if lines.finished():
+		money += ECON.LINE_BONUS
+		stat_add("lines", 1)
+		line_runs += 1
+		msg = "Linie %s geschafft! +%d € Bonus. Jetzt zurück nach %s." % [lines.ref(), int(ECON.LINE_BONUS), lines.dir_data(lines.li, lines.di)["from"]]
+		lines.turn_around()
+		bus.set_destination(lines.display_text())
+	toast(msg)
+	_line_beacon()
+	if not test_lines:
+		save_now()
+
+
+## Zielanzeige der Mitspieler-Busse (Linie aus ihrem Zustand)
+func _update_remote_displays() -> void:
+	for t in net.players:
+		var pl: Dictionary = net.players[t]
+		var code: int = int(pl.get("line", 0))
+		if int(pl.get("line_shown", -1)) == code or not pl.has("model"):
+			continue
+		pl["line_shown"] = code
+		var lb: Label3D = pl["model"]["display"]
+		lb.text = lines.display_for(code) if code > 0 else "Sonderfahrt"
+
+
+## Hauptschleife ------------------------------------------------------------------
+
+func _process(dt: float) -> void:
+	run_t += dt
+	if state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP:
+		if state == ST_ROUND:
+			_check_hits(dt)
+			if not race.is_racing():
+				_update_target(dt)
+			if bus.speed > 0.0:
+				var m: float = bus.speed * dt
+				money += ECON.PER_METER * m
+				km_acc += m
+				if km_acc > 100.0:
+					stat_add("km", km_acc / 1000.0)
+					km_acc = 0.0
+			if bus.life <= 0.0:
+				_tow_bus()
+		race.update(dt)
+	if lan:
+		bus.set_meta("money", int(money))
+		bus.set_meta("line", lines.code())
+		net.poll(dt, bus)
+		if net.session_full() and not full_warned:
+			full_warned = true
+			toast("Das LAN-Spiel ist voll (12 Spieler). Du fährst allein.")
+		net.update_remotes(dt)
+		_update_remote_displays()
+		for h in net.check_bus_hits(bus, dt):
+			bus.take_car_hit(float(h[1]), h[2])
+			clean = false
+			snd.crash(float(h[1]))
+			toast("Zusammenstoß mit einem Mitspieler!")
+			if bot_mode:
+				print("BUSBUS %s (Nr %d) rechnet für beide: Relativtempo %.1f m/s, eigener Schaden %s" % [net.my_name, net.my_number, float(h[1]), str(bus.parts)])
+	if bot_mode:
+		_bot_update(dt)
+		if invite_after > 0.0 and run_t >= invite_after and net.player_count() > 1:
+			invite_after = -1.0
+			race.send_invite()
+	var paused: bool = state == ST_PAUSE and not lan
+	traffic.update(0.0 if paused else dt, bus.global_position)
+	_update_nitro_fx(dt)
+	_update_camera(dt)
+	gfx.update(dt, cam.global_position)
+	night_t -= dt
+	if night_t <= 0.0:
+		night_t = 1.0
+		bus.set_night(gfx.night, true)
+		Veh.set_night(gfx.night)
+	snd.update(dt, bus)
+	if garage_panel.visible:
+		garage_model.rotation.y += dt * 0.5
+	_update_maps(dt)
+	_update_hud(dt)
+	save_t -= dt
+	if save_t <= 0.0:
+		save_t = 20.0
+		if state != ST_MENU:
+			save_now()
+	_bench(dt)
+	_stats(dt)
+
+
+func _update_camera(dt: float) -> void:
+	if not shot_cam.is_empty():
+		if shot_cam.size() > 2:
+			cam.global_position = bus.global_transform * (shot_cam[0] as Vector3)
+			cam.look_at(bus.global_transform * (shot_cam[1] as Vector3), Vector3.UP)
+		else:
+			cam.global_position = shot_cam[0]
+			cam.look_at(shot_cam[1], Vector3.UP)
+		return
+	if look_tram and not traffic.trams.is_empty():
+		var tn: Node3D = traffic.trams[0]["sections"][1]
+		cam.global_position = tn.global_transform * Vector3(14.0, 6.0, 8.0)
+		cam.look_at(tn.global_position + Vector3(0, 1.5, 0), Vector3.UP)
+		return
+	var bt: Transform3D = bus.global_transform
+	var kmh: float = absf(bus.speed) * 3.6
+	bus.set_cockpit(cam_mode == 2)
+	var kick2: float = nitro_kick * nitro_kick
+	if cam_mode == 2:
+		# Fahrerplatz: Kopf wird beim Nitro leicht in den Sitz gedrückt
+		cam.global_position = bt * Vector3(-0.72, 2.08, -4.55 + 0.12 * nitro_fx + 0.18 * kick2)
+		cam.look_at(bt * Vector3(-0.72 - bus.steer * 1.5, 1.45, -30.0), bt.basis.y)
+		cam.fov = 72.0 + 12.0 * nitro_fx + 6.0 * kick2 + 5.0 * super_k
+		cam.near = 0.1
+		_cam_shake(dt, kmh, 0.6)
+		return
+	cam.near = 0.25
+	var off := Vector3(0.0, 4.4, 13.0) if cam_mode == 0 else Vector3(0.0, 9.0, 24.0)
+	off.z += kmh * 0.012 + nitro_fx * 2.0 + kick2 * 3.0
+	var target: Vector3 = bt * off
+	# Kamera nicht in Hauswände stecken lassen
+	var from: Vector3 = bus.global_position + Vector3(0, 2.5, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, target)
+	q.exclude = [bus.get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		target = from.lerp(hit["position"], 0.9)
+	cam.global_position = cam.global_position.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
+	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8, 0.0) - bt.basis.z * 5.0
+	cam.look_at(look, Vector3.UP)
+	fov_base = lerpf(fov_base, 68.0 + clampf(kmh - 60.0, 0.0, 90.0) * 0.12 + nitro_fx * 14.0 + super_k * 6.0, clampf(dt * 2.5, 0.0, 1.0))
+	cam.fov = minf(fov_base + kick2 * 9.0, 100.0)
+	_cam_shake(dt, kmh, 1.0)
+
+
+## Leichtes Zittern der Kamera bei Nitro, kräftiger Ruck beim Zünden
+func _cam_shake(dt: float, kmh: float, k: float) -> void:
+	var amp: float = deg_to_rad(0.35) * nitro_fx * clampf(kmh / 100.0, 0.3, 1.0) + deg_to_rad(1.3) * nitro_kick * nitro_kick
+	amp *= k
+	if amp < 0.0001:
+		return
+	shake_t += dt
+	cam.rotate_object_local(Vector3.RIGHT, amp * (sin(shake_t * 37.0) * 0.6 + sin(shake_t * 61.0 + 1.3) * 0.4))
+	cam.rotate_object_local(Vector3.UP, amp * 0.7 * (sin(shake_t * 43.0 + 0.7) * 0.6 + sin(shake_t * 71.0) * 0.4))
+
+
+func _update_nitro_fx(dt: float) -> void:
+	if bus.ignitions != seen_ign:
+		seen_ign = bus.ignitions
+		nitro_kick = 1.0
+		snd.whoosh()
+		var ik: float = bus.ignite_kmh
+		if bus.supers == seen_supers and ik >= 10.0 and ik <= 30.0:
+			toast("Zündung bei %d km/h. Extra-Turbo gibt es bei %d bis %d km/h." % [roundi(ik), roundi(bus.SWEET_LO * 3.6), roundi(bus.SWEET_HI * 3.6)])
+	if bus.supers != seen_supers:
+		seen_supers = bus.supers
+		perfect_t = 2.0
+		nitro_kick = 1.0
+		snd.super_turbo()
+	if force_turbo_fx:
+		bus.super_t = 1.0
+		perfect_t = 2.0
+	perfect_t = maxf(0.0, perfect_t - dt)
+	lbl_perfect.visible = perfect_t > 0.0 and state != ST_MENU
+	if lbl_perfect.visible:
+		lbl_perfect.modulate.a = clampf(perfect_t, 0.0, 1.0)
+	super_k = move_toward(super_k, 1.0 if bus.super_t > 0.0 else 0.0, dt * 3.0)
+	bus.force_fx = force_nitro_fx
+	var goal: float = 1.0 if (bus.boost_on or force_nitro_fx) else 0.0
+	nitro_fx = move_toward(nitro_fx, goal, dt * (4.0 if goal > nitro_fx else 1.6))
+	nitro_kick = maxf(0.0, nitro_kick - dt * 1.8)
+	var on: bool = nitro_fx > 0.01 or nitro_kick > 0.01
+	fx_rect.visible = on and not big_map
+	if on:
+		var spd_k: float = 1.0 if force_nitro_fx else clampf(absf(bus.speed) / 25.0, 0.45, 1.0)
+		fx_mat.set_shader_parameter("intensity", nitro_fx * spd_k)
+		fx_mat.set_shader_parameter("flash", nitro_kick * nitro_kick)
+		var vs: Vector2 = get_viewport().get_visible_rect().size
+		fx_mat.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
+
+
+func _update_maps(dt: float) -> void:
+	var bp: Vector3 = bus.global_position
+	mini_cam.global_position = Vector3(bp.x, 400.0, bp.z)
+	mini_cam.rotation = Vector3(-PI / 2.0, bus.rotation.y, 0.0)
+	mini_cam.size = lerpf(mini_cam.size, 260.0 + absf(bus.speed) * 6.0, clampf(dt, 0.0, 1.0))
+	mini_over.queue_redraw()
+	if big_map:
+		if map_dirty:
+			map_dirty = false
+			_layout_map()
+			var px: int = int(clampf(big_rect.size.x, 256.0, 1400.0))
+			big_vp.size = Vector2i(px, px)
+			big_cam.size = map_size
+			big_cam.global_position = Vector3(map_center.x, 3000.0, map_center.y)
+			big_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		big_over.queue_redraw()
+
+
+func _check_hits(dt: float) -> void:
+	var inv: Transform3D = bus.global_transform.affine_inverse()
+	if bus.impacts != seen_impacts:
+		seen_impacts = bus.impacts
+		clean = false
+	for c in traffic.cars:
+		c["cd"] = maxf(0.0, float(c["cd"]) - dt)
+		if float(c["cd"]) > 0.0:
+			continue
+		var node: Node3D = c["node"]
+		var lp: Vector3 = inv * node.global_position
+		if absf(lp.x) < CAR_HIT_X and absf(lp.z) < CAR_HIT_Z:
+			c["cd"] = 2.0
+			bus.take_car_hit(bus.speed - float(c["v"]), lp)
+			clean = false
+			snd.crash(absf(bus.speed - float(c["v"])))
+			toast("Autounfall! Der Bus ist beschädigt")
+	var bxf: Transform3D = bus.global_transform
+	for tr in traffic.trams:
+		tr["cd"] = maxf(0.0, float(tr["cd"]) - dt)
+		if float(tr["cd"]) > 0.0:
+			continue
+		for sec in tr["sections"]:
+			var sn: Node3D = sec
+			if sn.global_position.distance_to(bxf.origin) > 14.0:
+				continue
+			if net._obb_overlap(bxf, sn.global_transform, Vector2(1.3, 5.6), 0.1):
+				tr["cd"] = 2.0
+				var rel: float = absf(bus.speed) + float(tr["v"]) * 0.5
+				if rel > 1.0:
+					bus.take_car_hit(rel * 1.4, inv * sn.global_position)
+					clean = false
+					snd.crash(rel)
+					toast("Zusammenstoß mit der Straßenbahn!")
+				break
+	for pd in traffic.peds:
+		pd["cd"] = maxf(0.0, float(pd["cd"]) - dt)
+		if float(pd["cd"]) > 0.0:
+			continue
+		var pnode: Node3D = pd["node"]
+		var lp2: Vector3 = inv * pnode.global_position
+		if absf(lp2.x) < PED_HIT_X and absf(lp2.z) < PED_HIT_Z:
+			pd["cd"] = 3.0
+			money = maxf(0.0, money - ECON.PED_PENALTY)
+			clean = false
+			toast("Fußgänger angefahren! -%d €" % int(ECON.PED_PENALTY))
+
+
+func _pick_stop() -> void:
+	var here := Vector2(bus.global_position.x, bus.global_position.z)
+	var cands: Array = []
+	for i in range(city.stop_pos.size()):
+		var p: Vector3 = city.stop_pos[i]
+		var d: float = here.distance_to(Vector2(p.x, p.z))
+		if d > 250.0 and d < 1500.0 and i != next_stop:
+			cands.append(i)
+	if cands.is_empty():
+		next_stop = randi() % city.stop_pos.size()
+	else:
+		next_stop = cands[randi() % cands.size()]
+	dwell = 0.0
+	var tp: Vector3 = city.stop_pos[next_stop]
+	beacon.position = Vector3(tp.x, 30.0, tp.z)
+	bus.set_destination(str(city.stop_names[next_stop]))
+
+
+func _update_target(dt: float) -> void:
+	if lines.active:
+		_update_line(dt)
+		return
+	if next_stop < 0:
+		_pick_stop()
+		return
+	var tp: Vector3 = city.stop_pos[next_stop]
+	var d: float = Vector2(bus.global_position.x - tp.x, bus.global_position.z - tp.z).length()
+	if d < STOP_RADIUS and absf(bus.speed) < STOP_SPEED:
+		dwell += dt
+		if dwell >= STOP_TIME:
+			_stop_done()
+	else:
+		dwell = 0.0
+
+
+func _stop_done() -> void:
+	var bonus: float = ECON.STOP_BONUS if clean else 0.0
+	var pay: float = ECON.STOP_PAY + bonus
+	money += pay
+	stops_done += 1
+	stat_add("stops", 1)
+	snd.chime()
+	toast("%s erledigt: +%d €" % [city.stop_names[next_stop], int(pay)])
+	clean = true
+	_pick_stop()
+	save_now()
+
+
+func _update_hud(dt: float) -> void:
+	var playing: bool = state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP
+	for n in [top_box, speedo, dmg_icon, life_bar, mini_rect, mini_over, lbl_street, lbl_hint]:
+		(n as CanvasItem).visible = playing
+	beacon.visible = playing and (next_stop >= 0 or lines.active) and not race.is_racing()
+	toast_t = maxf(0.0, toast_t - dt)
+	lbl_toast.modulate.a = clampf(toast_t, 0.0, 1.0)
+	lbl_money.text = "%s €" % _fmt_money(money)
+	var s: Dictionary = acc["stats"]
+	lbl_stops.text = "Haltestellen heute: %d   gesamt: %d" % [stops_done, int(s["stops"])]
+	if lan:
+		lbl_stops.text += "   LAN: %d Spieler%s" % [net.player_count(), ("  Nr. %d" % net.my_number) if net.my_number > 0 else ""]
+	if race.is_racing():
+		lbl_target.text = "Rennen: Ziel " + race.finish_name
+	elif state != ST_MENU and lines.active:
+		var bp2 := Vector2(bus.global_position.x, bus.global_position.z)
+		if lines.holding(bp2, bus.speed):
+			lbl_target.text = "Halten ... %.1f s" % maxf(0.0, lines.TIME - lines.dwell)
+		else:
+			lbl_target.text = "Linie %s → %s   Halt %d/%d: %s  (%s)" % [lines.ref(), lines.to_name(), lines.next + 1, lines.total(),
+				lines.next_name(), _fmt_dist(bp2.distance_to(lines.next_xy()))]
+	elif state != ST_MENU and next_stop >= 0:
+		var tp: Vector3 = city.stop_pos[next_stop]
+		var d: float = Vector2(bus.global_position.x - tp.x, bus.global_position.z - tp.z).length()
+		lbl_target.text = "Ziel: %s  (%s)" % [city.stop_names[next_stop], _fmt_dist(d)]
+		if d < STOP_RADIUS and absf(bus.speed) < STOP_SPEED:
+			lbl_target.text = "Halten ... %.1f s" % maxf(0.0, STOP_TIME - dwell)
+	lbl_race.text = race.hud_text() if playing else ""
+	lbl_fps.visible = fps_on
+	if fps_on:
+		lbl_fps.text = "%d FPS" % Engine.get_frames_per_second()
+		if lan:
+			lbl_fps.text += "   Netz %.1f / %.1f kB/s" % [net.kbps_out, net.kbps_in]
+	dmg_icon.queue_redraw()
+	life_bar.value = bus.life
+	var fill: StyleBoxFlat = life_bar.get_theme_stylebox("fill")
+	fill.bg_color = Color(0.3, 0.85, 0.4).lerp(Color(0.9, 0.25, 0.2), clampf((100.0 - bus.life) / 70.0, 0.0, 1.0))
+	speedo.queue_redraw()
+	street_t -= dt
+	if street_t <= 0.0:
+		street_t = 0.4
+		lbl_street.text = city.street_at(bus.global_position)
+	var now := Time.get_ticks_msec()
+	var txt := ""
+	for l in chat_lines:
+		if now - int(l[0]) < 15000 or chat_open:
+			txt += str(l[1]) + "\n"
+	lbl_chat.text = txt
+	player_list.visible = list_open and lan
+	if player_list.visible:
+		var pt := "Spieler im LAN\n\n%d  %s (du)  %s €\n" % [net.my_number, net.my_name, _fmt_money(money)]
+		var arr: Array = []
+		for t in net.players:
+			arr.append(net.players[t])
+		arr.sort_custom(func(a, b): return int(a["number"]) < int(b["number"]))
+		for pl in arr:
+			pt += "%d  %s  %s €\n" % [int(pl["number"]), str(pl["name"]), _fmt_money(float(pl["money"]))]
+		player_list.text = pt
+
+
+func _fmt_money(v: float) -> String:
+	var n: int = int(v)
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "." + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+func _fmt_dist(d: float) -> String:
+	if d >= 1000.0:
+		return "%.1f km" % (d / 1000.0)
+	return "%d m" % int(d)
+
+
+## Bots und Messungen (Etappe 13) ----------------------------------------------------
+
+func _bot_start() -> void:
+	bus.set_physics_process(false)
+	var nm: String = arg_name if arg_name != "" else "Bot %d" % (randi() % 900 + 100)
+	acc["name"] = nm
+	money = 5000.0
+	var err: String = net.start(nm, Skins.pack(Skins.LIST[randi() % Skins.LIST.size()]))
+	if err != "":
+		print("BOT Fehler: ", err)
+		get_tree().quit()
+		return
+	lan = true
+	state = ST_ROUND
+	bus.controlled = false
+	var sp: Array = city.spawn_point(randi())
+	bus.global_position = sp[0]
+	bus.rotation.y = float(sp[1])
+	if at_field:
+		var f: Vector3 = race.fields[clampi(arg_field - 1, 0, race.fields.size() - 1)]["pos"]
+		bus.global_position = f + (Vector3.ZERO if no_jitter else Vector3(randf_range(-6.0, 6.0), 0.0, randf_range(-6.0, 6.0)))
+	bot_phase = "to_field"
+	_bot_route_to_field()
+	get_tree().create_timer(6.0).timeout.connect(func(): net.send_chat("Hallo von %s" % nm))
+	print("BOT %s gestartet, Spielport %d, Suchport %d" % [nm, net.game_port, net.disc_port])
+
+
+func _bot_route_to_field() -> void:
+	var f: Vector3 = race.fields[clampi(arg_field - 1, 0, race.fields.size() - 1)]["pos"]
+	var jitter := Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
+	var from := Vector2(bus.global_position.x, bus.global_position.z)
+	var path: PackedVector2Array = AI.find_path(traffic, from, Vector2(f.x, f.z), 1)
+	path.append(Vector2(f.x, f.z) + jitter)
+	bot_drv = AI.new()
+	bot_drv.setup(path, from, bus.rotation.y, 18.0)
+
+
+func _bot_update(dt: float) -> void:
+	if park != Vector3.INF:
+		bus.global_position = park
+		bus.rotation.y = 0.6
+		bus.speed = 0.0
+		return
+	if bot_drv == null:
+		return
+	match bot_phase:
+		"to_field":
+			if bot_drv.done and absf(bot_drv.speed) < 0.1:
+				bot_phase = "wait"
+				print("BOT %s wartet im Feld %d" % [net.my_name, arg_field])
+		"wait":
+			if race.state == race.RUN:
+				bot_phase = "race"
+				bot_drv = AI.new()
+				bot_drv.setup(race.route, Vector2(bus.global_position.x, bus.global_position.z), bus.rotation.y, randf_range(15.0, 19.0))
+		"race":
+			if not race.is_racing():
+				bot_phase = "to_field"
+				_bot_route_to_field()
+	if race.state == race.RUN and not race.race.is_empty():
+		var t_run: float = float(net.now_ms() - race._local_start_ms()) / 1000.0
+		var am_host: bool = int(race.race.get("host", 0)) == net.my_token
+		if (leave_host >= 0.0 and am_host and t_run > leave_host) or (leave_race >= 0.0 and not am_host and t_run > leave_race):
+			print("BOT %s verlässt das Spiel mitten im Rennen (Rennhost: %s)" % [net.my_name, str(am_host)])
+			_stats_print()
+			net.stop()
+			get_tree().quit()
+			bot_drv = null
+			return
+	if race.state == race.COUNT or race.state == race.SYNC:
+		bot_drv.speed = 0.0
+	else:
+		bot_drv.step(dt)
+	bus.global_position = Vector3(bot_drv.pos.x, 0.0, bot_drv.pos.y)
+	bus.rotation.y = bot_drv.yaw
+	bus.speed = bot_drv.speed
+	bus.steer = bot_drv.steer
+
+
+func _stats(dt: float) -> void:
+	frame_times.append(dt)
+	if arg_quit > 0.0 and run_t >= arg_quit:
+		_stats_print()
+		net.stop()
+		get_tree().quit()
+		arg_quit = 0.0
+		return
+	if stats_every <= 0.0:
+		return
+	stats_t += dt
+	if stats_t >= stats_every:
+		stats_t = 0.0
+		_stats_print()
+
+
+func _stats_print() -> void:
+	var n: int = frame_times.size()
+	var avg := 0.0
+	var mx := 0.0
+	for t in frame_times:
+		avg += t
+		mx = maxf(mx, t)
+	avg /= maxf(1.0, float(n))
+	frame_times.clear()
+	print("STATS %s t=%.0f s  Spieler=%d  Nr=%d  Bild Ø %.1f ms max %.1f ms  Netz aus %.2f kB/s ein %.2f kB/s  Rennen=%d  Feld=%d  Geld=%d  Pos=(%.0f,%.0f)" % [
+		net.my_name if lan else "-", run_t, net.player_count() if lan else 1, net.my_number, avg * 1000.0, mx * 1000.0,
+		net.kbps_out, net.kbps_in, race.state, race.my_field, int(money), bus.global_position.x, bus.global_position.z])
+	if lan:
+		var seen: Array = []
+		for t in net.players:
+			var pl: Dictionary = net.players[t]
+			if pl.has("model"):
+				seen.append("%s: %s" % [pl["name"], (pl["model"]["display"] as Label3D).text])
+		print("ANZEIGEN bei %s (eigene: %s): %s" % [net.my_name, bus.display.text if bus.display else "", ", ".join(seen)])
+
+
+## Tests (Simulationszeit) --------------------------------------------------------------
+
+func _physics_process(dt: float) -> void:
+	if fm_test == "":
+		return
+	if fm_test == "dmg_start":
+		_start_round()
+		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
+		bus.rotation.y = 0.0
+		bus.speed = 0.0
+		bus.take_car_hit(10.0, Vector3(0.0, 0.0, -4.0))
+		print("SCHADEN Auffahrunfall von vorn (Relativtempo 10 m/s): %s, Leben %.1f" % [str(bus.parts), bus.life])
+		bus.damage_part("heck", 60.0)
+		print("SCHADEN Heck zusätzlich -60: Bremsfaktor %.2f, Motorleistung %.2f, Lenkfaktor %.2f" % [bus.brake_factor(), bus.motor_power(), bus.steer_factor()])
+		bus.speed = 13.89
+		Input.action_press("brake")
+		_fm_next("dmg_brake")
+		return
+	if fm_test == "start":
+		_start_round()
+		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
+		bus.rotation.y = 0.0
+		bus.speed = 0.0
+		Input.action_press("gas")
+		_fm_next("accel")
+		return
+	if fm_test == "geld_start":
+		_start_round()
+		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
+		bus.rotation.y = 0.0
+		bus.speed = 13.89
+		Input.action_press("gas")
+		fm_money0 = money
+		_fm_next("geld_go")
+		return
+	if fm_test == "fields_start":
+		# Alle Rennfelder: Lage, Weg zum Ziel, KI fährt ihn ab (Simulationszeit, ohne Physik)
+		_start_round()
+		for fd in race.fields:
+			var t0: int = Time.get_ticks_msec()
+			race.prepare_field(int(fd["id"]))
+			var ms: int = Time.get_ticks_msec() - t0
+			var rt: PackedVector2Array = fd["route"]
+			var plen := 0.0
+			for k in range(rt.size() - 1):
+				plen += rt[k].distance_to(rt[k + 1])
+			var fp: Vector3 = fd["pos"]
+			var fin: Vector3 = fd["finish"]
+			var hint: Vector2 = race.FIELD_DEFS[int(fd["id"]) - 1][1]
+			var near_fin := 1.0e9
+			for o in race.fields:
+				near_fin = minf(near_fin, Vector2(fp.x, fp.z).distance_to(Vector2((o["finish"] as Vector3).x, (o["finish"] as Vector3).z)))
+			var drv = AI.new()
+			drv.setup(rt, Vector2(fp.x, fp.z), float(fd["yaw"]), 17.0)
+			var steps := 0
+			while not drv.done and steps < 60 * 900:
+				drv.step(1.0 / 60.0)
+				steps += 1
+			var gap: float = drv.pos.distance_to(Vector2(fin.x, fin.z))
+			print("RENNFELD %d %-45s Abstand zum Wunschpunkt %4.0f m, Weg %5.0f m (Luftlinie %5.0f m), Suche %4d ms, KI %3.0f s, Abstand KI-Ziel %3.0f m, nächstes Ziel %4.0f m" % [
+				int(fd["id"]), str(fd["name"]), Vector2(fp.x, fp.z).distance_to(hint), plen, Vector2(fp.x, fp.z).distance_to(Vector2(fin.x, fin.z)), ms, float(steps) / 60.0, gap, near_fin])
+		get_tree().quit()
+		fm_test = ""
+		return
+	if fm_test == "sweet_start":
+		_start_round()
+		fm_cases = [[20.0], [17.0], [23.0], [35.0], [0.0]]
+		fm_case = 0
+		_sweet_setup()
+		return
+	if fm_test == "lenk_start":
+		_start_round()
+		fm_cases = []
+		for lv in range(BusScript.HANDLING.size()):
+			for kmh in [30.0, 50.0, 100.0]:
+				fm_cases.append([lv, kmh])
+		fm_case = 0
+		_lenk_setup()
+		return
+	if fm_test == "lines_start":
+		_start_round()
+		test_lines = true
+		print("LINIEN geladen: %d Linien, %d Richtungen" % [lines.lines.size(), lines.all_dirs().size()])
+		for pr in lines.all_dirs():
+			print(_sim_line(int(pr[0]), int(pr[1])))
+		get_tree().quit()
+		fm_test = ""
+		return
+	if fm_test == "rflame_start":
+		# Mitspieler mit Nitro: Zustand mit Bit 1 einspielen und prüfen, ob seine Flammen erscheinen
+		_start_round()
+		var tok := 777
+		net.players[tok] = {"peer": null, "name": "Test", "skin": 0, "number": 2, "buf": [], "node": null,
+			"field": 0, "money": 0, "last_ms": net.now_ms()}
+		net._make_remote(tok)
+		var pl: Dictionary = net.players[tok]
+		var parts := [0.0, 0.0, 0.0, 0.0]
+		pl["buf"] = [[net.now_ms(), Vector3(-3000, 0, 20), 0.0, 30.0, 0.0, parts, 1]]
+		for i in range(10):
+			net.update_remotes(1.0 / 60.0)
+		var fm: Dictionary = pl["model"]
+		var on1: bool = fm["flames"].visible
+		var len1: float = (fm["flame_groups"][0] as Node3D).scale.z
+		pl["buf"] = [[net.now_ms(), Vector3(-3000, 0, 20), 0.0, 30.0, 0.0, parts, 0]]
+		for i in range(60):
+			net.update_remotes(1.0 / 60.0)
+		print("NETZ-FLAMMEN Mitspieler mit Nitro: Flammen sichtbar %s (Länge %.2f); 1 s nach Nitro-Ende: sichtbar %s" % [str(on1), len1, str(fm["flames"].visible)])
+		net.players.erase(tok)
+		get_tree().quit()
+		fm_test = ""
+		return
+	if fm_test == "nitro_start":
+		_start_round()
+		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
+		bus.rotation.y = 0.0
+		bus.speed = 0.0
+		Input.action_press("gas")
+		Input.action_press("nitro")
+		_fm_next("nitro_go")
+		return
+	if fm_test == "path_start":
+		# Weg vom Rennfeld zum Ziel suchen und von der KI abfahren lassen (Simulationszeit)
+		var f0: Vector3 = race.fields[0]["pos"]
+		var t0 := Time.get_ticks_msec()
+		var path: PackedVector2Array = AI.find_path(traffic, Vector2(f0.x, f0.z), Vector2(race.finish.x, race.finish.z), 1)
+		var plen := 0.0
+		for i in range(path.size() - 1):
+			plen += path[i].distance_to(path[i + 1])
+		print("WEG HBF -> %s: %d Punkte, %.0f m, Luftlinie %.0f m, Suche %d ms" % [race.finish_name, path.size(), plen, Vector2(f0.x, f0.z).distance_to(Vector2(race.finish.x, race.finish.z)), Time.get_ticks_msec() - t0])
+		bot_drv = AI.new()
+		bot_drv.setup(path, Vector2(f0.x, f0.z), 0.0, 19.0)
+		_fm_next("path_drive")
+		return
+	if fm_test == "konto_start":
+		var a1: Dictionary = Account.fresh("Test")
+		a1["money"] = 1234.5
+		a1["skins"].append("gold")
+		a1["skin"] = "gold"
+		Account.path = "user://konto_test.json"
+		Account.save_account(a1)
+		var a2: Dictionary = Account.load_account("X")
+		print("KONTO gespeichert und geladen: Geld %.1f (soll 1234.5), Skins %s, aktiv %s, Name %s" % [float(a2["money"]), str(a2["skins"]), str(a2["skin"]), str(a2["name"])])
+		var fh := FileAccess.open(Account.path, FileAccess.WRITE)
+		fh.store_string("{kaputt")
+		fh.close()
+		var a3: Dictionary = Account.load_account("Neu")
+		print("KONTO kaputte Datei: neues Konto mit %.0f € (soll %.0f), Name %s" % [float(a3["money"]), ECON.START_MONEY, str(a3["name"])])
+		get_tree().quit()
+		fm_test = ""
+		return
+	fm_t += dt
+	fm_dist += Vector2(bus.global_position.x - fm_prev.x, bus.global_position.z - fm_prev.z).length()
+	fm_prev = bus.global_position
+	fm_max_lat = maxf(fm_max_lat, absf(bus.lat_acc))
+	if fm_test == "accel":
+		if not fm_m50 and bus.speed >= 13.89:
+			fm_m50 = true
+			print("FAHRMODELL 50 km/h nach %.1f s (Ziel ca. 14 s), Strecke %.0f m" % [fm_t, fm_dist])
+		if not fm_m100 and bus.speed >= 27.78:
+			fm_m100 = true
+			print("FAHRMODELL 100 km/h nach %.1f s, Strecke %.0f m" % [fm_t, fm_dist])
+		if bus.speed >= 32.0:
+			print("FAHRMODELL 115 km/h nach %.1f s, Strecke %.0f m (Höchsttempo 120 km/h, Annäherung dauert)" % [fm_t, fm_dist])
+			Input.action_release("gas")
+			Input.action_press("brake")
+			_fm_next("brake_hi")
+	elif fm_test == "brake_hi" and bus.speed <= 0.5:
+		print("FAHRMODELL Bremsweg aus 115 km/h bis 0,5 m/s: %.1f m in %.1f s (Rechnung mit Bremsrampe ca. 107 m)" % [fm_dist, fm_t])
+		bus.speed = 13.89
+		_fm_next("brake")
+	elif fm_test == "brake" and bus.speed <= 0.5:
+		print("FAHRMODELL Bremsweg aus 50 km/h bis 0,5 m/s: %.1f m in %.1f s (Ziel ca. 27,5 m)" % [fm_dist, fm_t])
+		Input.action_release("brake")
+		bus.speed = 13.89
+		Input.action_press("steer_left")
+		_fm_next("curve")
+	elif fm_test == "dmg_brake" and bus.speed <= 0.5:
+		print("SCHADEN Bremsweg aus 50 km/h mit beschädigtem Heck: %.1f m (ohne Schaden 27,5 m)" % fm_dist)
+		Input.action_release("brake")
+		bus.repair_all()
+		print("SCHADEN nach Reparatur: %s, Leben %.1f" % [str(bus.parts), bus.life])
+		bus.speed = 0.0
+		bus.damage_part("motor", 100.0)
+		print("MOTOR 100 %%: Motorleistung %.2f, Gas wird gehalten" % bus.motor_power())
+		Input.action_press("gas")
+		_fm_next("motor_gas")
+	elif fm_test == "motor_gas" and fm_t >= 2.0:
+		print("MOTOR 100 %%: Tempo nach 2 s Gas %.2f m/s (soll 0,00)" % bus.speed)
+		Input.action_release("gas")
+		bus.repair_all()
+		bus.speed = 0.0
+		Input.action_press("steer_left")
+		_fm_next("lenk_stand")
+	elif fm_test == "lenk_stand":
+		var turned: float = absf(angle_difference(fm_rot0, bus.rotation.y))
+		if turned >= deg_to_rad(175.0) or fm_t >= 10.0:
+			print("LENKUNG Wende im Stand: %.0f° in %.1f s (Ziel 180° in ca. 5 s), Tempo %.2f m/s" % [rad_to_deg(turned), fm_t, bus.speed])
+			Input.action_release("steer_left")
+			bus.repair_all()
+			bus.steer = 0.0
+			bus.take_car_hit(10.0, Vector3(0.0, 0.0, -4.0))
+			Input.action_press("steer_left")
+			_fm_next("lock")
+	elif fm_test == "lock" and fm_t >= 0.5:
+		print("LENKSPERRE Frontaufprall: Lenkwinkel nach 0,5 s %.2f (soll 0), Sperre noch %.1f s, Lenkfaktor %.2f" % [bus.steer, bus.steer_lock, bus.steer_factor()])
+		Input.action_release("steer_left")
+		bus.repair_all()
+		get_tree().quit()
+		fm_test = ""
+	elif fm_test == "geld_go" and fm_t >= 10.0:
+		var gain: float = money - fm_money0
+		print("GELD 10 s Fahrt: Strecke %.0f m, Einnahme %.2f € (Rechnung %.2f €)" % [fm_dist, gain, ECON.PER_METER * fm_dist])
+		Input.action_release("gas")
+		bus.damage_part("heck", 40.0)
+		var before: float = money
+		_repair_part("heck")
+		print("GELD Reparatur Heck 40 %%: Kosten %.2f € (Rechnung %.2f €), Geld danach %.2f €" % [before - money, ECON.REPAIR_PER_PERCENT * 40.0, money])
+		var skin: Dictionary = Skins.LIST[1]
+		var m0: float = money
+		garage_sel = 1
+		_garage_action()
+		print("SKIN Kauf %s: Preis %d €, Geld vorher %.0f, nachher %.0f, gekauft %s, aktiv %s" % [skin["name"], int(skin["price"]), m0, money, str(acc["skins"]), str(acc["skin"])])
+		garage_sel = Skins.index_of("gold")
+		var m1: float = money
+		_garage_action()
+		print("SKIN Kauf ohne genug Geld (Goldstück 8000 €): Geld bleibt %.0f (vorher %.0f), aktiv %s" % [money, m1, str(acc["skin"])])
+		get_tree().quit()
+		fm_test = ""
+	elif fm_test == "sweet_go":
+		if fm_t >= 5.0:
+			var c3: Array = fm_cases[fm_case]
+			print("TURBO Zündung bei %2.0f km/h: Extra-Turbo %s, nach 5 s %5.1f km/h (+%4.1f), Tank %3.0f %%, Strecke %3.0f m" % [
+				float(c3[0]), "JA  " if bus.supers > int(fm_rot0) else "nein", bus.speed * 3.6, bus.speed * 3.6 - float(c3[0]), bus.nitro, fm_dist])
+			Input.action_release("nitro")
+			Input.action_release("gas")
+			fm_case += 1
+			if fm_case >= fm_cases.size():
+				get_tree().quit()
+				fm_test = ""
+			else:
+				_sweet_setup()
+	elif fm_test == "lenk_go":
+		var c2: Array = fm_cases[fm_case]
+		bus.speed = float(c2[1]) / 3.6   # Tempo halten
+		if fm_t >= 1.0 and not fm_m50:
+			fm_m50 = true
+			fm_rot0 = bus.rotation.y
+		if fm_t >= 3.0:
+			var yaw: float = (bus.rotation.y - fm_rot0) / 2.0
+			var rr: float = absf(bus.speed) / maxf(absf(yaw), 0.0001)
+			print("LENKUNG %-11s %3.0f km/h: Kurvenradius %4.0f m, 90°-Kurve in %4.1f s, Querbeschleunigung %.1f m/s², Wankwinkel %.1f°" % [
+				str(BusScript.HANDLING[int(c2[0])][0]), float(c2[1]), rr, (PI * 0.5) / maxf(absf(yaw), 0.0001), absf(bus.lat_acc), absf(rad_to_deg(bus.model_root.rotation.z))])
+			Input.action_release("steer_left")
+			fm_case += 1
+			if fm_case >= fm_cases.size():
+				bus.set_handling(1)
+				get_tree().quit()
+				fm_test = ""
+			else:
+				_lenk_setup()
+	elif fm_test == "nitro_go":
+		if fm_fx_step == 0 and fm_t >= 0.15:
+			fm_fx_step = 1
+			print("EFFEKT 0,15 s nach Zündung: Zündungen %d, Wusch-Ton %d, Stoß %.2f, Flammenlänge %.2f, Flammen sichtbar %s, Bildwinkel %.1f°" % [bus.ignitions, snd.whooshes, nitro_kick, _flame_len(), str(bus.model["flames"].visible), cam.fov])
+		elif fm_fx_step == 1 and fm_t >= 3.0:
+			fm_fx_step = 2
+			print("EFFEKT nach 3 s Nitro: Stärke %.2f, Stoß %.2f, Flammenlänge %.2f, Bildwinkel %.1f° (ohne Nitro bei diesem Tempo %.1f°), Overlay sichtbar %s, Tempo %.0f km/h" % [nitro_fx, nitro_kick, _flame_len(), cam.fov, 68.0 + clampf(bus.speed * 3.6 - 60.0, 0.0, 90.0) * 0.12, str(fx_rect.visible), bus.speed * 3.6])
+		if not fm_m50 and bus.nitro <= 0.0:
+			fm_m50 = true
+			print("NITRO Tank leer nach %.1f s: Tempo %.1f km/h, Strecke %.0f m (soll ca. 5 s, Tank 10 s)" % [fm_t, bus.speed * 3.6, fm_dist])
+		if fm_t >= 12.0:
+			print("NITRO nach 12 s (Shift gehalten, Tank leer): Tempo %.1f km/h, Tank %.0f %%" % [bus.speed * 3.6, bus.nitro])
+			print("EFFEKT bei leerem Tank: Stärke %.2f, Flammen sichtbar %s, Overlay sichtbar %s, Bildwinkel %.1f°, Zündungen %d" % [nitro_fx, str(bus.model["flames"].visible), str(fx_rect.visible), cam.fov, bus.ignitions])
+			Input.action_release("nitro")
+			_fm_next("nitro_off")
+	elif fm_test == "nitro_off" and fm_t >= 6.0:
+		print("NITRO aus: Tempo %.1f km/h nach 6 s ohne Nitro (soll 120), Tank %.0f %% (füllt sich beim Fahren)" % [bus.speed * 3.6, bus.nitro])
+		Input.action_release("gas")
+		bus.speed = 41.7
+		Input.action_press("handbrake")
+		_fm_next("nitro_brake")
+	elif fm_test == "nitro_brake":
+		if not fm_m50 and bus.speed <= 33.3:
+			fm_m50 = true
+			print("HANDBREMSE von 150 km/h auf 120 km/h: %.0f m in %.1f s" % [fm_dist, fm_t])
+		if bus.speed <= 0.5:
+			print("HANDBREMSE Stillstand aus 150 km/h nach %.0f m (Rechnung 9 m/s²: ca. 97 m)" % fm_dist)
+			Input.action_release("handbrake")
+			get_tree().quit()
+			fm_test = ""
+	elif fm_test == "curve" and fm_t >= 3.0:
+		var yaw: float = (bus.rotation.y - fm_rot0) / fm_t
+		var radius: float = absf(bus.speed) / maxf(absf(yaw), 0.0001)
+		print("FAHRMODELL Kurve links bei 50 km/h, 3 s: Tempo %.1f m/s, Radius ca. %.0f m, max. Querbeschleunigung %.2f m/s² (Grenze %.1f), Wankwinkel %.1f° (negativ = links hoch)" % [bus.speed, radius, fm_max_lat, bus.a_lat_max, rad_to_deg(bus.model_root.rotation.z)])
+		Input.action_release("steer_left")
+		get_tree().quit()
+		fm_test = ""
+	elif fm_test == "path_drive":
+		# Fahrt in Simulationsschritten (1/60 s) auf einmal durchrechnen
+		var steps := 0
+		while not bot_drv.done and steps < 36000:
+			bot_drv.step(1.0 / 60.0)
+			steps += 1
+		fm_t = float(steps) / 60.0
+		if true:
+			var gap: float = bot_drv.pos.distance_to(Vector2(race.finish.x, race.finish.z))
+			print("KI-FAHRT zum Ziel: %.0f s, Abstand zum Ziel am Ende %.0f m" % [fm_t, gap])
+			get_tree().quit()
+			fm_test = ""
+
+
+func _sweet_setup() -> void:
+	var c: Array = fm_cases[fm_case]
+	bus.global_position = Vector3(-4200.0 - 400.0 * float(fm_case), 0.5, 2000.0)
+	bus.rotation.y = 0.0
+	bus.steer = 0.0
+	bus.nitro = 100.0
+	bus.boost_locked = false
+	bus.speed = float(c[0]) / 3.6
+	Input.action_press("gas")
+	Input.action_press("nitro")
+	_fm_next("sweet_go")
+	fm_rot0 = float(bus.supers)   # Zähler vor der Zündung merken
+
+
+func _lenk_setup() -> void:
+	var c: Array = fm_cases[fm_case]
+	bus.set_handling(int(c[0]))
+	bus.global_position = Vector3(-4200.0 - 400.0 * float(fm_case), 0.5, 2000.0)
+	bus.rotation.y = 0.0
+	bus.steer = 0.0
+	bus.speed = float(c[1]) / 3.6
+	Input.action_press("steer_left")
+	_fm_next("lenk_go")
+
+
+func _flame_len() -> float:
+	return (bus.model["flame_groups"][0] as Node3D).scale.z if bus.model["flames"].visible else 0.0
+
+
+func _fm_next(phase: String) -> void:
+	fm_test = phase
+	fm_t = 0.0
+	fm_dist = 0.0
+	fm_prev = bus.global_position
+	fm_max_lat = 0.0
+	fm_rot0 = bus.rotation.y
+	fm_m50 = false
+	fm_m100 = false
+
+
+func _bench(dt: float) -> void:
+	if bench_s <= 0.0:
+		return
+	bench_t += dt
+	bench_frames += 1
+	bench_max_dt = maxf(bench_max_dt, dt)
+	if dt > 0.0:
+		bench_min_fps = minf(bench_min_fps, 1.0 / dt)
+	if bench_t >= bench_s:
+		print("BENCH: %.0f s, %d Frames, Ø %.1f FPS, min %.1f FPS, längste Frame-Zeit %.1f ms" % [bench_t, bench_frames, bench_frames / bench_t, bench_min_fps, bench_max_dt * 1000.0])
+		get_tree().quit()
+		bench_s = 0.0
+
+
+func _test_shop() -> void:
+	_start_round()
+	bus.take_car_hit(12.0, Vector3(1.3, 0.0, -1.0))
+	bus.take_car_hit(10.0, Vector3(0.0, 0.0, -4.0))
+	bus.damage_part("heck", 35.0)
+	bus.damage_part("motor", 40.0)
+	if not OS.get_cmdline_user_args().has("--dmg"):
+		_open_shop()
+
+
+func _test_near_stop() -> void:
+	var tp: Vector3 = city.stop_pos[next_stop]
+	bus.position = Vector3(tp.x + 4.0, 0.5, tp.z)
+	bus.speed = 0.0

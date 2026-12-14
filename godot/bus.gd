@@ -1,0 +1,352 @@
+extends CharacterBody3D
+## Der eigene Bus. Fahrmodell (Etappe 2) und Schadensmodell (Etappe 3 und 3b).
+## Beschleunigung ist träge, Höchsttempo 120 km/h ohne Nitro. Die Betriebsbremse hat
+## einen festen Wert. Die Querbeschleunigung begrenzt das Lenken bei hohem Tempo. Im
+## Schritttempo dreht sich der Bus auch auf der Stelle (bewusst kein großer Kreis zum Wenden).
+## Schäden verändern Fahrverhalten und Aussehen. Alle Werte stehen hier oben.
+
+const BusModel = preload("res://bus_model.gd")
+
+const WHEELBASE := 6.2
+const MAX_SPEED := 33.3        # m/s, ca. 120 km/h ohne Nitro (mit Nitro siehe NITRO_TOP)
+const ACCEL := 1.0             # m/s² am Anfang; wird zum Höchsttempo hin flacher (0 bis 50 km/h ca. 14 s)
+const BRAKE := 3.5             # m/s², Betriebsbremse: aus 50 km/h ca. 28 m
+const COAST := 0.5             # m/s², Motorbremse und Rollen ohne Gas
+const REVERSE_MAX := 4.0       # m/s, Rückwärtsgang: max. ca. 14 km/h
+const REVERSE_ACCEL := 0.6     # m/s², Anfahren rückwärts
+# Lenkung (Einstellung „Lenkung“): [Name, Querbeschleunigung in m/s², Einschlag-Tempo in 1/s].
+# Die Querbeschleunigung begrenzt die Drehung bei hohem Tempo: Kurvenradius = Tempo² / Querbeschleunigung.
+const HANDLING := [
+	["Realistisch", 3.0, 3.0],   # wie ein echter Stadtbus (bis Version 17 der einzige Wert)
+	["Normal", 5.0, 4.0],
+	["Sportlich", 7.0, 5.0],
+]
+const ROLL_MAX_DEG := 7.0      # Wankwinkel höchstens so viel
+const ROLL_DEG_PER_G := 10.0   # Wankwinkel der Karosserie in Grad pro g Querbeschleunigung
+const GRAVITY := 9.81
+const STEER_DEG := 36.0        # Lenkeinschlag der Vorderräder im Stand (wird mit Tempo kleiner)
+const LOW_TURN := 1.1          # rad/s, Zusatzdrehung im Schritttempo: Wenden auf der Stelle
+const LOW_V := 6.0             # m/s (ca. 22 km/h), darüber wirkt die Zusatzdrehung nicht mehr
+const STEER_LOCK_TIME := 1.5   # s, Lenksperre nach einem Aufprall von vorn
+const PARTS := ["front", "seite", "heck", "motor"]
+const BODY_COL := Color(1.0, 0.75, 0.1)
+const GLASS_COL := Color(0.12, 0.16, 0.22)
+const CRACK_COL := Color(0.6, 0.62, 0.66)
+const NITRO_TOP := 150.0 / 3.6 # m/s, Höchsttempo mit Nitro (ca. 150 km/h)
+const NITRO_ACCEL := 2.5       # Faktor auf die Beschleunigung, solange Nitro läuft
+const NITRO_DRAIN := 10.0      # % pro Sekunde, solange Nitro läuft (Tank leer nach 10 s)
+const NITRO_FILL := 4.0        # % pro Sekunde beim Fahren über ca. 11 km/h (voll nach 25 s)
+const NITRO_DECAY := 3.0       # m/s², wie schnell das Tempo nach Nitro auf 120 km/h zurückgeht
+const BRAKE_HI := 7.0          # m/s², Bremse bei 120 km/h (ab 50 km/h steigt sie linear bis dahin). Bremsen bricht Nitro ab
+const HANDBRAKE := 9.0         # m/s², Handbremse (Leertaste): stärkste Verzögerung, bricht Nitro ab
+# Extra-Turbo: Nitro genau um 20 km/h zünden
+const SWEET_LO := 18.0 / 3.6   # m/s, Fenster für die Zündung
+const SWEET_HI := 22.0 / 3.6
+const SUPER_TIME := 3.0        # s
+const SUPER_ACCEL := 2.0       # Faktor zusätzlich zum Nitro; der Tank verbraucht in dieser Zeit nichts
+
+var speed := 0.0               # m/s, negativ = rückwärts
+var steer := 0.0               # -1 (rechts) bis +1 (links), geglättet
+var lat_acc := 0.0             # m/s², aktuelle Querbeschleunigung (für Anzeige und Tests)
+var life := 100.0              # Gesundheit in %: 100 minus Mittelwert der Schäden (Lebensleiste)
+var parts := {"front": 0.0, "seite": 0.0, "heck": 0.0, "motor": 0.0}   # Schaden in %: 0 = intakt, 100 = kaputt
+var controlled := false
+var lane_assist := 0.0         # wird vom Hauptskript gesetzt (Spurhilfe)
+var a_lat_max := 5.0           # m/s², aus HANDLING (Standard: Normal)
+var steer_rate := 4.0          # 1/s, wie schnell das Lenkrad beim Drehen einschlägt
+var handling := 1
+var steer_lock := 0.0          # s, Lenksperre nach Aufprall von vorn
+var side_hit := 1.0            # Seite der letzten Seitenberührung (+1 rechts, -1 links)
+var front_pivots: Array = []
+var wheels: Array = []
+var model_root: Node3D
+var visuals: Dictionary = {}
+var lights: Dictionary = {}
+var display: Label3D
+var skin = null                # Dictionary aus skins.gd (null = Standard)
+var wheel_angle := 0.0
+var braking := false
+var head_spots: Array = []
+var cockpit: Node3D
+var steer_wheel: Node3D
+var nitro := 100.0             # Tankfüllung in %
+var boost_on := false         # true, solange Nitro gerade wirkt (für HUD und Tests)
+var boost_locked := false     # nach leerem Tank: erst nach dem Loslassen von Shift wieder Nitro
+var impacts := 0              # zählt Unfälle (Auto oder Wand), für den Haltestellen-Bonus
+var model: Dictionary = {}    # Teile des Modells (für Flammen)
+var flame_k := 0.0            # Stärke der Nitro-Flammen (über 1 = Zündstoß)
+var force_fx := false         # nur für Screenshots: Flammen dauerhaft an
+var ignitions := 0            # zählt Nitro-Zündungen (für Tests)
+var super_t := 0.0            # Rest-Zeit des Extra-Turbos
+var supers := 0               # zählt Extra-Turbos (für Anzeige und Tests)
+var ignite_kmh := 0.0         # Tempo bei der letzten Zündung
+
+
+func _ready() -> void:
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.5, 3.0, 11.0)
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	cs.position = Vector3(0, 1.5, 0)
+	add_child(cs)
+	var m: Dictionary = BusModel.make(skin)
+	model = m
+	model_root = m["root"]
+	add_child(model_root)
+	front_pivots = m["pivots"]
+	wheels = m["wheels"]
+	visuals = m["visuals"]
+	lights = m["lights"]
+	display = m["display"]
+	cockpit = m["cockpit"]
+	steer_wheel = m["steer_wheel"]
+	for sx in [-0.9, 0.9]:
+		var sp := SpotLight3D.new()
+		sp.position = Vector3(sx, 0.85, -6.1)
+		sp.spot_range = 45.0
+		sp.spot_angle = 32.0
+		sp.light_energy = 0.0
+		sp.light_color = Color(1.0, 0.96, 0.88)
+		sp.shadow_enabled = false
+		sp.visible = false
+		model_root.add_child(sp)
+		head_spots.append(sp)
+	_refresh()
+
+
+func set_handling(i: int) -> void:
+	handling = clampi(i, 0, HANDLING.size() - 1)
+	a_lat_max = float(HANDLING[handling][1])
+	steer_rate = float(HANDLING[handling][2])
+
+
+func set_skin(s) -> void:
+	skin = s
+	if visuals.has("paint"):
+		BusModel.apply_skin(visuals["paint"], s if s is Dictionary else BusModel.DEFAULT_SKIN)
+
+
+func set_cockpit(on: bool) -> void:
+	if cockpit:
+		cockpit.visible = on
+
+
+func set_destination(text: String) -> void:
+	if display:
+		display.text = text
+
+
+## Scheinwerfer bei Dunkelheit (nur eigener Bus mit echten Lichtkegeln)
+func set_night(k: float, real_lights: bool) -> void:
+	if lights.has("head"):
+		(lights["head"] as StandardMaterial3D).emission_energy_multiplier = 0.6 + 5.0 * k
+	for sp in head_spots:
+		(sp as SpotLight3D).visible = real_lights and k > 0.2
+		(sp as SpotLight3D).light_energy = 6.0 * k
+
+
+## Schadensmodell
+
+func damage_part(part: String, amount: float) -> void:
+	parts[part] = minf(100.0, float(parts[part]) + amount)
+	_refresh()
+
+
+func take_car_hit(rel_speed: float, lp: Vector3) -> void:
+	# lp: Position des Autos im Busrahmen (vorne = -Z, rechts = +X). Die Relativgeschwindigkeit bestimmt die Höhe.
+	var dmg: float = clampf(2.0 + absf(rel_speed) * 1.5, 2.0, 30.0)
+	impacts += 1
+	if absf(lp.z) >= 3.0:
+		if lp.z < 0.0:
+			damage_part("front", dmg)
+			steer_lock = STEER_LOCK_TIME
+		else:
+			damage_part("heck", dmg)
+	else:
+		side_hit = 1.0 if lp.x >= 0.0 else -1.0
+		damage_part("seite", dmg)
+	damage_part("motor", dmg * 0.2)
+
+
+func repair_part(part: String) -> void:
+	parts[part] = 0.0
+	_refresh()
+
+
+func repair_all() -> void:
+	for k in PARTS:
+		parts[k] = 0.0
+	steer_lock = 0.0
+	_refresh()
+
+
+func motor_power() -> float:
+	# 1 = voller Motor. Ab fast 100 % Motorschaden fährt der Bus gar nicht mehr.
+	var mp: float = 1.0 - float(parts["motor"]) / 100.0
+	return 0.0 if mp < 0.02 else mp
+
+
+func brake_factor() -> float:
+	return 1.0 - 0.25 * float(parts["heck"]) / 100.0
+
+
+func steer_factor() -> float:
+	return 1.0 - 0.7 * float(parts["front"]) / 100.0
+
+
+func _refresh() -> void:
+	var s: float = 0.0
+	for k in PARTS:
+		s += float(parts[k])
+	life = 100.0 - s / float(PARTS.size())
+	_update_visuals()
+
+
+## Aussehen: Schaden wird sichtbar (Karosseriefarbe, Frontscheibe, Dellen, Rauch)
+
+func _update_visuals() -> void:
+	if visuals.is_empty():
+		return
+	var fk: float = float(parts["front"]) / 100.0
+	var sk: float = float(parts["seite"]) / 100.0
+	var hk: float = float(parts["heck"]) / 100.0
+	var mk: float = float(parts["motor"]) / 100.0
+	var paint: ShaderMaterial = visuals["paint"]
+	paint.set_shader_parameter("damage", sk)
+	var glass: MeshInstance3D = visuals["glass_front"]
+	var glass_mat := glass.material_override as StandardMaterial3D
+	glass_mat.albedo_color = GLASS_COL.lerp(CRACK_COL, minf(1.0, fk * 1.5))
+	_show_dent(visuals["dent_front"], fk)
+	_show_dent(visuals["dent_rear"], hk)
+	_show_dent(visuals["dent_side_l"], sk if side_hit < 0.0 else 0.0)
+	_show_dent(visuals["dent_side_r"], sk if side_hit > 0.0 else 0.0)
+	var smoke: MeshInstance3D = visuals["smoke"]
+	smoke.visible = mk > 0.3
+	smoke.scale = Vector3.ONE * (0.6 + 0.6 * mk)
+
+
+func _show_dent(mi: MeshInstance3D, k: float) -> void:
+	mi.visible = k > 0.02
+	var s: float = 0.35 + 0.65 * k
+	mi.scale = Vector3(s, s, s)
+
+
+## Fahrmodell
+
+func _physics_process(dt: float) -> void:
+	var gas: bool = controlled and Input.is_action_pressed("gas")
+	var brk: bool = controlled and Input.is_action_pressed("brake")
+	var hb: bool = controlled and Input.is_action_pressed("handbrake")
+	var mp: float = motor_power()
+	var st: float = 0.0
+	if controlled:
+		st = Input.get_axis("steer_right", "steer_left")
+		if absf(st) < 0.01:
+			st = lane_assist   # sanfte Spurhilfe, wenn nicht gelenkt wird
+	if steer_lock > 0.0:
+		steer_lock = maxf(0.0, steer_lock - dt)
+		st = 0.0               # Lenksperre nach Aufprall von vorn
+
+	# Längsbewegung: Gas beschleunigt langsam, die Bremse verzögert mit festem Wert.
+	# Nitro (Shift, solange der Tank reicht) hebt Höchsttempo und Beschleunigung an.
+	var shift: bool = Input.is_action_pressed("nitro")
+	if not shift:
+		boost_locked = false
+	var was_on: bool = boost_on
+	boost_on = gas and mp > 0.0 and shift and nitro > 0.0 and not boost_locked and not brk and not hb
+	if boost_on and not was_on:
+		ignitions += 1
+		ignite_kmh = speed * 3.6
+		flame_k = 1.6         # Zündstoß: lange Stichflamme
+		if speed >= SWEET_LO and speed <= SWEET_HI:
+			super_t = SUPER_TIME
+			supers += 1
+			flame_k = 2.2
+	if not boost_on:
+		super_t = 0.0
+	var f_goal: float = (1.5 if super_t > 0.0 else 1.0) if (boost_on or force_fx) else 0.0
+	flame_k = move_toward(flame_k, f_goal, dt * (2.0 if flame_k > f_goal else 8.0))
+	BusModel.set_flames(model, flame_k)
+	var top: float = (NITRO_TOP if boost_on else MAX_SPEED) * mp
+	var prev_speed: float = speed
+	if boost_on:
+		if super_t > 0.0:
+			super_t = maxf(0.0, super_t - dt)   # Extra-Turbo: Tank verbraucht nichts
+		else:
+			nitro = maxf(0.0, nitro - NITRO_DRAIN * dt)
+		if nitro <= 0.0:
+			boost_locked = true
+	elif speed > 3.0:
+		nitro = minf(100.0, nitro + NITRO_FILL * dt)
+	if gas and mp > 0.0:
+		var r: float = clampf(speed / top, 0.0, 1.0)
+		var acc: float = ACCEL * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
+		if speed < top:
+			speed = minf(speed + acc * dt, top)
+	elif brk or hb:
+		if speed > 0.5:
+			var t_b: float = clampf((speed - 13.9) / (MAX_SPEED - 13.9), 0.0, 1.0)
+			var dec: float = lerpf(BRAKE, BRAKE_HI, t_b) * brake_factor()
+			if hb:
+				dec = maxf(dec, HANDBRAKE)
+			speed = maxf(0.0, speed - dec * dt)
+		elif brk and mp > 0.0:
+			speed = move_toward(speed, -REVERSE_MAX, REVERSE_ACCEL * dt)
+		else:
+			speed = move_toward(speed, 0.0, COAST * dt)
+	else:
+		speed = move_toward(speed, 0.0, COAST * dt)
+
+	# Über dem erlaubten Tempo (Nitro aus oder leer) baut sich das Tempo sanft ab
+	if mp > 0.0 and speed > top and not brk and not hb:
+		speed = move_toward(speed, top, NITRO_DECAY * dt)
+
+	# Lenkung: der Lenkwinkel bestimmt die Drehrate, die Querbeschleunigung begrenzt sie.
+	var rate: float = steer_rate if absf(st) > 0.01 else 2.0 + absf(speed) * 0.06
+	steer = move_toward(steer, st, rate * dt)
+	var sf: float = steer_factor()
+	var max_deg: float = STEER_DEG * (1.0 - 0.5 * minf(1.0, absf(speed) / 20.0)) * sf
+	var a: float = steer * deg_to_rad(max_deg)
+	var yaw_rate: float = speed * tan(a) / WHEELBASE
+	# Schritttempo: zusätzliche Drehung, damit man auf der Stelle wenden kann
+	var dir: float = -1.0 if speed < -0.05 else 1.0
+	var low: float = clampf(1.0 - absf(speed) / LOW_V, 0.0, 1.0)
+	yaw_rate += steer * LOW_TURN * low * dir * sf
+	var yaw_lim: float = a_lat_max / maxf(absf(speed), 1.0)
+	yaw_rate = clampf(yaw_rate, -yaw_lim, yaw_lim)
+	rotation.y += yaw_rate * dt
+	lat_acc = speed * yaw_rate
+
+	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
+	if model_root:
+		var roll: float = clampf(-deg_to_rad(ROLL_DEG_PER_G) * lat_acc / GRAVITY, -deg_to_rad(ROLL_MAX_DEG), deg_to_rad(ROLL_MAX_DEG))
+		model_root.rotation.z = lerpf(model_root.rotation.z, roll, minf(1.0, dt * 5.0))
+
+	for p in front_pivots:
+		var pv: Node3D = p
+		pv.rotation.y = a
+	if steer_wheel:
+		steer_wheel.rotation.y = steer * 2.4
+	wheel_angle = fmod(wheel_angle - speed * dt / 0.5, TAU)
+	for w in wheels:
+		(w as Node3D).rotation.x = wheel_angle
+	var br_now: bool = (brk and speed > 0.3) or hb
+	if br_now != braking and lights.has("tail"):
+		braking = br_now
+		(lights["tail"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if braking else 0.5
+
+	var fwd: Vector3 = -global_transform.basis.z
+	velocity.x = fwd.x * speed
+	velocity.z = fwd.z * speed
+	velocity.y -= 25.0 * dt
+	move_and_slide()
+	if is_on_wall():
+		# Aufprall an einer Wand: vorne beschädigt (bei Rückwärtsfahrt hinten)
+		var impact: float = absf(prev_speed)
+		if impact > 2.0:
+			impacts += 1
+			var front_hit: bool = prev_speed >= 0.0
+			damage_part("front" if front_hit else "heck", (impact - 2.0) * 1.2)
+			if front_hit:
+				steer_lock = STEER_LOCK_TIME
+		speed *= 0.6

@@ -1,0 +1,88 @@
+# Bus Simulator Dresden: Anleitung für die Lehrkraft
+
+Stand: 14.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
+
+## Worum geht es
+
+Ein Bus-Simulator im echten Dresden (Innenstadt, Löbtau, Plauen, Südhöhe, Strehlen, Striesen, Blasewitz, Loschwitz, Bühlau bis zum Fernsehturm), gebaut aus freien OpenStreetMap-Daten. Man fährt frei durch die Stadt oder auf einer echten Buslinie (61, 63, 85, 62), steuert Haltestellen an und verdient damit Spielgeld. Bis zu 12 Rechner im selben Netz fahren gemeinsam in derselben Stadt. An 9 Stellen in der Stadt gibt es kurze Rennen um Spielgeld. Echtes Geld, Käufe, Werbung oder Internet gibt es nicht.
+
+## Was gebraucht wird
+
+- Windows 10 oder 11 (64 Bit).
+- Grafikkarte mit Vulkan oder DirectX 12. Ältere Grafik schaltet automatisch auf einen einfacheren Modus (OpenGL 3.3) um.
+- Arbeitsspeicher: Ohne Grafik braucht das Spiel bis zu 0,9 GB. Mit Grafik geschätzt 1,5 GB, dazu etwa 1 GB Grafikspeicher. Auf echter Hardware ist das noch nicht gemessen. Geprüft wurde ein Schul-PC mit RTX 4060 (PC-51-12), allerdings mit einer älteren, kleineren Version.
+- Eine einzige Datei: `BusSim_Dresden.exe` (etwa 277 MB). Keine Installation, keine Internetverbindung.
+
+## Start
+
+1. `BusSim_Dresden.exe` auf jeden PC kopieren (USB-Stick oder Netzlaufwerk). Kommt sie als ZIP, zuerst entpacken.
+2. Doppelklick. Falls Windows „Der Computer wurde durch Windows geschützt“ meldet: „Weitere Informationen“ und dann „Trotzdem ausführen“. Die Datei ist nicht signiert. Ist das an Schul-PCs gesperrt, muss die IT-Abteilung die Datei freigeben.
+3. Im Hauptmenü den eigenen Namen eintragen (wird im Netz angezeigt, bitte keine vollständigen Namen).
+4. „Allein fahren“ oder „Im LAN fahren“ wählen.
+
+## Netzwerk (LAN)
+
+- Alle PCs müssen im selben Netz sein, am besten per Kabel im Klassenraum.
+- Alle PCs brauchen dieselbe Version der EXE.
+- Die PCs finden sich automatisch per Broadcast. Eine IP-Adresse muss niemand eintippen.
+- Verwendete Ports, nur im lokalen Netz: UDP 7788 (Spiel) und UDP 7789 (Suche). Für mehrere Spiele auf einem PC (nur Tests) zusätzlich UDP 7790 bis 7812.
+- Beim ersten LAN-Start fragt die Windows-Firewall nach dem Zugriff. Bitte „Zulassen“ für private Netzwerke wählen. Ohne Administratorrechte geht das eventuell nicht. Dann muss die IT eine Regel anlegen, zum Beispiel:
+
+```
+netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=allow protocol=UDP localport=7788-7812 profile=domain,private
+```
+
+- Gäste-WLAN mit „Client-Isolation“ verhindert, dass sich die Geräte sehen. Dann funktioniert nur „Allein fahren“.
+- Es gibt keinen festen Server. Verlässt ein Spieler das Spiel, fahren die anderen weiter.
+- Netzlast: etwa 23 kB/s pro PC bei 12 Spielern (Test mit 12 Instanzen). Das ist für jedes Schulnetz unkritisch.
+
+## Daten und Datenschutz
+
+- Gespeichert wird nur auf dem eigenen PC: Name, Spielgeld, gekaufte Lackierungen, Einstellungen.
+- Ort der Datei: `%APPDATA%\Godot\app_userdata\Bus Simulator Dresden\konto.json`
+- Es werden keine Daten ins Internet geschickt. Im LAN sehen die anderen nur den Namen, die Lackierung, die Busposition, die gefahrene Linie und den Kontostand.
+- Den Spielstand zurücksetzen: die Datei `konto.json` löschen.
+
+## Bedienung (Kurzfassung)
+
+| Taste | Funktion |
+|---|---|
+| W / S oder Pfeiltasten | Gas, Bremse, im Stand rückwärts |
+| A / D oder Pfeiltasten | Lenken |
+| Shift | Nitro (bei etwa 20 km/h gezündet: Extra-Turbo) |
+| Leertaste | Handbremse |
+| L | Buslinie wählen (61, 63, 85, 62 oder freie Fahrt) |
+| I / J | Im LAN alle zum Rennen einladen / Einladung annehmen |
+| T | Werkstatt (nur im Stand) |
+| M | Große Karte |
+| C | Kamera wechseln (hinter dem Bus, weit, Fahrerplatz) |
+| R | Bus zurücksetzen (auf einer Linie an den letzten Halt) |
+| Enter | Chat (nur LAN) |
+| Tab | Spielerliste (nur LAN) |
+| Esc | Pause und Menü |
+
+Beenden: Esc, dann „Hauptmenü“, dann „Beenden“. Alternativ Alt+F4, der Spielstand wird dabei gespeichert.
+
+## Schul-Test (Etappe 15), Ablauf für etwa 20 Minuten
+
+1. Zwei PCs starten, beide „Im LAN fahren“. Ziel: Innerhalb von etwa 5 Sekunden zeigt jeder Bildschirm „LAN: 2 Spieler“ und den anderen Bus mit Namen.
+2. Chat testen (Enter): Die Nachricht erscheint auf beiden Bildschirmen.
+3. F3 drücken: Bildrate und Netzlast werden oben rechts angezeigt. Werte notieren, einmal mit der Grafikstufe „Hoch“, einmal mit „Mittel“ (Einstellungen).
+4. Ein PC wählt mit L eine Linie. Der andere sieht an dessen Bus die Liniennummer und das Ziel.
+5. Ein PC drückt I (Einladung), die anderen drücken J. Alle stehen im selben Rennfeld, nach wenigen Sekunden startet der Countdown. Das Ergebnis notieren.
+6. Weitere PCs dazunehmen, bis zu 12. Prüfen: Alle sehen sich, jeder bekommt eine eigene Nummer (Tab).
+7. Einen PC mitten in der Fahrt schließen. Die anderen müssen ohne Absturz weiterfahren.
+
+## Probleme und Lösungen
+
+| Problem | Ursache und Lösung |
+|---|---|
+| Andere Spieler erscheinen nicht | Firewall blockiert UDP 7788/7789 (siehe oben), die PCs sind in verschiedenen Netzen oder im WLAN mit Client-Isolation, oder sie haben verschiedene Versionen der EXE. |
+| Spiel ruckelt | In den Einstellungen die Grafikstufe auf „Mittel“ oder „Niedrig“ stellen. Das verkürzt auch die Sichtweite der Gebäude. |
+| Startet nicht / schwarzer Bildschirm | Grafiktreiber aktualisieren. Das Spiel versucht automatisch den einfacheren Grafikmodus. |
+| Windows blockiert die Datei | „Weitere Informationen“ und dann „Trotzdem ausführen“, sonst Freigabe durch die IT. |
+| Kein Ton | Lautstärke in den Einstellungen prüfen. |
+
+## Hinweis
+
+Kartendaten, Haltestellen und Linienwege © OpenStreetMap-Mitwirkende, Lizenz ODbL. Der Hinweis steht auch im Spiel unten links. Die Linien sind nachgebaut, ohne Logos und Farben der Dresdner Verkehrsbetriebe.

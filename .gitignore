@@ -1,0 +1,12 @@
+# Godot-Zwischenspeicher und Ausgabe
+godot/.godot/
+out/*
+!out/.gitkeep
+*.exe
+*.pck
+# Erzeugte Kartenkacheln (eigenes ZIP oder tools/osm/build_city.py)
+godot/data/chunks/
+# Großer Sachsen-Auszug (Geofabrik)
+tools/osm/data/sachsen-*.osm.pbf
+__pycache__/
+*.log
