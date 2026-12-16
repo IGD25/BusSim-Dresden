@@ -4,8 +4,10 @@ extends Node
 const LAYER_SUN := 4
 const LAYER_MAPLIGHT := 8
 const STREET_LIGHTS := 24     # echte Lichtquellen nahe der Kamera (die übrigen Laternen leuchten nur)
+const STREET_LIGHTS_MAX := 48 # bei „Maximal“
+const Q_MAX := 4
 
-const QUALITY_NAMES := ["Niedrig", "Mittel", "Hoch", "Ultra"]
+const QUALITY_NAMES := ["Niedrig", "Mittel", "Hoch", "Ultra", "Maximal"]
 const TIME_NAMES := ["Tag", "Abend", "Nacht", "Tageszyklus"]
 
 var env: Environment
@@ -121,7 +123,7 @@ func setup(parent: Node3D) -> void:
 	rain.local_coords = false
 	parent.add_child(rain)
 
-	for i in range(STREET_LIGHTS):
+	for i in range(STREET_LIGHTS_MAX):
 		var l := OmniLight3D.new()
 		l.omni_range = 22.0
 		l.omni_attenuation = 1.4
@@ -134,36 +136,62 @@ func setup(parent: Node3D) -> void:
 
 
 func apply_quality(q: int, vp: Viewport) -> void:
-	quality = clampi(q, 0, 3)
-	var shadow_sizes := [1024, 2048, 4096, 4096]
+	quality = clampi(q, 0, Q_MAX)
+	var mx := quality >= 4
+	var shadow_sizes := [1024, 2048, 4096, 4096, 8192]
 	RenderingServer.directional_shadow_atlas_set_size(shadow_sizes[quality], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality])
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
+		RenderingServer.SHADOW_QUALITY_SOFT_ULTRA][quality])
 	sun.shadow_enabled = quality >= 1
-	sun.directional_shadow_max_distance = [100.0, 160.0, 320.0, 520.0][quality]
+	sun.directional_shadow_max_distance = [100.0, 160.0, 320.0, 520.0, 900.0][quality]
+	sun.directional_shadow_blend_splits = mx
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	env.ssao_enabled = quality >= 2
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.6
 	env.ssao_power = 1.4
 	RenderingServer.environment_set_ssao_quality(
-		RenderingServer.ENV_SSAO_QUALITY_MEDIUM if quality == 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
+		[RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		RenderingServer.ENV_SSAO_QUALITY_HIGH, RenderingServer.ENV_SSAO_QUALITY_ULTRA][quality], true, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = quality >= 3
+	RenderingServer.environment_set_ssil_quality(
+		RenderingServer.ENV_SSIL_QUALITY_HIGH if mx else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
 	env.ssr_enabled = quality >= 3
-	env.ssr_max_steps = 48
+	env.ssr_max_steps = 128 if mx else 48
+	# Maximal: echte Lichtverteilung (SDFGI), Licht prallt von Hauswänden und Straße ab
+	env.sdfgi_enabled = mx
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_read_sky_light = true
+	env.sdfgi_cascades = 6
+	env.sdfgi_min_cell_size = 0.4
+	env.sdfgi_energy = 1.0
+	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_64 if mx else RenderingServer.ENV_SDFGI_RAY_COUNT_16)
+	RenderingServer.environment_set_volumetric_fog_volume_size(128 if mx else 64, 128 if mx else 64)
+	(env.sky as Sky).radiance_size = Sky.RADIANCE_SIZE_256 if mx else Sky.RADIANCE_SIZE_128
 	env.ssr_fade_out = 1.6
 	env.volumetric_fog_enabled = quality >= 3
-	env.volumetric_fog_density = 0.004
+	env.volumetric_fog_density = 0.0015 if mx else 0.004   # Maximal: klarere Fernsicht
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_anisotropy = 0.6
 	env.glow_enabled = quality >= 1
 	cam_attr.dof_blur_far_enabled = quality >= 3
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][quality]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.mesh_lod_threshold = [4.0, 2.0, 1.0, 0.5][quality]
-	for l in lights:
-		(l as OmniLight3D).visible = quality >= 1 and night > 0.2
+	vp.mesh_lod_threshold = [4.0, 2.0, 1.0, 0.5, 0.0][quality]
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_4X,
+		Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][quality]
+	vp.use_debanding = quality >= 3
+	for i in range(lights.size()):
+		var l: OmniLight3D = lights[i]
+		l.visible = quality >= 1 and night > 0.2 and i < _light_count()
+	if rain:
+		rain.amount = [600, 1500, 4000, 6000, 10000][quality]
+
+
+func _light_count() -> int:
+	return STREET_LIGHTS_MAX if quality >= 4 else STREET_LIGHTS
 
 
 func set_time_mode(m: int) -> void:
@@ -182,7 +210,7 @@ func set_time_mode(m: int) -> void:
 func set_wetness(w: float) -> void:
 	wetness = clampf(w, 0.0, 1.0)
 	if rain:
-		rain.amount = [600, 1500, 4000, 6000][quality]
+		rain.amount = [600, 1500, 4000, 6000, 10000][quality]
 		rain.emitting = wetness > 0.5
 		rain.visible = wetness > 0.5
 	if city:
@@ -234,8 +262,8 @@ func _apply_time(t: float) -> void:
 	map_light.light_energy = lerpf(0.15, 0.7, day)
 	if city:
 		city.set_ambience(night, wetness)
-	for l in lights:
-		(l as OmniLight3D).visible = quality >= 1 and night > 0.2
+	for i in range(lights.size()):
+		(lights[i] as OmniLight3D).visible = quality >= 1 and night > 0.2 and i < _light_count()
 
 
 func update(dt: float, cam_pos: Vector3) -> void:
@@ -272,7 +300,7 @@ func _update_street_lights(dt: float, cam_pos: Vector3) -> void:
 	best.sort_custom(func(a, b): return a[0] < b[0])
 	for i in range(lights.size()):
 		var l: OmniLight3D = lights[i]
-		if i < best.size():
+		if i < best.size() and i < _light_count():
 			l.global_position = best[i][1] + Vector3(0.0, -0.4, 0.0)
 			l.light_energy = 2.2 * night
 			l.visible = true

@@ -981,7 +981,7 @@ func _build_settings() -> void:
 	hint.custom_minimum_size = Vector2(480, 0)
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
-	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo."
+	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Maximal: alles am Anschlag, mit echter Lichtverteilung, sehr scharfen Schatten und doppelt so vielen beleuchteten Straßenlaternen, nur für starke Grafikkarten. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo."
 	v.add_child(hint)
 	var b := Button.new()
 	b.text = "Übernehmen und zurück"
@@ -993,7 +993,7 @@ func _build_settings() -> void:
 func _open_settings(from: int) -> void:
 	set_back_to = from
 	var st: Dictionary = acc["settings"]
-	set_quality.select(clampi(int(st["quality"]), 0, 3))
+	set_quality.select(clampi(int(st["quality"]), 0, GfxScript.Q_MAX))
 	set_time.select(clampi(int(st["time"]), 0, 3))
 	set_weather.select(clampi(int(st["weather"]), 0, 1))
 	set_steer.select(clampi(int(st.get("steer", 1)), 0, BusScript.HANDLING.size() - 1))

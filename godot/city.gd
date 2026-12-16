@@ -27,7 +27,7 @@ var night := 0.0
 
 func build(quality: int = 2, lite: bool = false) -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city.json"))
-	tree_dist = [350.0, 700.0, 1200.0, 2000.0][clampi(quality, 0, 3)]
+	tree_dist = [350.0, 700.0, 1200.0, 2000.0, 3500.0][clampi(quality, 0, 4)]
 	_make_materials()
 	_index_roads()
 	_find_spawn()
@@ -274,7 +274,7 @@ func _load_chunks(quality: int) -> void:
 			else:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if key in ["marks", "rails", "curbs"]:
-				mi.visibility_range_end = [250.0, 450.0, 700.0, 1100.0][clampi(quality, 0, 3)]
+				mi.visibility_range_end = [250.0, 450.0, 700.0, 1100.0, 1800.0][clampi(quality, 0, 4)]
 				mi.visibility_range_end_margin = 40.0
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mi.layers = LAYER_WORLD | LAYER_DETAIL
@@ -282,9 +282,9 @@ func _load_chunks(quality: int) -> void:
 	set_far_range(quality)
 
 
-## Weit entfernte Gebäude (im Dunst) nicht zeichnen; Ultra zeichnet alles
+## Weit entfernte Gebäude (im Dunst) nicht zeichnen; Ultra und Maximal zeichnen alles
 func set_far_range(quality: int) -> void:
-	var far_end: float = [1700.0, 2500.0, 3500.0, 0.0][clampi(quality, 0, 3)]
+	var far_end: float = [1700.0, 2500.0, 3500.0, 0.0, 0.0][clampi(quality, 0, 4)]
 	for n in far_nodes:
 		var mi: MeshInstance3D = n
 		mi.visibility_range_end = far_end
@@ -293,7 +293,7 @@ func set_far_range(quality: int) -> void:
 
 func _build_props(quality: int) -> void:
 	var chunk: float = float(data.get("chunk", 600.0))
-	var dens: float = [0.35, 0.7, 1.0, 1.0][clampi(quality, 0, 3)]
+	var dens: float = [0.35, 0.7, 1.0, 1.0, 1.0][clampi(quality, 0, 4)]
 	# Bäume je Kachel und Art sammeln
 	var groups: Dictionary = {}
 	var rng := RandomNumberGenerator.new()
@@ -353,7 +353,7 @@ func _build_props(quality: int) -> void:
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.layers = LAYER_DETAIL
-			mmi.visibility_range_end = [150.0, 300.0, 450.0, 700.0][clampi(quality, 0, 3)]
+			mmi.visibility_range_end = [150.0, 300.0, 450.0, 700.0, 1200.0][clampi(quality, 0, 4)]
 			mmi.visibility_range_end_margin = 30.0
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -382,7 +382,7 @@ func _build_props(quality: int) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.layers = LAYER_DETAIL
-		mmi.visibility_range_end = [200.0, 400.0, 700.0, 1000.0][clampi(quality, 0, 3)]
+		mmi.visibility_range_end = [200.0, 400.0, 700.0, 1000.0, 1600.0][clampi(quality, 0, 4)]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		detail_nodes.append(mmi)

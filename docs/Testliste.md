@@ -19,7 +19,9 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
   - Hoch, Tag, Innenstadt: ____ FPS
   - Hoch, Tag, neue Stadtteile (Südhöhe, Striesen, Bühlau, Fernsehturm): ____ FPS
   - Ultra, Tag: ____ FPS
+  - Maximal, Tag: ____ FPS / Maximal, Nacht: ____ FPS (nur auf starken PCs, z. B. RTX 4060)
   - Mittel, Nacht: ____ FPS
+- [ ] Maximal gegen Hoch vergleichen: Sieht Maximal sichtbar besser aus (Licht in Schattenseiten, Schatten weit hinten, schärfere Kanten)? Ruckelt es? ____
 - [ ] Grafikstufe wechseln: Schatten und Effekte ändern sich sofort. Bei Niedrig und Mittel verschwinden sehr weit entfernte Häuser im Dunst, das ist Absicht.
 - [ ] Tageszeit, Wetter und Lautstärke wirken.
 - [ ] Lenkung: Realistisch, Normal (Standard) und Sportlich. Die Wahl wirkt sofort und ist nach einem Neustart noch da.
