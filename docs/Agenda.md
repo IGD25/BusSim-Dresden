@@ -137,6 +137,8 @@ Körnerplatz → Fernsehturm wäre wegen der Straßenführung 7,5 km lang geword
 
 ## Höhendaten besorgen
 
+**Stand 16.12.2026:** Statt DGM20 (XYZ) wird DGM1 als GeoTIFF genutzt (ZIP je 2-km-Kachel, LZW-komprimiert, `dgm1_33<Rechtswert>_<Hochwert>_2_sn_tiff.zip`, Batch-Download). Für das Spiel auf 20 m herunterrechnen. Die Testkachel 410/5656 ist geladen und lesbar (2000 × 2000 Werte, 103,6 bis 130,7 m). Die übrigen 28 Kacheln fehlen noch.
+
 Die Höhendaten gibt das Landesamt für Geobasisinformation Sachsen (GeoSN) kostenlos als offene Daten heraus, im Portal „Offene Geodaten“ unter www.geodaten.sachsen.de, Bereich Höhenmodelle:
 
 - **DGM20:** ein Höhenpunkt alle 20 m, Textdatei (XYZ), Kacheln 2 × 2 km. Klein und für das Spiel ausreichend. Damit beginnen.
