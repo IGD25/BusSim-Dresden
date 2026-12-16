@@ -5,6 +5,7 @@ extends Node3D
 ## erzeugt und Bäume, Laternen, Ampeln, Bänke und Haltestellen als Instanzen gesetzt.
 
 const TreeKit = preload("res://props.gd")
+const Terrain = preload("res://terrain.gd")
 
 const LAYER_WORLD := 1
 const LAYER_DETAIL := 2
@@ -27,6 +28,7 @@ var night := 0.0
 
 func build(quality: int = 2, lite: bool = false) -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city.json"))
+	Terrain.load_data(data)
 	tree_dist = [350.0, 700.0, 1200.0, 2000.0][clampi(quality, 0, 3)]
 	_make_materials()
 	_index_roads()
@@ -35,7 +37,7 @@ func build(quality: int = 2, lite: bool = false) -> void:
 	if lite:
 		# Nur Daten (für Test-Bots ohne Grafik): Haltestellen ohne Modelle
 		for s in data["stops"]:
-			stop_pos.append(Vector3(float(s[1]), 0.0, float(s[2])))
+			stop_pos.append(Vector3(float(s[1]), Terrain.at(float(s[1]), float(s[2])), float(s[2])))
 			stop_names.append(s[0])
 			stop_yaw.append(float(s[4]) if s.size() > 4 else 0.0)
 		return
@@ -169,46 +171,52 @@ func spawn_point(k: int) -> Array:
 
 
 func _build_outer_ground() -> void:
-	# Flacher Boden außerhalb des Stadtausschnitts (als Ring, damit das Wasser im Inneren sichtbar bleibt)
-	# Innen liegt das Kachelraster der Stadt (jede Kachel hat ihren eigenen Boden)
-	var g: Rect2 = grid_rect()
-	var x0: float = g.position.x
-	var z0: float = g.position.y
-	var x1: float = g.end.x
-	var z1: float = g.end.y
+	# Boden außerhalb des Stadtausschnitts, folgt dem Gelände (Etappe 23). Innen liegt das Kachelraster
+	# der Stadt mit eigenem Boden. Der Außenboden reicht 40 m unter die Kacheln und liegt 0,4 m tiefer,
+	# damit an der Grenze keine Spalten entstehen. Keine Kollision: Fahrzeuge folgen terrain.gd.
+	var g: Rect2 = grid_rect().grow(-40.0)
 	var far := 16000.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rects := [
-		Rect2(-far, -far, 2.0 * far, z0 + far),
-		Rect2(-far, z1, 2.0 * far, far - z1),
-		Rect2(-far, z0, x0 + far, z1 - z0),
-		Rect2(x1, z0, far - x1, z1 - z0),
-	]
-	for rr in rects:
-		var r: Rect2 = rr
-		var a := Vector3(r.position.x, 0.0, r.position.y)
-		var b := Vector3(r.end.x, 0.0, r.position.y)
-		var c := Vector3(r.end.x, 0.0, r.end.y)
-		var d := Vector3(r.position.x, 0.0, r.end.y)
-		for v in [a, b, c, a, c, d]:
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(v.x, v.z))
-			st.add_vertex(v)
+	var near := Rect2(Terrain.x0, Terrain.z0, float(Terrain.nx - 1) * Terrain.g, float(Terrain.nz - 1) * Terrain.g)
+	if Terrain.flat or Terrain.h.is_empty():
+		near = Rect2(-8000.0, -8000.0, 16000.0, 16000.0)
+	_ground_grid(st, near, 40.0, g, Rect2())
+	_ground_grid(st, Rect2(-far, -far, 2.0 * far, 2.0 * far), 400.0, near, near)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = mats["base"]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	# Physikalischer Boden für das ganze Gebiet
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.0 * far, 1.0, 2.0 * far)
-	cs.shape = box
-	cs.position = Vector3(0.0, -0.5, 0.0)
-	body.add_child(cs)
-	add_child(body)
+
+
+## Gitter aus Vierecken über r (Kantenlänge step), ohne Zellen, die ganz in hole liegen
+func _ground_grid(st: SurfaceTool, r: Rect2, step: float, hole: Rect2, clamp_to: Rect2) -> void:
+	var nx: int = int(ceil(r.size.x / step))
+	var nz: int = int(ceil(r.size.y / step))
+	for j in range(nz):
+		for i in range(nx):
+			var x0: float = r.position.x + float(i) * step
+			var z0: float = r.position.y + float(j) * step
+			var x1: float = minf(x0 + step, r.end.x)
+			var z1: float = minf(z0 + step, r.end.y)
+			var cell := Rect2(x0, z0, x1 - x0, z1 - z0)
+			if hole.size.x > 0.0 and hole.encloses(cell):
+				continue
+			var vs := [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)]
+			for k in range(4):
+				var v: Vector3 = vs[k]
+				var qx: float = v.x
+				var qz: float = v.z
+				if clamp_to.size.x > 0.0:
+					qx = clampf(qx, clamp_to.position.x, clamp_to.end.x)
+					qz = clampf(qz, clamp_to.position.y, clamp_to.end.y)
+				v.y = Terrain.at(qx, qz) - 0.4
+				vs[k] = v
+			for v in [vs[0], vs[1], vs[2], vs[0], vs[2], vs[3]]:
+				st.set_normal(Terrain.normal(v.x, v.z))
+				st.set_uv(Vector2(v.x, v.z))
+				st.add_vertex(v)
 
 
 ## Fläche, die das Kachelraster abdeckt (x, z)
@@ -318,7 +326,7 @@ func _build_props(quality: int) -> void:
 			var h: float = float(t[2])
 			var s: float = clampf(h / 11.0, 0.55, 1.9) * rng.randf_range(0.9, 1.1)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.85, 1.15), s, s * rng.randf_range(0.85, 1.15)))
-			mm.set_instance_transform(i, Transform3D(b, Vector3(float(t[0]), 0.0, float(t[1]))))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(float(t[0]), Terrain.at(float(t[0]), float(t[1])) - 0.1, float(t[1]))))
 			mm.set_instance_color(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -348,7 +356,7 @@ func _build_props(quality: int) -> void:
 				var bsh: Array = arr[i]
 				var s: float = float(bsh[2])
 				var bb := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.7, 1.0), s))
-				mm.set_instance_transform(i, Transform3D(bb, Vector3(float(bsh[0]), 0.0, float(bsh[1]))))
+				mm.set_instance_transform(i, Transform3D(bb, Vector3(float(bsh[0]), Terrain.at(float(bsh[0]), float(bsh[1])) - 0.05, float(bsh[1]))))
 				mm.set_instance_color(i, Color(rng.randf() * 0.7, rng.randf() * 0.5, rng.randf(), 1.0))
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
@@ -376,7 +384,8 @@ func _build_props(quality: int) -> void:
 			var yaw: float = float(l[2])
 			if int(l[3]) == 0:
 				yaw = _yaw_to_road(Vector2(float(l[0]), float(l[1])))
-			var pos := Vector3(float(l[0]), 0.0, float(l[1]))
+			var ly: float = float(l[4]) if l.size() > 4 else Terrain.at(float(l[0]), float(l[1]))
+			var pos := Vector3(float(l[0]), ly, float(l[1]))
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw), pos))
 			lamp_heads.append(pos + Basis(Vector3.UP, yaw) * Vector3(0.0, 6.3, -1.2))
 		var mmi := MultiMeshInstance3D.new()
@@ -395,7 +404,7 @@ func _build_props(quality: int) -> void:
 		mm2.instance_count = data["signals"].size()
 		for i in range(data["signals"].size()):
 			var s: Array = data["signals"][i]
-			mm2.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s[2])), Vector3(float(s[0]), 0.0, float(s[1]))))
+			mm2.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s[2])), Vector3(float(s[0]), Terrain.at(float(s[0]), float(s[1])), float(s[1]))))
 			# Phase je Kreuzung: Querrichtung um eine halbe Periode versetzt
 			var ph: float = fposmod(float(s[0]) * 0.013 + float(s[1]) * 0.007, 1.0)
 			if absf(sin(float(s[2]))) > 0.7:
@@ -416,7 +425,7 @@ func _build_props(quality: int) -> void:
 		for i in range(data["benches"].size()):
 			var bn: Array = data["benches"][i]
 			var yaw2: float = _yaw_to_road(Vector2(float(bn[0]), float(bn[1])))
-			mm3.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw2), Vector3(float(bn[0]), 0.15, float(bn[1]))))
+			mm3.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw2), Vector3(float(bn[0]), Terrain.at(float(bn[0]), float(bn[1])) + 0.15, float(bn[1]))))
 		var mmi3 := MultiMeshInstance3D.new()
 		mmi3.multimesh = mm3
 		mmi3.layers = LAYER_DETAIL
@@ -450,7 +459,7 @@ func _build_stops() -> void:
 	var shelter_mesh: Mesh = TreeKit.shelter_mesh()
 	var sign_mesh: Mesh = TreeKit.stop_sign_mesh()
 	for s in data["stops"]:
-		var p := Vector3(float(s[1]), 0.0, float(s[2]))
+		var p := Vector3(float(s[1]), Terrain.at(float(s[1]), float(s[2])), float(s[2]))
 		stop_pos.append(p)
 		stop_names.append(s[0])
 		var yaw: float = float(s[4]) if s.size() > 4 else 0.0
@@ -493,3 +502,23 @@ func _build_stops() -> void:
 			sh.layers = LAYER_DETAIL
 			sh.visibility_range_end = 450.0
 			root.add_child(sh)
+
+
+## Steht man an (x, z) auf einer Brücke? Ja, wenn dort ein Brückendeck ist und keine normale
+## Straße (Knoten bis 15 m) daneben liegt. Wird nur nach dem Versetzen eines Fahrzeugs gebraucht.
+func bridge_road_at(x: float, z: float) -> bool:
+	if Terrain.decks(x, z).is_empty():
+		return false
+	var q := Vector2(x, z)
+	var cx: int = floori(x / 20.0)
+	var cz: int = floori(z / 20.0)
+	for ix in range(cx - 1, cx + 2):
+		for iz in range(cz - 1, cz + 2):
+			var k := Vector2i(ix, iz)
+			if road_hash.has(k):
+				for e in road_hash[k]:
+					var r: Array = data["roads"][e[1]]
+					var br: bool = r.size() > 5 and (int(r[5]) & 1) != 0
+					if not br and q.distance_to(e[0]) < 15.0:
+						return false
+	return true

@@ -10,6 +10,7 @@ extends Node
 
 const Skins = preload("res://skins.gd")
 const BusModel = preload("res://bus_model.gd")
+const Terrain = preload("res://terrain.gd")
 
 const GAME_PORT := 7788
 const DISC_PORT := 7789
@@ -504,7 +505,8 @@ func update_remotes(dt: float) -> void:
 		if pose.is_empty():
 			continue
 		node.visible = true
-		node.global_transform = Transform3D(Basis(Vector3.UP, float(pose[1])), pose[0])
+		var tl: Vector2 = Terrain.tilt(pose[0], float(pose[1]), 6.2 if int(pl.get("veh", 0)) == 0 else 2.9, 2.2)
+		node.global_transform = Transform3D(Basis.from_euler(Vector3(tl.x, float(pose[1]), tl.y)), pose[0])
 		var veh_now: int = 1 if (int(pose[5]) & 32) != 0 else 0
 		if veh_now != int(pl.get("veh", 0)):
 			_swap_remote_vehicle(tok, veh_now)

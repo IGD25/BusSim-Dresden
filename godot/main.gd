@@ -17,6 +17,7 @@ const AI = preload("res://ai_driver.gd")
 const Veh = preload("res://vehicles.gd")
 const Sound = preload("res://sound.gd")
 const LinesScript = preload("res://lines.gd")
+const Terrain = preload("res://terrain.gd")
 
 const MAX_LIFE := 100.0
 const STOP_RADIUS := 12.0
@@ -174,6 +175,7 @@ var leave_host := -1.0
 var at_field := false
 var no_jitter := false
 var park := Vector3.INF
+var bus_at := Vector3.INF      # --bus-at=x,z,Grad: Bus vor dem Screenshot dorthin setzen
 var look_tram := false
 var open_garage := false
 var arg_auto := false           # --auto: Test mit dem Auto statt mit dem Bus (nicht gespeichert)
@@ -257,6 +259,7 @@ func _ready() -> void:
 	add_child(city)
 	city.build(gfx_quality, lite)
 	gfx.city = city
+	Terrain.load_data(city.data)
 	gfx.apply_quality(gfx_quality, get_viewport())
 	gfx.set_wetness(1.0 if int(st["weather"]) == 1 else 0.0)
 	gfx.set_time_mode(int(st["time"]))
@@ -278,9 +281,11 @@ func _ready() -> void:
 	bus = BusScript.new()
 	bus.skin = Skins.by_id(str(acc["skin"]))
 	bus.vehicle = 1 if arg_auto else int(acc.get("vehicle", 0))
+	bus.bridge_at = city.bridge_road_at
 	add_child(bus)
 	bus.position = city.spawn + Vector3(0.0, 1.0, 0.0)
 	bus.rotation.y = city.spawn_yaw
+	bus.snap_to_ground()
 	bus.set_handling(int(acc["settings"].get("steer", 1)))
 
 	net = NetScript.new()
@@ -386,6 +391,9 @@ func _parse_args() -> void:
 			look_tram = true
 		elif s == "--no-jitter":
 			no_jitter = true
+		elif s.begins_with("--bus-at="):
+			var bv: PackedStringArray = s.substr(9).split(",")
+			bus_at = Vector3(float(bv[0]), float(bv[2]) if bv.size() > 2 else 0.0, float(bv[1]))
 		elif s.begins_with("--park="):
 			var pv := s.substr(7).split(",")
 			park = Vector3(float(pv[0]), 0.0, float(pv[1]))
@@ -397,13 +405,21 @@ func _parse_args() -> void:
 			stats_every = float(s.substr(8))
 		elif s.begins_with("--bench="):
 			bench_s = float(s.substr(8))
+		elif s == "--flach":
+			Terrain.flat = true
+		elif s == "--test-steigung":
+			fm_test = "slope_start"
 		elif s == "--test-fahrmodell":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "start"
 		elif s == "--test-schaden":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "dmg_start"
 		elif s == "--test-nitro":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "nitro_start"
 		elif s == "--test-flammen-netz":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "rflame_start"
 		elif s == "--test-geld":
 			fm_test = "geld_start"
@@ -440,8 +456,10 @@ func _parse_args() -> void:
 		elif s == "--test-linien":
 			fm_test = "lines_start"
 		elif s == "--test-lenkung":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "lenk_start"
 		elif s == "--test-sweetspot":
+			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "sweet_start"
 		elif s == "--test-rennfelder":
 			fm_test = "fields_start"
@@ -486,6 +504,10 @@ func _notification(what: int) -> void:
 
 
 func _take_shot() -> void:
+	if bus_at != Vector3.INF:
+		place_bus(Vector3(bus_at.x, 0.0, bus_at.z), deg_to_rad(bus_at.y))
+		for _f in range(3):
+			await get_tree().physics_frame
 	if shot_cams.is_empty():
 		for _f in range(3):
 			await RenderingServer.frame_post_draw
@@ -875,7 +897,8 @@ func _build_panels() -> void:
 
 
 func _tutorial_text() -> String:
-	return ("Fahr frei durch Dresden. Die Stadt ist aus echten Kartendaten gebaut (OpenStreetMap).\n\n"
+	return ("Fahr frei durch Dresden. Die Stadt ist aus echten Kartendaten gebaut (OpenStreetMap), mit echten Höhen: bergauf wird der Bus langsamer, bergab schneller.\n"
+		+ "Quellen: Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Höhen: Geodaten Sachsen (Datenlizenz Deutschland – Namensnennung 2.0).\n\n"
 		+ "TASTEN\n"
 		+ "W / S oder Pfeile: Gas und Bremse (S im Stand: rückwärts)\n"
 		+ "A / D oder Pfeile: lenken. Im Schritttempo dreht der Bus auf der Stelle.\n"
@@ -1533,7 +1556,7 @@ func _show_menu() -> void:
 	menu_panel.visible = true
 	beacon.visible = false
 	var s: Dictionary = acc["stats"]
-	menu_info.text = "Konto: %s €   Haltestellen: %d   Rennen gewonnen: %d   Lackierungen: %d" % [_fmt_money(money), int(s["stops"]), int(s["wins"]), acc["skins"].size()]
+	menu_info.text = "Konto: %s €   Haltestellen: %d   Rennen gewonnen: %d   Lackierungen: %d" % [_fmt_money(money), int(s["stops"]), int(s["wins"]), acc["skins"].size()] + "\nKarte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Geodaten Sachsen"
 
 
 func _show_tut() -> void:
@@ -1986,6 +2009,7 @@ func place_bus(p: Vector3, yaw: float) -> void:
 	bus.velocity = Vector3.ZERO
 	bus.speed = 0.0
 	bus.steer = 0.0
+	bus.snap_to_ground()
 	cam.global_position = bus.global_transform * Vector3(0.0, 5.0, 14.0)
 	if bot_drv != null:
 		bot_drv.pos = Vector2(p.x, p.z)
@@ -2013,7 +2037,7 @@ func _build_skin_gallery() -> void:
 		var m: Dictionary = BusModel.make(sk)
 		var root: Node3D = m["root"]
 		add_child(root)
-		root.position = Vector3(-4300.0 + float(i) * 15.0, 0.0, 2000.0)
+		root.position = Vector3(-4300.0 + float(i) * 15.0, Terrain.at(-4300.0 + float(i) * 15.0, 2000.0), 2000.0)
 		root.rotation.y = PI * 0.5
 		var lb := Label3D.new()
 		lb.text = str(sk["name"]).replace("Modellreihe: ", "")
@@ -2065,7 +2089,7 @@ func _sim_line(i: int, j: int) -> String:
 	var max_off := 0.0
 	while t < 5400.0 and line_runs == runs0:
 		drv.step(dt)
-		bus.global_position = Vector3(drv.pos.x, 0.3, drv.pos.y)
+		bus.global_position = Vector3(drv.pos.x, drv.y, drv.pos.y)
 		bus.speed = drv.speed
 		var before: int = lines.next
 		_update_line(dt)
@@ -2095,7 +2119,7 @@ func _free_ride() -> void:
 
 func _line_beacon() -> void:
 	var nx: Vector2 = lines.next_xy()
-	beacon.position = Vector3(nx.x, 30.0, nx.y)
+	beacon.position = Vector3(nx.x, Terrain.at(nx.x, nx.y) + 30.0, nx.y)
 
 
 func _update_line(dt: float) -> void:
@@ -2238,6 +2262,8 @@ func _update_camera(dt: float) -> void:
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		target = from.lerp(hit["position"], 0.9)
+	# Kamera nicht unter das Gelände (bergab steigt der Hang hinter dem Bus an)
+	target.y = maxf(target.y, Terrain.surface(target.x, target.z, bus.global_position.y + 2.0) + 1.5)
 	cam.global_position = cam.global_position.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
 	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8 * cs, 0.0) - bt.basis.z * 5.0 * cs
 	cam.look_at(look, Vector3.UP)
@@ -2372,7 +2398,7 @@ func _pick_stop() -> void:
 		next_stop = cands[randi() % cands.size()]
 	dwell = 0.0
 	var tp: Vector3 = city.stop_pos[next_stop]
-	beacon.position = Vector3(tp.x, 30.0, tp.z)
+	beacon.position = Vector3(tp.x, tp.y + 30.0, tp.z)
 	bus.set_destination(str(city.stop_names[next_stop]))
 
 
@@ -2555,7 +2581,7 @@ func _bot_update(dt: float) -> void:
 		bot_drv.speed = 0.0
 	else:
 		bot_drv.step(dt)
-	bus.global_position = Vector3(bot_drv.pos.x, 0.0, bot_drv.pos.y)
+	bus.global_position = Vector3(bot_drv.pos.x, bot_drv.y, bot_drv.pos.y)
 	bus.rotation.y = bot_drv.yaw
 	bus.speed = bot_drv.speed
 	bus.steer = bot_drv.steer
@@ -2653,9 +2679,12 @@ func _physics_process(dt: float) -> void:
 			var drv = AI.new()
 			drv.setup(rt, Vector2(fp.x, fp.z), float(fd["yaw"]), 17.0)
 			var steps := 0
+			var dbg: bool = OS.get_environment("FELD_DEBUG") == str(fd["id"])
 			while not drv.done and steps < 60 * 900:
 				drv.step(1.0 / 60.0)
 				steps += 1
+				if dbg and steps % 300 == 0:
+					print("  t %3d s  pos (%.0f, %.0f)  y %.1f  Gelände %.1f  Steigung %.1f°  %.0f km/h" % [steps / 60, drv.pos.x, drv.pos.y, drv.y, Terrain.at(drv.pos.x, drv.pos.y), rad_to_deg(drv.pitch), drv.speed * 3.6])
 			var gap: float = drv.pos.distance_to(Vector2(fin.x, fin.z))
 			print("RENNFELD %d %-45s Abstand zum Wunschpunkt %4.0f m, Weg %5.0f m (Luftlinie %5.0f m), Suche %4d ms, KI %3.0f s, Abstand KI-Ziel %3.0f m, nächstes Ziel %4.0f m" % [
 				int(fd["id"]), str(fd["name"]), Vector2(fp.x, fp.z).distance_to(hint), plen, Vector2(fp.x, fp.z).distance_to(Vector2(fin.x, fin.z)), ms, float(steps) / 60.0, gap, near_fin])
@@ -2667,6 +2696,12 @@ func _physics_process(dt: float) -> void:
 		fm_cases = [[20.0], [17.0], [23.0], [35.0], [0.0]]
 		fm_case = 0
 		_sweet_setup()
+		return
+	if fm_test == "slope_start":
+		_start_round()
+		_slope_test()
+		get_tree().quit()
+		fm_test = ""
 		return
 	if fm_test == "lenk_start":
 		_start_round()
@@ -2977,3 +3012,73 @@ func _test_near_stop() -> void:
 	var tp: Vector3 = city.stop_pos[next_stop]
 	bus.position = Vector3(tp.x + 4.0, 0.5, tp.z)
 	bus.speed = 0.0
+
+
+## Test Etappe 23: Bus am Hang (Radeberger Landstraße, etwa 6 %) und Brücken (Deck oder darunter).
+## Läuft in Simulationszeit: der Bus-Physikschritt wird direkt aufgerufen.
+func _slope_test() -> void:
+	var dt := 1.0 / 60.0
+	var a := Vector3(3797.0, 0.0, -2558.0)
+	var b := Vector3(4176.0, 0.0, -2840.0)
+	var yaw_up: float = atan2(-(b.x - a.x), -(b.z - a.z))
+	var rise: float = Terrain.at(b.x, b.z) - Terrain.at(a.x, a.z)
+	print("STEIGUNG Strecke Radeberger Landstraße: %.0f m lang, %.1f m Höhenunterschied (%.1f %%)" % [
+		Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)), rise, 100.0 * rise / Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))])
+	for c in [["bergauf, Vollgas", a, yaw_up, true], ["bergab, Vollgas", b, yaw_up + PI, true], ["bergab, ohne Gas ab 30 km/h", b, yaw_up + PI, false],
+			["bergauf, anhalten am Hang", a.lerp(b, 0.5), yaw_up, false]]:
+		place_bus(c[1], c[2])
+		var y0: float = bus.global_position.y
+		var p0: Vector3 = bus.global_position
+		if c[3]:
+			Input.action_press("gas")
+		if str(c[0]).contains("ab 30"):
+			bus.speed = 30.0 / 3.6
+		var v10 := 0.0
+		var v20 := 0.0
+		var maxdev := 0.0
+		for i in range(int(20.0 / dt)):
+			bus._physics_process(dt)
+			var gp: Vector3 = bus.global_position
+			maxdev = maxf(maxdev, absf(gp.y - Terrain.surface(gp.x, gp.z, gp.y)))
+			if i == int(10.0 / dt):
+				v10 = bus.speed * 3.6
+		v20 = bus.speed * 3.6
+		Input.action_release("gas")
+		var p1: Vector3 = bus.global_position
+		print("STEIGUNG %s: nach 10 s %.1f km/h, nach 20 s %.1f km/h, Weg %.0f m, Höhe %+.1f m, Neigung zuletzt %.1f°, Abstand zum Boden max %.2f m" % [
+			c[0], v10, v20, Vector2(p0.x, p0.z).distance_to(Vector2(p1.x, p1.z)), p1.y - y0, rad_to_deg(bus.pitch), maxdev])
+	# Brücken: längste Kette ablaufen, einmal oben (vom Ende her) und einmal unten (vom Gelände her)
+	var longest := -1
+	var best_len := 0.0
+	var ch_start := []
+	var best_gap := 0.0
+	for br in city.data.get("bridges", []):
+		var fl: Array = br[1]
+		if float(br[0]) < 5.0:
+			continue
+		var l: float = Vector2(fl[0], fl[1]).distance_to(Vector2(fl[fl.size() - 3], fl[fl.size() - 2]))
+		var gap := 0.0
+		for i in range(0, fl.size(), 3):
+			gap = maxf(gap, float(fl[i + 2]) - Terrain.at(float(fl[i]), float(fl[i + 1])))
+		if gap > best_gap:
+			best_gap = gap
+			best_len = l
+			ch_start = fl
+	if ch_start.is_empty():
+		print("BRÜCKE keine Brückenketten")
+		return
+	var fl2: Array = ch_start
+	var pa := Vector2(fl2[0], fl2[1])
+	var pb := Vector2(fl2[fl2.size() - 3], fl2[fl2.size() - 2])
+	var y_on: float = float(fl2[2])
+	var max_gap := 0.0
+	var y_under: float = Terrain.at(pa.x, pa.y)
+	var n := int(pa.distance_to(pb) / 2.0)
+	for i in range(n + 1):
+		var q: Vector2 = pa.lerp(pb, float(i) / float(n))
+		y_on = Terrain.surface(q.x, q.y, y_on)
+		max_gap = maxf(max_gap, y_on - Terrain.at(q.x, q.y))
+	var mid: Vector2 = pa.lerp(pb, 0.5)
+	y_under = Terrain.surface(mid.x, mid.y, Terrain.at(mid.x, mid.y))
+	print("BRÜCKE höchste Straßenbrücke %.0f m bei (%.0f, %.0f): oben fahrend bis %.1f m über dem Gelände; in der Mitte von unten: %.1f m (Gelände %.1f m, Deck %.1f m), Straße darunter: %s" % [
+		best_len, mid.x, mid.y, max_gap, y_under, Terrain.at(mid.x, mid.y), Terrain.top(mid.x, mid.y), str(city.bridge_road_at(mid.x, mid.y))])

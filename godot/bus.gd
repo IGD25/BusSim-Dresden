@@ -6,6 +6,11 @@ extends CharacterBody3D
 ## Schäden verändern Fahrverhalten und Aussehen. Alle Werte stehen hier oben.
 
 const BusModel = preload("res://bus_model.gd")
+const Terrain = preload("res://terrain.gd")
+# Gelände (Etappe 23): Anteil der Hangabtriebskraft. 1,0 wäre echt; ein voller Bus käme dann
+# an 10 % Steigung kaum über 30 km/h. 0,6 fühlt sich wie ein kräftiger Bus an.
+const SLOPE_K := 0.6
+const HOLD_V := 0.35           # m/s: darunter hält der Bus ohne Gas am Hang (Berganfahrhilfe)
 
 const WHEELBASE := 6.2
 const MAX_SPEED := 33.3        # m/s, ca. 120 km/h ohne Nitro (mit Nitro siehe NITRO_TOP)
@@ -80,6 +85,10 @@ var ignitions := 0            # zählt Nitro-Zündungen (für Tests)
 var super_t := 0.0            # Rest-Zeit des Extra-Turbos
 var supers := 0               # zählt Extra-Turbos (für Anzeige und Tests)
 var ignite_kmh := 0.0         # Tempo bei der letzten Zündung
+var pitch := 0.0              # Steigung in Fahrtrichtung (rad, + = bergauf)
+var bank := 0.0               # Querneigung des Geländes (rad)
+var last_xz := Vector2(1.0e9, 1.0e9)
+var bridge_at: Callable       # vom Hauptskript: liegt (x, z) auf einer Brückenstraße? (nach Versetzen)
 
 
 var vehicle := 0               # 0 = Stadtbus, 1 = Auto. Fahrwerte (Lenkung, Beschleunigung) sind für beide gleich.
@@ -337,6 +346,17 @@ func _physics_process(dt: float) -> void:
 	if mp > 0.0 and speed > top and not brk and not hb:
 		speed = move_toward(speed, top, NITRO_DECAY * dt)
 
+	# Gelände: Hangabtrieb (bergauf langsamer, bergab schneller), Berganfahrhilfe im Stand
+	var tl: Vector2 = Terrain.tilt(global_position, rotation.y, WHEELBASE, 2.2)
+	pitch = tl.x
+	bank = tl.y
+	if absf(pitch) > 0.001:
+		var hold: bool = not gas and (not brk or hb) and absf(speed) < HOLD_V and absf(prev_speed) < HOLD_V
+		if hold:
+			speed = 0.0
+		else:
+			speed -= GRAVITY * SLOPE_K * sin(pitch) * dt
+
 	# Lenkung: der Lenkwinkel bestimmt die Drehrate, die Querbeschleunigung begrenzt sie.
 	var rate: float = steer_rate if absf(st) > 0.01 else 2.0 + absf(speed) * 0.06
 	steer = move_toward(steer, st, rate * dt)
@@ -356,7 +376,8 @@ func _physics_process(dt: float) -> void:
 	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
 	if model_root:
 		var roll: float = clampf(-deg_to_rad(ROLL_DEG_PER_G) * lat_acc / GRAVITY, -deg_to_rad(ROLL_MAX_DEG), deg_to_rad(ROLL_MAX_DEG))
-		model_root.rotation.z = lerpf(model_root.rotation.z, roll, minf(1.0, dt * 5.0))
+		model_root.rotation.z = lerpf(model_root.rotation.z, roll + bank, minf(1.0, dt * 5.0))
+		model_root.rotation.x = lerpf(model_root.rotation.x, pitch, minf(1.0, dt * 8.0))
 
 	for p in front_pivots:
 		var pv: Node3D = p
@@ -374,8 +395,9 @@ func _physics_process(dt: float) -> void:
 	var fwd: Vector3 = -global_transform.basis.z
 	velocity.x = fwd.x * speed
 	velocity.z = fwd.z * speed
-	velocity.y -= 25.0 * dt
+	velocity.y = 0.0
 	move_and_slide()
+	_follow_ground()
 	if is_on_wall():
 		# Aufprall an einer Wand: vorne beschädigt (bei Rückwärtsfahrt hinten)
 		var impact: float = absf(prev_speed)
@@ -386,3 +408,23 @@ func _physics_process(dt: float) -> void:
 			if front_hit:
 				steer_lock = STEER_LOCK_TIME
 		speed *= 0.6
+
+
+## Höhe aufs Gelände (oder Brückendeck) setzen. Nach einem Sprung (Versetzen, Rennstart,
+## Linienstart) gilt die Straße an der neuen Stelle: Brückenstraße -> Deck, sonst Gelände.
+func _follow_ground() -> void:
+	var p: Vector3 = global_position
+	var xz := Vector2(p.x, p.z)
+	var hint: float = p.y
+	if xz.distance_to(last_xz) > 15.0:
+		var on_br: bool = bridge_at.is_valid() and bool(bridge_at.call(p.x, p.z))
+		hint = Terrain.road_y(p.x, p.z, on_br)
+	last_xz = xz
+	p.y = Terrain.surface(p.x, p.z, hint)
+	global_position = p
+
+
+## Sofort auf den Boden setzen (nach dem Versetzen durch das Spiel)
+func snap_to_ground() -> void:
+	last_xz = Vector2(1.0e9, 1.0e9)
+	_follow_ground()

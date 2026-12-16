@@ -27,6 +27,9 @@
 | `godot/main.gd` | Spielablauf, Menüs, HUD, Karte, Kamera, Tests und Kommandozeilen-Schalter |
 | `godot/bus.gd` | Fahrmodell, Schaden, Nitro, Extra-Turbo, Lenkstufen (`HANDLING`) |
 | `godot/bus_model.gd` | Busmodell aus Code (Karosserie, Fahrerplatz, Flammen); `make(skin, kind)` wählt Bus (0) oder Auto (1) |
+| `godot/terrain.gd` | Gelände: Höhenraster (`data/terrain.bin`) und Brückendecks (`city.json` → `bridges`). `at`, `surface(x, z, hint)`, `top`, `tilt`. Wird von Bus, KI, Verkehr, Netz und Stadt genutzt |
+| `tools/osm/terrain.py` | Gelände im Stadtbau: Höhen, Brückenketten (`Decks`), Zerschneiden am 20-m-Raster und Auflegen (`drape`) |
+| `tools/osm/terrain_prep.py` | DGM1-Kacheln → `tools/osm/data/hoehe_basis.npz` (20-m-Raster in Spielkoordinaten) |
 | `godot/car_model.gd` | Auto-Modell (Limousine) mit denselben Schlüsseln wie das Busmodell; Maße, Kamera und Trefferflächen stehen im Rückgabe-Dictionary |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
 | `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen |
@@ -51,12 +54,13 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`
+  - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`
 - LAN mit Bots auf einem Rechner: `GODOT --headless --path godot -- --bot --lan --name=A --field=4 --at-field --quit-after=60`. Weitere Schalter: `--stats=10`, `--leave-if-host=20`, `--leave-in-race=20`, `--park=x,z`, `--no-jitter`, `--linie=85`, `--einladen-nach=10`, `--einladung-annehmen`
 - Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..3`
-- Stadt neu bauen (etwa 3 Minuten): `python tools/osm/build_city.py`, danach `python tools/osm/lines_build.py`, danach importieren
+- Stadt neu bauen (etwa 8 Minuten, etwa 7 GB Arbeitsspeicher): `python tools/osm/build_city.py`, danach `python tools/osm/lines_build.py`, danach importieren
 - Linien neu aus OSM lesen (braucht den Sachsen-Auszug): `python tools/osm/lines_extract.py`
 - Größeren Kartenausschnitt schneiden (braucht den Sachsen-Auszug): Grenzen in `tools/osm/cut.py` anpassen, `python tools/osm/cut.py`
 
@@ -73,6 +77,7 @@
 - x = Osten, z = Süden (Norden ist −z), y = oben. Ursprung am Altmarkt (Länge 13,7403, Breite 51,0508).
 - x = (Länge − 13,7403) · 111320 · cos(51,045°), z = −(Breite − 51,0508) · 110540.
 - Kacheln: 600 m, Datei `c_<i>_<j>.glb` für die Kachel ab x = i·600, z = j·600.
+- Höhe: y = Höhe über NN − 113 m (`HREF` in `tools/osm/terrain.py`). Raster 20 m, bilinear, gleiche Werte in Python und Godot.
 
 ## Netz
 
@@ -92,4 +97,7 @@
 - Straßen aus OSM: `highway=busway` und `highway=construction` (mit Straßentyp) werden als normale Straßen gebaut, sonst fehlen Stücke der Linien 63 und 61.
 - Nach jedem Neubau der Stadt `lines_build.py` erneut laufen lassen, es ergänzt fehlende Haltestellenschilder in `city.json`.
 - Ohne Grafikkarte (Linux) gehen Screenshots mit `xvfb-run` und lavapipe (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`), nur 1 bis 3 FPS. Bildraten von dort sind wertlos.
-- Kartendaten: © OpenStreetMap-Mitwirkende, ODbL. Der Hinweis muss im Spiel sichtbar bleiben.
+- Kartendaten: © OpenStreetMap-Mitwirkende, ODbL. Höhen: Geodaten Sachsen (dl-de/by-2-0). Beide Hinweise müssen im Spiel sichtbar bleiben.
+- Gelände: Fahrzeuge haben keine Schwerkraft mehr. Ihre Höhe setzt `Terrain.surface(x, z, alte_höhe)`. Wer ein Fahrzeug versetzt, ruft danach `bus.snap_to_ground()` (oder `place_bus`), sonst landet es nach einem Sprung unter einer Brücke.
+- Flache Schichten im Stadtbau müssen über `add_area` (zerschneidet am Raster) oder `drape` laufen. Eine Fläche, die nicht am Raster geteilt ist, gibt am Hang Risse und Flackern.
+- Brückendecks: über Straßen und Gleisen mindestens 4,8 m (`Decks.CLEAR`). Eisenbahnbrücken gehen nicht an Godot (`to_json`), sonst klettern Fahrzeuge auf niedrige Gleisdecks.

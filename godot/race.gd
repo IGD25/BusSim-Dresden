@@ -13,6 +13,7 @@ extends Node3D
 const ECON = preload("res://economy.gd")
 const AI = preload("res://ai_driver.gd")
 const BusModel = preload("res://bus_model.gd")
+const Terrain = preload("res://terrain.gd")
 const NetScript = preload("res://net.gd")
 
 const FIELD_R := 14.0
@@ -83,14 +84,14 @@ func setup(m, n, tr, city) -> void:
 			continue
 		var p2: Vector2 = tr.node_xy[ni]
 		taken.append(p2)
-		var fpos := Vector3(p2.x, 0.0, p2.y)
+		var fpos := Vector3(p2.x, Terrain.at(p2.x, p2.y), p2.y)
 		var kind: int = dfn[0]
 		var title: String = ("Rennen: " if kind == 1 else "Illegales Rennen: ") + str(dfn[2]) + " → " + str(dfn[4])
 		var sub: String = ("Preis %d €" % int(ECON.RACE_PRIZE)) if kind == 1 else ("Einsatz %d €" % int(ECON.RACE_STAKE))
 		var col: Color = Color(0.2, 0.75, 1.0) if kind == 1 else Color(1.0, 0.25, 0.15)
 		var node := _field_marker(fpos, col, title, sub)
 		fields.append({"id": i + 1, "kind": kind, "pos": fpos, "node": node, "name": title, "start_name": str(dfn[2]),
-			"finish": Vector3(tr.node_xy[fi].x, 0.0, tr.node_xy[fi].y), "finish_name": str(dfn[4])})
+			"finish": Vector3(tr.node_xy[fi].x, Terrain.at(tr.node_xy[fi].x, tr.node_xy[fi].y), tr.node_xy[fi].y), "finish_name": str(dfn[4])})
 	finish_node = _finish_marker(Vector3.ZERO)
 	finish_node.visible = false
 	if not fields.is_empty():
@@ -786,8 +787,9 @@ func _update_ai(dt: float) -> void:
 	if ai.is_empty():
 		return
 	var body: Node3D = ai["node"]
-	body.global_position = Vector3(drv.pos.x, 0.0, drv.pos.y)
-	body.rotation.y = drv.yaw
+	body.global_position = Vector3(drv.pos.x, drv.y, drv.pos.y)
+	var tl: Vector2 = Terrain.tilt(body.global_position, drv.yaw, 6.2, 2.2)
+	body.rotation = Vector3(tl.x, drv.yaw, tl.y)
 	var m: Dictionary = ai["model"]
 	ai["spin"] = fmod(float(ai.get("spin", 0.0)) - drv.speed * dt / 0.5, TAU)
 	for w in m["wheels"]:

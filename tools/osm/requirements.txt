@@ -2,3 +2,7 @@ osmium>=4.0
 shapely>=2.0
 numpy>=1.26
 mapbox-earcut>=1.0
+scipy>=1.11
+pyproj>=3.6
+tifffile>=2023.1
+imagecodecs>=2023.1

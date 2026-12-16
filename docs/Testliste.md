@@ -31,6 +31,19 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Straßenbahnen fahren und halten vor dem Bus an.
 - [ ] Auffällige Grafikfehler notieren (flackernde Flächen, Löcher, schwebende Teile): ____
 
+### 3b. Gelände (neu, Etappe 23)
+
+- [ ] Die Stadt hat Berge und Täler: Elbufer tief, Loschwitz und Bühlau hoch, Südhöhe im Süden. Am Kartenrand geht das Gelände ohne Kante weiter.
+- [ ] Häuser stehen auf dem Boden (keine schwebenden Häuser, keine im Boden versunkenen Erdgeschosse). Wo nicht: Ort notieren ____
+- [ ] Straßen, Gehwege und Markierungen liegen sauber aufeinander, ohne Flackern und ohne Löcher, auch am Hang.
+- [ ] Bergauf (zum Beispiel Körnerplatz → Bühlau, Linie 61 oder Rennen 7) wird der Bus spürbar langsamer, bergab schneller. Fühlt sich die Stärke richtig an? ____
+- [ ] Am Hang anhalten (Gas los): Der Bus bleibt stehen und rollt nicht weg. Mit W fährt er wieder an.
+- [ ] Über die Elbbrücken fahren (Augustusbrücke, Albertbrücke, Waldschlößchenbrücke, Blaues Wunder, Marienbrücke): Der Bus bleibt auf dem Deck, unter der Brücke ist Wasser oder Wiese.
+- [ ] Unter einer Brücke durchfahren (zum Beispiel Terrassenufer unter der Albertbrücke oder Straßen unter Eisenbahnbrücken): Der Bus bleibt unten und springt nicht aufs Deck.
+- [ ] Kamera hinter dem Bus bergab: Sie verschwindet nicht im Hang.
+- [ ] Autos, Straßenbahnen, Fußgänger und Mitspieler im LAN folgen dem Gelände und schweben nicht.
+- [ ] Bildrate mit Gelände (F3), auf Hoch und Mittel: ____ / ____ (das Gelände bringt etwa 60 % mehr Dreiecke).
+
 ## 4. Fahren, Nitro, Kamera
 
 - [ ] W, S, A, D funktionieren. Im Stand dreht der Bus auf der Stelle.
@@ -124,6 +137,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 
 - Fahrmodell, Schaden, Nitro, Handbremse, Geld, Reparaturkosten, Lackierungskauf, Speicherstand (auch kaputte Datei): Werte wie in der Agenda, unverändert.
 - Lenkung (`--test-lenkung`), Extra-Turbo (`--test-sweetspot`): Werte wie in der Agenda.
+- Gelände (`--test-steigung`): Radeberger Landstraße mit 5,8 %: bergauf nach 20 s 51 km/h, bergab 95 km/h, Bus immer genau auf dem Boden, am Hang anhalten geht. Höchste Straßenbrücke (15 m über dem Tal): oben fahrend bleibt man auf dem Deck, von unten fährt man drunter durch. Alle anderen Tests danach unverändert, die Linien- und Rennzeiten der KI auch.
 - Rennfelder (`--test-rennfelder`): Für alle 9 Felder gibt es einen Weg zum Ziel, die KI fährt ihn bis ins Ziel ab (2:11 bis 5:29 Minuten).
 - LAN-Rennen mit 2 Bots am Postplatz: gleicher Startpunkt, Ziel Straßburger Platz, Sieger bekommt 400 €, kein Zusammenstoß im Ziel. KI-Rennen am Körnerplatz: Spieler und KI am selben Punkt.
 - Einladung mit 3 Bots: A lädt ein (wird ins Feld am Postplatz gesetzt), B und C nehmen an, Rennen mit 3 Teilnehmern, Topf 600 €.
@@ -134,4 +148,4 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 ## Noch nicht gebaut
 
 - Aufträge als Einnahmequelle, Schaltung im Fahrmodell, Fahrplan für die Linien
-- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), freie Kamera (Etappe 19), einstellbarer Verkehr (Etappe 20), Gelände (Etappe 23)
+- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), freie Kamera (Etappe 19), einstellbarer Verkehr (Etappe 20), Tunnel
