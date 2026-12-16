@@ -22,10 +22,6 @@ const MAX_LIFE := 100.0
 const STOP_RADIUS := 12.0
 const STOP_SPEED := 4.0
 const STOP_TIME := 2.0
-const CAR_HIT_X := 2.4
-const CAR_HIT_Z := 6.0
-const PED_HIT_X := 2.2
-const PED_HIT_Z := 5.5
 const PART_NAMES := {"front": "Front", "seite": "Seite", "heck": "Heck", "motor": "Motor"}
 const ACCENT := Color(1.0, 0.78, 0.15)
 const PANEL_BG := Color(0.07, 0.085, 0.11, 0.92)
@@ -146,6 +142,10 @@ var garage_vp: SubViewport
 var garage_model: Node3D
 var garage_paint: ShaderMaterial
 var garage_sel := 0
+var garage_w3: Node3D
+var garage_cam: Camera3D
+var garage_veh := 0
+var garage_veh_btns: Array = []
 var garage_from_shop := false
 var shop_panel: Control
 var shop_icon: Control
@@ -176,6 +176,7 @@ var no_jitter := false
 var park := Vector3.INF
 var look_tram := false
 var open_garage := false
+var arg_auto := false           # --auto: Test mit dem Auto statt mit dem Bus (nicht gespeichert)
 var leave_race := -1.0
 var shot_path := ""
 var shot_delay := 5.0
@@ -276,6 +277,7 @@ func _ready() -> void:
 
 	bus = BusScript.new()
 	bus.skin = Skins.by_id(str(acc["skin"]))
+	bus.vehicle = 1 if arg_auto else int(acc.get("vehicle", 0))
 	add_child(bus)
 	bus.position = city.spawn + Vector3(0.0, 1.0, 0.0)
 	bus.rotation.y = city.spawn_yaw
@@ -376,6 +378,8 @@ func _parse_args() -> void:
 			arg_quit = float(s.substr(13))
 		elif s == "--at-field":
 			at_field = true
+		elif s == "--auto":
+			arg_auto = true
 		elif s == "--garage":
 			open_garage = true
 		elif s == "--look-tram":
@@ -818,7 +822,7 @@ func _build_panels() -> void:
 	name_edit.text_changed.connect(func(t): acc["name"] = t)
 	nh.add_child(name_edit)
 	for it in [["Allein fahren", _start_round], ["Im LAN fahren (bis 12 Spieler)", _start_lan],
-			["Garage: Lackierungen", _open_garage.bind(false)], ["Einstellungen", _open_settings.bind(0)],
+			["Garage: Fahrzeug und Lackierung", _open_garage.bind(false)], ["Einstellungen", _open_settings.bind(0)],
 			["Anleitung", _show_tut], ["Beenden", _quit]]:
 		var b := Button.new()
 		b.text = it[0]
@@ -997,7 +1001,7 @@ func _apply_settings() -> void:
 ## Garage (Etappe 6): Lackierungen kaufen und auswählen, mit drehender Vorschau
 
 func _build_garage() -> void:
-	garage_panel = _make_panel("Garage: Lackierungen", [], 860)
+	garage_panel = _make_panel("Garage: Fahrzeug und Lackierung", [], 860)
 	var v := _panel_box(garage_panel)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 16)
@@ -1008,6 +1012,19 @@ func _build_garage() -> void:
 	hb.add_child(garage_list)
 	var right := VBoxContainer.new()
 	hb.add_child(right)
+	var vrow := HBoxContainer.new()
+	vrow.add_theme_constant_override("separation", 8)
+	right.add_child(vrow)
+	garage_veh_btns.clear()
+	for vi in range(2):
+		var vb := Button.new()
+		vb.text = ["Stadtbus", "Auto (Limousine)"][vi]
+		vb.toggle_mode = true
+		vb.custom_minimum_size = Vector2(0, 38)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.pressed.connect(_garage_vehicle.bind(vi))
+		vrow.add_child(vb)
+		garage_veh_btns.append(vb)
 	garage_vp = SubViewport.new()
 	garage_vp.size = Vector2i(520, 320)
 	garage_vp.own_world_3d = true
@@ -1046,16 +1063,14 @@ func _build_garage() -> void:
 	fm.roughness = 0.35
 	floor_mi.material_override = fm
 	w3.add_child(floor_mi)
-	var m: Dictionary = BusModel.make(Skins.LIST[0])
-	garage_model = m["root"]
-	garage_paint = m["visuals"]["paint"]
-	w3.add_child(garage_model)
+	garage_w3 = w3
 	var gc := Camera3D.new()
-	gc.position = Vector3(9.5, 3.6, -7.5)
 	gc.fov = 42.0
 	w3.add_child(gc)
-	gc.look_at_from_position(gc.position, Vector3(0.0, 1.4, 0.0), Vector3.UP)
 	gc.current = true
+	garage_cam = gc
+	garage_veh = bus.vehicle
+	_garage_show_model()
 	add_child(garage_vp)
 	var tr := TextureRect.new()
 	tr.texture = garage_vp.get_texture()
@@ -1075,6 +1090,34 @@ func _build_garage() -> void:
 	v.add_child(back)
 
 
+## Vorschau-Modell und Kamera für das gewählte Fahrzeug (0 Bus, 1 Auto)
+func _garage_show_model() -> void:
+	if garage_model != null:
+		garage_model.queue_free()
+	var cur: Dictionary = Skins.by_id(str(acc["skin"]))
+	var m: Dictionary = BusModel.make(cur, garage_veh)
+	garage_model = m["root"]
+	garage_paint = m["visuals"]["paint"]
+	garage_w3.add_child(garage_model)
+	if garage_veh == 1:
+		garage_cam.look_at_from_position(Vector3(4.6, 1.7, -3.9), Vector3(0.0, 0.6, 0.0), Vector3.UP)
+	else:
+		garage_cam.look_at_from_position(Vector3(9.5, 3.6, -7.5), Vector3(0.0, 1.4, 0.0), Vector3.UP)
+	for i in range(garage_veh_btns.size()):
+		(garage_veh_btns[i] as Button).button_pressed = (i == garage_veh)
+
+
+func _garage_vehicle(k: int) -> void:
+	garage_veh = k
+	acc["vehicle"] = k
+	bus.set_vehicle(k)
+	net.my_vehicle = k
+	_garage_show_model()
+	_garage_select(garage_sel)
+	save_now()
+	toast("Fahrzeug: %s" % ["Stadtbus", "Auto (Limousine)"][k])
+
+
 func _open_garage(from_shop: bool) -> void:
 	garage_from_shop = from_shop
 	menu_panel.visible = false
@@ -1082,6 +1125,8 @@ func _open_garage(from_shop: bool) -> void:
 	garage_panel.visible = true
 	garage_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	garage_sel = Skins.index_of(str(acc["skin"]))
+	garage_veh = bus.vehicle
+	_garage_show_model()
 	_garage_fill()
 	garage_list.select(garage_sel)
 	_garage_select(garage_sel)
@@ -1308,22 +1353,37 @@ func _draw_damage(c: Control) -> void:
 	var wheel := Color(0.07, 0.07, 0.08)
 	var hub := Color(0.55, 0.56, 0.6)
 	var glass := Color(0.1, 0.13, 0.18)
-	c.draw_rect(Rect2(w * 0.02, h * 0.18, w * 0.84, h * 0.56), Color(0.25, 0.27, 0.31))
-	c.draw_rect(Rect2(w * 0.07, h * 0.18, w * 0.79, h * 0.56), _dmg_color(float(bus.parts["seite"])))
-	var front_pts := PackedVector2Array([
-		Vector2(w * 0.86, h * 0.18), Vector2(w * 0.94, h * 0.24), Vector2(w * 0.98, h * 0.42),
-		Vector2(w * 0.98, h * 0.74), Vector2(w * 0.86, h * 0.74)])
-	c.draw_colored_polygon(front_pts, _dmg_color(float(bus.parts["front"])))
-	c.draw_rect(Rect2(w * 0.02, h * 0.24, w * 0.05, h * 0.5), _dmg_color(float(bus.parts["heck"])))
-	c.draw_rect(Rect2(w * 0.08, h * 0.56, w * 0.17, h * 0.2), _dmg_color(float(bus.parts["motor"])))
-	for seg in [[0.10, 0.20], [0.23, 0.38], [0.41, 0.56], [0.59, 0.72], [0.76, 0.84]]:
-		c.draw_rect(Rect2(w * seg[0], h * 0.25, w * (seg[1] - seg[0]), h * 0.22), glass)
-	c.draw_colored_polygon(PackedVector2Array([
-		Vector2(w * 0.915, h * 0.27), Vector2(w * 0.94, h * 0.28),
-		Vector2(w * 0.955, h * 0.42), Vector2(w * 0.915, h * 0.42)]), glass)
-	for wx in [0.28, 0.74]:
-		c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.13, wheel)
-		c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.05, hub)
+	if bus.vehicle == 1:
+		# Auto: Limousine von der Seite (vorne rechts), gleiche Zonen wie beim Bus
+		c.draw_rect(Rect2(w * 0.05, h * 0.5, w * 0.9, h * 0.24), Color(0.25, 0.27, 0.31))
+		c.draw_rect(Rect2(w * 0.12, h * 0.5, w * 0.7, h * 0.24), _dmg_color(float(bus.parts["seite"])))
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(w * 0.82, h * 0.5), Vector2(w * 0.97, h * 0.58), Vector2(w * 0.97, h * 0.74), Vector2(w * 0.82, h * 0.74)]),
+			_dmg_color(float(bus.parts["front"])))
+		c.draw_rect(Rect2(w * 0.05, h * 0.52, w * 0.07, h * 0.22), _dmg_color(float(bus.parts["heck"])))
+		c.draw_rect(Rect2(w * 0.60, h * 0.52, w * 0.22, h * 0.14), _dmg_color(float(bus.parts["motor"])))
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(w * 0.28, h * 0.5), Vector2(w * 0.38, h * 0.26), Vector2(w * 0.62, h * 0.26), Vector2(w * 0.74, h * 0.5)]), glass)
+		for wx in [0.27, 0.74]:
+			c.draw_circle(Vector2(w * wx, h * 0.76), h * 0.12, wheel)
+			c.draw_circle(Vector2(w * wx, h * 0.76), h * 0.045, hub)
+	else:
+		c.draw_rect(Rect2(w * 0.02, h * 0.18, w * 0.84, h * 0.56), Color(0.25, 0.27, 0.31))
+		c.draw_rect(Rect2(w * 0.07, h * 0.18, w * 0.79, h * 0.56), _dmg_color(float(bus.parts["seite"])))
+		var front_pts := PackedVector2Array([
+			Vector2(w * 0.86, h * 0.18), Vector2(w * 0.94, h * 0.24), Vector2(w * 0.98, h * 0.42),
+			Vector2(w * 0.98, h * 0.74), Vector2(w * 0.86, h * 0.74)])
+		c.draw_colored_polygon(front_pts, _dmg_color(float(bus.parts["front"])))
+		c.draw_rect(Rect2(w * 0.02, h * 0.24, w * 0.05, h * 0.5), _dmg_color(float(bus.parts["heck"])))
+		c.draw_rect(Rect2(w * 0.08, h * 0.56, w * 0.17, h * 0.2), _dmg_color(float(bus.parts["motor"])))
+		for seg in [[0.10, 0.20], [0.23, 0.38], [0.41, 0.56], [0.59, 0.72], [0.76, 0.84]]:
+			c.draw_rect(Rect2(w * seg[0], h * 0.25, w * (seg[1] - seg[0]), h * 0.22), glass)
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(w * 0.915, h * 0.27), Vector2(w * 0.94, h * 0.28),
+			Vector2(w * 0.955, h * 0.42), Vector2(w * 0.915, h * 0.42)]), glass)
+		for wx in [0.28, 0.74]:
+			c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.13, wheel)
+			c.draw_circle(Vector2(w * wx, h * 0.78), h * 0.05, hub)
 	if w >= 300.0:
 		var f: Font = ThemeDB.fallback_font
 		var tc := Color(0.92, 0.92, 0.92)
@@ -1516,6 +1576,7 @@ func _start_lan() -> void:
 		acc["name"] = name_edit.text.strip_edges()
 	if str(acc["name"]) == "":
 		acc["name"] = _pc_name()
+	net.my_vehicle = bus.vehicle
 	var err: String = net.start(str(acc["name"]), Skins.pack(Skins.by_id(str(acc["skin"]))))
 	if err != "":
 		menu_info.text = err
@@ -1634,7 +1695,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera") and state == ST_ROUND:
 		cam_mode = (cam_mode + 1) % 3
 		acc["settings"]["cam"] = cam_mode
-		toast(["Kamera: hinter dem Bus", "Kamera: weit", "Kamera: Fahrerplatz"][cam_mode])
+		toast(["Kamera: hinter dem Fahrzeug", "Kamera: weit", "Kamera: Fahrerplatz"][cam_mode])
 	elif event.is_action_pressed("horn") and state == ST_ROUND:
 		snd.horn()
 	elif big_map and event.is_action_pressed("map_zoom_in"):
@@ -2158,25 +2219,27 @@ func _update_camera(dt: float) -> void:
 	var kick2: float = nitro_kick * nitro_kick
 	if cam_mode == 2:
 		# Fahrerplatz: Kopf wird beim Nitro leicht in den Sitz gedrückt
-		cam.global_position = bt * Vector3(-0.72, 2.08, -4.55 + 0.12 * nitro_fx + 0.18 * kick2)
-		cam.look_at(bt * Vector3(-0.72 - bus.steer * 1.5, 1.45, -30.0), bt.basis.y)
+		var eye: Vector3 = bus.model["cam_eye"]
+		cam.global_position = bt * (eye + Vector3(0.0, 0.0, 0.12 * nitro_fx + 0.18 * kick2))
+		cam.look_at(bt * Vector3(eye.x - bus.steer * 1.5, float(bus.model["cam_look_y"]), -30.0), bt.basis.y)
 		cam.fov = 72.0 + 12.0 * nitro_fx + 6.0 * kick2 + 5.0 * super_k
 		cam.near = 0.1
 		_cam_shake(dt, kmh, 0.6)
 		return
 	cam.near = 0.25
-	var off := Vector3(0.0, 4.4, 13.0) if cam_mode == 0 else Vector3(0.0, 9.0, 24.0)
+	var cs: float = float(bus.model["chase"])    # Auto: Kamera näher und niedriger
+	var off := (Vector3(0.0, 4.4, 13.0) if cam_mode == 0 else Vector3(0.0, 9.0, 24.0)) * cs
 	off.z += kmh * 0.012 + nitro_fx * 2.0 + kick2 * 3.0
 	var target: Vector3 = bt * off
 	# Kamera nicht in Hauswände stecken lassen
-	var from: Vector3 = bus.global_position + Vector3(0, 2.5, 0)
+	var from: Vector3 = bus.global_position + Vector3(0, 2.5 * cs, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, target)
 	q.exclude = [bus.get_rid()]
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		target = from.lerp(hit["position"], 0.9)
 	cam.global_position = cam.global_position.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
-	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8, 0.0) - bt.basis.z * 5.0
+	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8 * cs, 0.0) - bt.basis.z * 5.0 * cs
 	cam.look_at(look, Vector3.UP)
 	fov_base = lerpf(fov_base, 68.0 + clampf(kmh - 60.0, 0.0, 90.0) * 0.12 + nitro_fx * 14.0 + super_k * 6.0, clampf(dt * 2.5, 0.0, 1.0))
 	cam.fov = minf(fov_base + kick2 * 9.0, 100.0)
@@ -2258,12 +2321,12 @@ func _check_hits(dt: float) -> void:
 			continue
 		var node: Node3D = c["node"]
 		var lp: Vector3 = inv * node.global_position
-		if absf(lp.x) < CAR_HIT_X and absf(lp.z) < CAR_HIT_Z:
+		if absf(lp.x) < bus.hit_x and absf(lp.z) < bus.hit_z:
 			c["cd"] = 2.0
 			bus.take_car_hit(bus.speed - float(c["v"]), lp)
 			clean = false
 			snd.crash(absf(bus.speed - float(c["v"])))
-			toast("Autounfall! Der Bus ist beschädigt")
+			toast("Autounfall! Dein Fahrzeug ist beschädigt")
 	var bxf: Transform3D = bus.global_transform
 	for tr in traffic.trams:
 		tr["cd"] = maxf(0.0, float(tr["cd"]) - dt)
@@ -2273,7 +2336,7 @@ func _check_hits(dt: float) -> void:
 			var sn: Node3D = sec
 			if sn.global_position.distance_to(bxf.origin) > 14.0:
 				continue
-			if net._obb_overlap(bxf, sn.global_transform, Vector2(1.3, 5.6), 0.1):
+			if net._obb_overlap(bxf, sn.global_transform, bus.half_ext, 0.1, Vector2(1.3, 5.6)):
 				tr["cd"] = 2.0
 				var rel: float = absf(bus.speed) + float(tr["v"]) * 0.5
 				if rel > 1.0:
@@ -2288,7 +2351,7 @@ func _check_hits(dt: float) -> void:
 			continue
 		var pnode: Node3D = pd["node"]
 		var lp2: Vector3 = inv * pnode.global_position
-		if absf(lp2.x) < PED_HIT_X and absf(lp2.z) < PED_HIT_Z:
+		if absf(lp2.x) < bus.ped_x and absf(lp2.z) < bus.ped_z:
 			pd["cd"] = 3.0
 			money = maxf(0.0, money - ECON.PED_PENALTY)
 			clean = false
@@ -2531,7 +2594,7 @@ func _stats_print() -> void:
 		for t in net.players:
 			var pl: Dictionary = net.players[t]
 			if pl.has("model"):
-				seen.append("%s: %s" % [pl["name"], (pl["model"]["display"] as Label3D).text])
+				seen.append("%s: %s (Fahrzeug %d, Box z %.1f)" % [pl["name"], (pl["model"]["display"] as Label3D).text, int(pl["model"]["kind"]), (pl["model"]["box"] as Vector3).z])
 		print("ANZEIGEN bei %s (eigene: %s): %s" % [net.my_name, bus.display.text if bus.display else "", ", ".join(seen)])
 
 

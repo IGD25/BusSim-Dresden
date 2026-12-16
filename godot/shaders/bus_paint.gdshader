@@ -10,6 +10,7 @@ uniform float metal = 0.2;
 uniform float rough = 0.32;
 uniform float damage = 0.0;      // Seitenschaden: Kratzer und Schmutz
 uniform float dirt = 0.0;
+uniform vec3 lp_scale = vec3(1.0);   // Auto: Modellmaße auf Busmaße hochrechnen, damit die Muster passen
 
 varying vec3 lp;
 
@@ -28,7 +29,7 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	lp = VERTEX;
+	lp = VERTEX * lp_scale;
 }
 
 void fragment() {

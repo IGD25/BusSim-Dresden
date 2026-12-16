@@ -36,6 +36,7 @@ var disc: PacketPeerUDP
 var my_token := 0
 var my_name := "Spieler"
 var my_skin: Array = []
+var my_vehicle := 0              # 0 Bus, 1 Auto (wird im Zustand als Bit 5 gesendet)
 var my_number := 0
 var game_port := GAME_PORT
 var disc_port := DISC_PORT
@@ -301,6 +302,8 @@ func _send_state(bus) -> void:
 	flags |= (int(bus.get_meta("field", 0)) & 255) << 8   # Nummer des Rennfeldes
 	if bus.super_t > 0.0:
 		flags |= 16          # Extra-Turbo
+	if bus.vehicle == 1:
+		flags |= 32          # Fahrzeug ist ein Auto
 	_broadcast([STATE, my_number, p.x, p.y, p.z, bus.rotation.y, bus.speed, bus.steer,
 		parts["front"], parts["seite"], parts["heck"], parts["motor"], flags, now_ms(), int(bus.get_meta("money", 0)),
 		int(bus.get_meta("line", 0))], false)
@@ -394,15 +397,18 @@ func _make_remote(tok: int) -> void:
 		return
 	var pl: Dictionary = players[tok]
 	var skin: Dictionary = Skins.unpack(pl["skin"]) if pl["skin"] is Array else Skins.LIST[0]
-	var m: Dictionary = BusModel.make(skin)
+	var veh: int = int(pl.get("veh", 0))
+	var m: Dictionary = BusModel.make(skin, veh)
 	var root: Node3D = m["root"]
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.5, 3.0, 11.6)
+	var bx: Vector3 = m["box"]
+	box.size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 else 0.0))
 	cs.shape = box
-	cs.position = Vector3(0, 1.5, 0)
+	cs.position = Vector3(0, float(m["box_y"]), 0)
+	cs.name = "Box"
 	body.add_child(cs)
 	body.add_child(root)
 	var tag := Label3D.new()
@@ -412,7 +418,7 @@ func _make_remote(tok: int) -> void:
 	tag.outline_size = 12
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
-	tag.position = Vector3(0.0, 4.8, 0.0)
+	tag.position = Vector3(0.0, 4.8 if veh == 0 else 2.6, 0.0)
 	tag.modulate = Color(1, 1, 1)
 	body.add_child(tag)
 	body.visible = false
@@ -420,6 +426,26 @@ func _make_remote(tok: int) -> void:
 	pl["node"] = body
 	pl["model"] = m
 	pl["tag"] = tag
+
+
+## Mitspieler wechselt das Fahrzeug (Bus <-> Auto): Modell und Kollisionsbox neu bauen
+func _swap_remote_vehicle(tok: int, veh: int) -> void:
+	var pl: Dictionary = players[tok]
+	pl["veh"] = veh
+	var body: AnimatableBody3D = pl["node"]
+	var skin: Dictionary = Skins.unpack(pl["skin"]) if pl["skin"] is Array else Skins.LIST[0]
+	var old: Dictionary = pl["model"]
+	body.remove_child(old["root"])
+	(old["root"] as Node).queue_free()
+	var m: Dictionary = BusModel.make(skin, veh)
+	body.add_child(m["root"])
+	var cs: CollisionShape3D = body.get_node("Box")
+	var bx: Vector3 = m["box"]
+	(cs.shape as BoxShape3D).size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 else 0.0))
+	cs.position = Vector3(0, float(m["box_y"]), 0)
+	(pl["tag"] as Label3D).position = Vector3(0.0, 4.8 if veh == 0 else 2.6, 0.0)
+	pl["model"] = m
+	pl["flame"] = 0.0
 
 
 ## Geisterstart: Mitspieler-Bus durchlässig (keine Physik, kein Schaden) oder wieder normal
@@ -479,6 +505,9 @@ func update_remotes(dt: float) -> void:
 			continue
 		node.visible = true
 		node.global_transform = Transform3D(Basis(Vector3.UP, float(pose[1])), pose[0])
+		var veh_now: int = 1 if (int(pose[5]) & 32) != 0 else 0
+		if veh_now != int(pl.get("veh", 0)):
+			_swap_remote_vehicle(tok, veh_now)
 		var m: Dictionary = pl["model"]
 		var spd: float = float(pose[2])
 		pl["spin"] = fmod(float(pl.get("spin", 0.0)) - spd * dt / 0.5, TAU)
@@ -524,7 +553,8 @@ func check_bus_hits(bus, dt: float) -> Array:
 		var other: Transform3D = node.global_transform
 		if my_xf.origin.distance_to(other.origin) > 14.0:
 			continue
-		if not _obb_overlap(my_xf, other, Vector2(1.3, 5.9), 0.15):
+		var their_half := Vector2(1.3, 5.9) if int(pl.get("veh", 0)) == 0 else Vector2(1.0, 2.5)
+		if not _obb_overlap(my_xf, other, bus.half_ext, 0.15, their_half):
 			continue
 		hit_cd[tok] = 2.0
 		# Nur der Spieler mit der kleineren Nummer rechnet (Regel 2)
@@ -543,7 +573,9 @@ func check_bus_hits(bus, dt: float) -> Array:
 	return out
 
 
-func _obb_overlap(a: Transform3D, b: Transform3D, half: Vector2, margin: float) -> bool:
+func _obb_overlap(a: Transform3D, b: Transform3D, half: Vector2, margin: float, half_b := Vector2(-1.0, -1.0)) -> bool:
+	if half_b.x < 0.0:
+		half_b = half
 	var ca := Vector2(a.origin.x, a.origin.z)
 	var cb := Vector2(b.origin.x, b.origin.z)
 	var ax := [Vector2(a.basis.x.x, a.basis.x.z).normalized(), Vector2(a.basis.z.x, a.basis.z.z).normalized(),
@@ -552,7 +584,7 @@ func _obb_overlap(a: Transform3D, b: Transform3D, half: Vector2, margin: float) 
 	var hz := half.y + margin
 	for axis in ax:
 		var ra: float = hx * absf(axis.dot(ax[0])) + hz * absf(axis.dot(ax[1]))
-		var rb: float = hx * absf(axis.dot(ax[2])) + hz * absf(axis.dot(ax[3]))
+		var rb: float = (half_b.x + margin) * absf(axis.dot(ax[2])) + (half_b.y + margin) * absf(axis.dot(ax[3]))
 		if absf(axis.dot(cb - ca)) > ra + rb:
 			return false
 	return true

@@ -165,7 +165,10 @@ static func _quad(parent: Node3D, size: Vector2, pos: Vector3, rot_y: float, mat
 	return mi
 
 
-static func make(skin = null) -> Dictionary:
+## kind 0 = Stadtbus, 1 = Auto (Limousine, siehe car_model.gd)
+static func make(skin = null, kind: int = 0) -> Dictionary:
+	if kind == 1:
+		return load("res://car_model.gd").make(skin)
 	var root := Node3D.new()
 	var paint := paint_material(skin)
 	var body := MeshInstance3D.new()
@@ -329,17 +332,20 @@ static func make(skin = null) -> Dictionary:
 	var fl: Dictionary = _flames(root)
 	return {"root": root, "pivots": pivots, "wheels": wheels, "visuals": visuals, "lights": lights, "display": label,
 		"cockpit": cockpit, "steer_wheel": steer_wheel, "flames": fl["node"], "flame_groups": fl["groups"],
-		"flame_light": fl["light"]}
+		"flame_light": fl["light"],
+		"kind": 0, "cam_eye": Vector3(-0.72, 2.08, -4.55), "cam_look_y": 1.45, "chase": 1.0,
+		"box": Vector3(2.5, 3.0, 11.0), "box_y": 1.5, "spot": Vector3(0.9, 0.85, -6.1),
+		"hit": Vector4(2.4, 6.0, 2.2, 5.5), "half": Vector2(1.3, 5.9), "hit_zone": 3.0}
 
 
 ## Zwei Auspuffrohre unter dem Heck und die Nitro-Flammen dazu (anfangs unsichtbar)
-static func _flames(root: Node3D) -> Dictionary:
+static func _flames(root: Node3D, zr: float = ZR, xo: float = 0.7, yo: float = 0.3, fs: float = 1.0) -> Dictionary:
 	var node := Node3D.new()
 	node.name = "Flammen"
 	node.visible = false
 	root.add_child(node)
 	var groups: Array = []
-	for sx in [-0.7, 0.7]:
+	for sx in [-xo, xo]:
 		var pipe := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.075
@@ -349,11 +355,11 @@ static func _flames(root: Node3D) -> Dictionary:
 		cm.rings = 1
 		pipe.mesh = cm
 		pipe.material_override = _shared_mat("chrome")
-		pipe.position = Vector3(sx, 0.3, ZR + 0.0)
+		pipe.position = Vector3(sx, yo, zr + 0.0)
 		pipe.rotation.x = PI * 0.5
 		root.add_child(pipe)
 		var g := Node3D.new()
-		g.position = Vector3(sx, 0.3, ZR + 0.17)
+		g.position = Vector3(sx, yo, zr + 0.17)
 		node.add_child(g)
 		for spec in [[2.4, 0.2, "flame_outer"], [1.0, 0.1, "flame_core"]]:
 			var mi := MeshInstance3D.new()
@@ -367,7 +373,8 @@ static func _flames(root: Node3D) -> Dictionary:
 			mi.material_override = _flame_mat(spec[2], spec[0])
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.rotation.x = PI * 0.5            # Spitze nach hinten (+Z)
-			mi.position = Vector3(0.0, 0.0, float(spec[0]) * 0.5)
+			mi.position = Vector3(0.0, 0.0, float(spec[0]) * 0.5 * fs)
+			mi.scale = Vector3(fs, fs, fs)
 			g.add_child(mi)
 		groups.append(g)
 	var light := OmniLight3D.new()
@@ -375,7 +382,7 @@ static func _flames(root: Node3D) -> Dictionary:
 	light.omni_range = 7.0
 	light.light_energy = 0.0
 	light.shadow_enabled = false
-	light.position = Vector3(0.0, 0.5, ZR + 1.0)
+	light.position = Vector3(0.0, yo + 0.2, zr + 1.0 * fs)
 	light.visible = false
 	root.add_child(light)
 	return {"node": node, "groups": groups, "light": light}

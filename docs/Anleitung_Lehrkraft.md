@@ -38,7 +38,8 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 
 ## Daten und Datenschutz
 
-- Gespeichert wird nur auf dem eigenen PC: Name, Spielgeld, gekaufte Lackierungen, Einstellungen.
+- Fahrzeug: In der Garage kann man zwischen Stadtbus und Auto (Limousine) wechseln. Fahrverhalten ist gleich.
+- Gespeichert wird nur auf dem eigenen PC: Name, Spielgeld, gekaufte Lackierungen, Fahrzeug, Einstellungen.
 - Ort der Datei: `%APPDATA%\Godot\app_userdata\Bus Simulator Dresden\konto.json`
 - Es werden keine Daten ins Internet geschickt. Im LAN sehen die anderen nur den Namen, die Lackierung, die Busposition, die gefahrene Linie und den Kontostand.
 - Den Spielstand zurücksetzen: die Datei `konto.json` löschen.

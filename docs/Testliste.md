@@ -58,6 +58,11 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Lackierung kaufen: Geld sinkt, der Bus im Spiel hat die neue Farbe. Zu teuer: Knopf gesperrt.
 - [ ] Welche Lackierung gefällt nicht oder sieht falsch aus? ____
 - [ ] Spiel beenden und neu starten: Geld, Lackierungen und Einstellungen sind noch da.
+- [ ] Garage → oben „Auto (Limousine)“: Das Auto erscheint in der Vorschau, im Spiel sitzt du im Auto. Zurück auf „Stadtbus“ klappt auch.
+- [ ] Im Auto: Beschleunigung, Bremse, Lenkung (alle 3 Stufen) und Nitro fühlen sich genauso an wie im Bus. Welche Unterschiede merkst du? ____
+- [ ] Im Auto: Kamera (C) in allen drei Stellungen, Fahrerplatz ohne Fehler, Lackierungen sehen am Auto richtig aus.
+- [ ] Im Auto: Haltestelle anfahren, Linie fahren (L), Rennen starten: alles geht wie im Bus.
+- [ ] LAN: Ein Mitspieler im Auto wird bei den anderen als Auto gezeigt (und umgekehrt), auch nach dem Wechsel in der Garage.
 
 ## 7. Große Karte
 

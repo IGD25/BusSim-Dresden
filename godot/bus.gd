@@ -82,15 +82,36 @@ var supers := 0               # zählt Extra-Turbos (für Anzeige und Tests)
 var ignite_kmh := 0.0         # Tempo bei der letzten Zündung
 
 
+var vehicle := 0               # 0 = Stadtbus, 1 = Auto. Fahrwerte (Lenkung, Beschleunigung) sind für beide gleich.
+var col_shape: CollisionShape3D
+var hit_x := 2.4               # Trefferfläche gegen Verkehr (halbe Breite, halbe Länge) und Fußgänger
+var hit_z := 6.0
+var ped_x := 2.2
+var ped_z := 5.5
+var half_ext := Vector2(1.3, 5.9)   # halbe Breite und Länge für Zusammenstöße zwischen Spielern
+var hit_zone := 3.0            # |z| im Fahrzeugrahmen, ab dem ein Treffer vorn/hinten zählt (sonst Seite)
+
+
 func _ready() -> void:
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.5, 3.0, 11.0)
-	var cs := CollisionShape3D.new()
-	cs.shape = box
-	cs.position = Vector3(0, 1.5, 0)
-	add_child(cs)
-	var m: Dictionary = BusModel.make(skin)
+	col_shape = CollisionShape3D.new()
+	col_shape.shape = BoxShape3D.new()
+	add_child(col_shape)
+	_build_model()
+
+
+func _build_model() -> void:
+	var m: Dictionary = BusModel.make(skin, vehicle)
 	model = m
+	var bx: Vector3 = m["box"]
+	(col_shape.shape as BoxShape3D).size = bx
+	col_shape.position = Vector3(0, float(m["box_y"]), 0)
+	var hv: Vector4 = m["hit"]
+	hit_x = hv.x
+	hit_z = hv.y
+	ped_x = hv.z
+	ped_z = hv.w
+	half_ext = m["half"]
+	hit_zone = float(m["hit_zone"])
 	model_root = m["root"]
 	add_child(model_root)
 	front_pivots = m["pivots"]
@@ -100,9 +121,11 @@ func _ready() -> void:
 	display = m["display"]
 	cockpit = m["cockpit"]
 	steer_wheel = m["steer_wheel"]
-	for sx in [-0.9, 0.9]:
+	head_spots.clear()
+	var sv: Vector3 = m["spot"]
+	for sgn in [-1.0, 1.0]:
 		var sp := SpotLight3D.new()
-		sp.position = Vector3(sx, 0.85, -6.1)
+		sp.position = Vector3(sgn * sv.x, sv.y, sv.z)
 		sp.spot_range = 45.0
 		sp.spot_angle = 32.0
 		sp.light_energy = 0.0
@@ -112,6 +135,19 @@ func _ready() -> void:
 		model_root.add_child(sp)
 		head_spots.append(sp)
 	_refresh()
+
+
+## Fahrzeug wechseln (0 Bus, 1 Auto): Modell neu bauen, Fahrwerte bleiben.
+func set_vehicle(k: int) -> void:
+	k = clampi(k, 0, 1)
+	if k == vehicle and model_root != null:
+		return
+	vehicle = k
+	if model_root != null:
+		remove_child(model_root)
+		model_root.queue_free()
+	flame_k = 0.0
+	_build_model()
 
 
 func set_handling(i: int) -> void:
@@ -156,7 +192,7 @@ func take_car_hit(rel_speed: float, lp: Vector3) -> void:
 	# lp: Position des Autos im Busrahmen (vorne = -Z, rechts = +X). Die Relativgeschwindigkeit bestimmt die Höhe.
 	var dmg: float = clampf(2.0 + absf(rel_speed) * 1.5, 2.0, 30.0)
 	impacts += 1
-	if absf(lp.z) >= 3.0:
+	if absf(lp.z) >= hit_zone:
 		if lp.z < 0.0:
 			damage_part("front", dmg)
 			steer_lock = STEER_LOCK_TIME

@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand: 14.12.2026, Version 22. Neu: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 18, 21, 22b, 22 und 22c, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 19, 20 und 23.
+Stand: 16.12.2026, Version 23. Neu: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 18, 21, 22b, 22 und 22c, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 19, 20 und 23.
 
 ## Entschieden
 
@@ -176,3 +176,12 @@ Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <S
 - **Firewall und SmartScreen:** siehe Anleitung für die Lehrkraft.
 - **Marken:** Die Modellreihe ist nur im Stil der Autoklassen gestaltet, ohne Logos und Namen.
 - **Grafik und Perfektionismus:** Ein AAA-Look ist mit diesem Aufbau nicht erreichbar. Weitere Grafik nur mit festem Zeitbudget.
+
+## Etappe 24: Auto als Fahrzeug (umgesetzt, Version 23)
+- **Wahl:** Garage (Hauptmenü oder Werkstatt), oben „Stadtbus“ oder „Auto (Limousine)“. Die Wahl wird im Konto gespeichert und gilt sofort.
+- **Gleich wie der Bus:** Lenkung (alle drei Stufen), Beschleunigung, Bremse, Nitro, Extra-Turbo, Schadensmodell und Haltestellenlogik. Die Fahrwerte stehen weiter nur in `bus.gd`. Test: `--test-lenkung` und `--test-fahrmodell` mit und ohne `--auto` liefern dieselben Zahlen (z. B. 50 km/h nach 14,0 s, Bremsweg 27,4 m, Kurvenradius Normal bei 30 km/h 14 m).
+- **Anders:** Optik (4,8 m lange Limousine ohne Marke oder Logo), kleinere Kollisionsbox (1,95 × 4,9 m) und kleinere Trefferflächen gegen Verkehr, Fußgänger und Mitspieler, Kamera näher, eigene Fahrerkamera, Schadensanzeige als Auto-Symbol. Das Auto passt dadurch in engere Lücken, die Wendigkeit selbst ist aber wie beim Bus (der Radstand in der Fahrphysik bleibt 6,2 m).
+- **Lackierungen:** Alle 20 gelten auch fürs Auto (Lackmuster werden dafür hochskaliert).
+- **LAN:** Mitspieler sehen dein Auto als Auto (Bit 5 im Zustandspaket, 15 Hz). Getestet mit zwei Bots (Bus und Auto sehen sich gegenseitig richtig).
+- **Dateien:** `car_model.gd` (neu), `bus_model.gd` (`make(skin, kind)`), `bus.gd` (`set_vehicle`), `net.gd`, `main.gd`, `shaders/bus_paint.gdshader` (`lp_scale`). Test-Schalter: `--auto` startet mit dem Auto (wird nicht gespeichert).
+- **Offen:** Linien-Anzeige hinten am Auto gibt es nicht (nur im Bus). Rennen-KI-Gegner und Skin-Galerie zeigen weiter Busse.

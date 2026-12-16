@@ -26,7 +26,8 @@
 | `godot/project.godot`, `main.tscn` | Godot-Projekt, Hauptszene |
 | `godot/main.gd` | Spielablauf, Menüs, HUD, Karte, Kamera, Tests und Kommandozeilen-Schalter |
 | `godot/bus.gd` | Fahrmodell, Schaden, Nitro, Extra-Turbo, Lenkstufen (`HANDLING`) |
-| `godot/bus_model.gd` | Busmodell aus Code (Karosserie, Fahrerplatz, Flammen) |
+| `godot/bus_model.gd` | Busmodell aus Code (Karosserie, Fahrerplatz, Flammen); `make(skin, kind)` wählt Bus (0) oder Auto (1) |
+| `godot/car_model.gd` | Auto-Modell (Limousine) mit denselben Schlüsseln wie das Busmodell; Maße, Kamera und Trefferflächen stehen im Rückgabe-Dictionary |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
 | `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen |
 | `godot/ai_driver.gd` | KI-Fahrer: A* auf dem Straßengraph, Wegfolgen, Halte |
