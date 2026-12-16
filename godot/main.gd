@@ -60,6 +60,18 @@ var save_t := 20.0
 var km_acc := 0.0
 var lan := false
 var cam_mode := 0
+# Freie Kamera (Etappe 19). Die Werte sind Vorschläge (Agenda, „Vorschläge“).
+const LOOK_SENS := 0.004        # Drehung je Bildpunkt Mausbewegung (Bogenmaß)
+const LOOK_PEEK := 1.48         # Q/E: Blick zur Seite, etwa 85°
+const LOOK_COCKPIT := 2.09      # Fahrerplatz: Kopf höchstens etwa 120° zur Seite drehen
+const ZOOM_MIN := 0.6           # Mausrad: Abstand hinter dem Fahrzeug als Faktor
+const ZOOM_MAX := 2.2
+var look_yaw := 0.0             # aktuelle Drehung der Kamera (+ = nach links)
+var look_pitch := 0.0           # aktuelle Neigung (+ = nach oben)
+var look_to := Vector2.ZERO     # Ziel aus der Maus: Drehung, Neigung
+var look_drag := false          # rechte Maustaste gehalten
+var look_fixed := Vector2.INF   # --look=drehung,neigung in Grad (für Screenshots)
+var cam_zoom := 1.0             # Abstand hinter dem Fahrzeug (Mausrad), wird gespeichert
 var lines                      # Buslinien (lines.gd)
 var line_panel: Control
 var test_lines := false       # --test-linien
@@ -204,6 +216,8 @@ var fm_fx_step := 0
 var fm_case := 0
 var fm_cases: Array = []
 var fm_m100 := false
+var kam_ref := Vector3.ZERO      # --test-kamera: Lage der Kamera in Ruhe
+var kam_ang0 := Vector2.ZERO     # --test-kamera: Blickwinkel im Fahrerplatz vor dem Umschauen
 
 
 func _ready() -> void:
@@ -224,6 +238,8 @@ func _ready() -> void:
 	_bind("chat", [KEY_ENTER, KEY_KP_ENTER])
 	_bind("players", [KEY_TAB])
 	_bind("camera", [KEY_C])
+	_bind("look_left", [KEY_Q])
+	_bind("look_right", [KEY_E])
 	_bind("horn", [KEY_H])
 	_bind("line_menu", [KEY_L])
 	_bind("race_invite", [KEY_I])
@@ -248,6 +264,7 @@ func _ready() -> void:
 		st["quality"] = gfx_quality
 	if cam_mode == 0:
 		cam_mode = int(st.get("cam", 0))
+	cam_zoom = clampf(float(st.get("cam_zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)
 
 	gfx = GfxScript.new()
 	add_child(gfx)
@@ -432,6 +449,12 @@ func _parse_args() -> void:
 			gfx_quality = int(s.substr(10))
 		elif s.begins_with("--cammode="):
 			cam_mode = int(s.substr(10))
+		elif s.begins_with("--look="):
+			var lv: PackedStringArray = s.substr(7).split(",")
+			if lv.size() == 2:
+				look_fixed = Vector2(deg_to_rad(float(lv[0])), deg_to_rad(float(lv[1])))
+		elif s == "--test-kamera":
+			fm_test = "kam_start"
 		elif s == "--nitro-fx":
 			force_nitro_fx = true
 		elif s == "--turbo-fx":
@@ -483,6 +506,8 @@ func _bind(action: String, keys: Array) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_quit()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and look_drag:
+		_end_look()   # Maus nicht gefangen lassen, wenn das Fenster den Fokus verliert
 
 
 func _take_shot() -> void:
@@ -698,7 +723,7 @@ func _build_hud() -> void:
 	speedo.draw.connect(_draw_speedo)
 	lbl_hint = _label(ui, 13, Color(0.85, 0.85, 0.85, 0.8))
 	_anchor(lbl_hint, 0, 1, 0, 1, 256, -34, 900, -14)
-	lbl_hint.text = "L Linie   T Werkstatt   M Karte   C Kamera   H Hupe   Esc Menü"
+	lbl_hint.text = "L Linie   T Werkstatt   M Karte   C Kamera   Rechte Maus umschauen   H Hupe   Esc Menü"
 
 	# Unten Mitte: Straßenname
 	lbl_street = _label(ui, 20, Color(0.95, 0.95, 0.95))
@@ -884,6 +909,7 @@ func _tutorial_text() -> String:
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab)\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
+		+ "Rechte Maustaste halten: umschauen (im Fahrerplatz den Kopf drehen, sonst um das Fahrzeug kreisen). Mausrad: Abstand. Q / E: Blick nach links / rechts.\n"
 		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
 		+ "GELD\n"
 		+ "Die gelbe Säule zeigt die nächste Haltestelle. Dort 2 Sekunden anhalten: +%d €, ohne Unfall seit der letzten Haltestelle +%d € Bonus.\n" % [int(ECON.STOP_PAY), int(ECON.STOP_BONUS)]
@@ -1641,6 +1667,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_chat()
 			get_viewport().set_input_as_handled()
 		return
+	if _look_input(event):
+		return
 	if event.is_action_pressed("map_toggle") and (state == ST_ROUND or big_map):
 		_toggle_map()
 	elif event.is_action_pressed("pause_game"):
@@ -2213,23 +2241,26 @@ func _update_camera(dt: float) -> void:
 		cam.global_position = tn.global_transform * Vector3(14.0, 6.0, 8.0)
 		cam.look_at(tn.global_position + Vector3(0, 1.5, 0), Vector3.UP)
 		return
+	_update_look(dt)
 	var bt: Transform3D = bus.global_transform
 	var kmh: float = absf(bus.speed) * 3.6
 	bus.set_cockpit(cam_mode == 2)
 	var kick2: float = nitro_kick * nitro_kick
 	if cam_mode == 2:
-		# Fahrerplatz: Kopf wird beim Nitro leicht in den Sitz gedrückt
+		# Fahrerplatz: Kopf wird beim Nitro leicht in den Sitz gedrückt, Umschauen dreht den Kopf
 		var eye: Vector3 = bus.model["cam_eye"]
 		cam.global_position = bt * (eye + Vector3(0.0, 0.0, 0.12 * nitro_fx + 0.18 * kick2))
-		cam.look_at(bt * Vector3(eye.x - bus.steer * 1.5, float(bus.model["cam_look_y"]), -30.0), bt.basis.y)
+		var gaze: Vector3 = Vector3(eye.x - bus.steer * 1.5, float(bus.model["cam_look_y"]), -30.0) - eye
+		cam.look_at(bt * (eye + _look_turn(gaze)), bt.basis.y)
 		cam.fov = 72.0 + 12.0 * nitro_fx + 6.0 * kick2 + 5.0 * super_k
 		cam.near = 0.1
 		_cam_shake(dt, kmh, 0.6)
 		return
 	cam.near = 0.25
 	var cs: float = float(bus.model["chase"])    # Auto: Kamera näher und niedriger
-	var off := (Vector3(0.0, 4.4, 13.0) if cam_mode == 0 else Vector3(0.0, 9.0, 24.0)) * cs
+	var off := (Vector3(0.0, 4.4, 13.0) if cam_mode == 0 else Vector3(0.0, 9.0, 24.0)) * cs * cam_zoom
 	off.z += kmh * 0.012 + nitro_fx * 2.0 + kick2 * 3.0
+	off = _look_orbit(off)
 	var target: Vector3 = bt * off
 	# Kamera nicht in Hauswände stecken lassen
 	var from: Vector3 = bus.global_position + Vector3(0, 2.5 * cs, 0)
@@ -2239,11 +2270,92 @@ func _update_camera(dt: float) -> void:
 	if not hit.is_empty():
 		target = from.lerp(hit["position"], 0.9)
 	cam.global_position = cam.global_position.lerp(target, clampf(dt * 6.0, 0.0, 1.0))
-	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8 * cs, 0.0) - bt.basis.z * 5.0 * cs
+	# Blickpunkt vor dem Fahrzeug, beim Kreisen mitgedreht (von vorn schaut man nach hinten)
+	var look: Vector3 = bus.global_position + Vector3(0.0, 1.8 * cs, 0.0) - bt.basis.z.rotated(Vector3.UP, look_yaw) * 5.0 * cs
 	cam.look_at(look, Vector3.UP)
 	fov_base = lerpf(fov_base, 68.0 + clampf(kmh - 60.0, 0.0, 90.0) * 0.12 + nitro_fx * 14.0 + super_k * 6.0, clampf(dt * 2.5, 0.0, 1.0))
 	cam.fov = minf(fov_base + kick2 * 9.0, 100.0)
 	_cam_shake(dt, kmh, 1.0)
+
+
+## Freie Kamera (Etappe 19): rechte Maustaste umschauen, Mausrad Abstand.
+## Gibt true zurück, wenn das Ereignis hier verbraucht wurde.
+func _look_input(event: InputEvent) -> bool:
+	var active: bool = state == ST_ROUND and not big_map
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed and active:
+				look_drag = true
+				look_to = Vector2(look_yaw, look_pitch)
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				return true
+			if not mb.pressed and look_drag:
+				_end_look()
+				return true
+		elif active and mb.pressed and cam_mode != 2 and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			cam_zoom = clampf(cam_zoom * (0.9 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.9), ZOOM_MIN, ZOOM_MAX)
+			acc["settings"]["cam_zoom"] = cam_zoom
+			return true
+	elif event is InputEventMouseMotion and look_drag:
+		var mm: InputEventMouseMotion = event
+		# screen_relative: echte Bildpunkte, unabhängig von Fenstergröße und Skalierung
+		look_to.x -= mm.screen_relative.x * LOOK_SENS
+		look_to.y = clampf(look_to.y - mm.screen_relative.y * LOOK_SENS, deg_to_rad(-50.0), deg_to_rad(35.0))
+		if cam_mode == 2:
+			look_to.x = clampf(look_to.x, -LOOK_COCKPIT, LOOK_COCKPIT)
+		return true
+	return false
+
+
+## Umschauen beenden: Maus wieder frei, die Kamera dreht sanft nach vorn zurück
+func _end_look() -> void:
+	look_drag = false
+	look_to = Vector2.ZERO
+	look_yaw = wrapf(look_yaw, -PI, PI)   # nach ganzen Runden um das Fahrzeug den kurzen Weg zurück
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Drehung und Neigung nachführen: der Maus schnell folgen, Q/E und Zurückdrehen sanft
+func _update_look(dt: float) -> void:
+	if look_fixed != Vector2.INF:
+		look_yaw = look_fixed.x
+		look_pitch = look_fixed.y
+		return
+	if look_drag and (state != ST_ROUND or big_map or not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
+		_end_look()
+	var to: Vector2 = look_to
+	var rate := 18.0
+	if not look_drag:
+		var side := 0.0
+		if state == ST_ROUND and not chat_open and not big_map:
+			side = Input.get_action_strength("look_left") - Input.get_action_strength("look_right")
+		to = Vector2(side * LOOK_PEEK, 0.0)
+		rate = 7.0 if side != 0.0 else 4.0
+	var k: float = clampf(dt * rate, 0.0, 1.0)
+	look_yaw = lerpf(look_yaw, to.x, k)
+	look_pitch = lerpf(look_pitch, to.y, k)
+
+
+## Fahrerplatz: Blickrichtung um die Hochachse drehen (Kopf drehen) und neigen
+func _look_turn(d: Vector3) -> Vector3:
+	if absf(look_yaw) < 0.0001 and absf(look_pitch) < 0.0001:
+		return d
+	d = d.rotated(Vector3.UP, look_yaw)
+	var right: Vector3 = d.cross(Vector3.UP)
+	if right.length_squared() > 0.0001:
+		d = d.rotated(right.normalized(), look_pitch)
+	return d
+
+
+## Hinter dem Fahrzeug: Kamera um das Fahrzeug kreisen lassen. Neigung nach oben senkt die Kamera.
+func _look_orbit(off: Vector3) -> Vector3:
+	if absf(look_yaw) < 0.0001 and absf(look_pitch) < 0.0001:
+		return off
+	var dist: float = Vector2(off.y, off.z).length()
+	var elev: float = clampf(atan2(off.y, off.z) - look_pitch, deg_to_rad(4.0), deg_to_rad(70.0))
+	return Vector3(0.0, sin(elev) * dist, cos(elev) * dist).rotated(Vector3.UP, look_yaw)
 
 
 ## Leichtes Zittern der Kamera bei Nitro, kräftiger Ruck beim Zünden
@@ -2731,6 +2843,16 @@ func _physics_process(dt: float) -> void:
 		bot_drv.setup(path, Vector2(f0.x, f0.z), 0.0, 19.0)
 		_fm_next("path_drive")
 		return
+	if fm_test == "kam_start":
+		# Freie Kamera: echte Maus- und Tastenereignisse, gemessen wird die Lage der Kamera am stehenden Bus
+		_start_round()
+		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
+		bus.rotation.y = 0.0
+		bus.speed = 0.0
+		cam_mode = 0
+		cam_zoom = 1.0
+		_fm_next("kam_rest")
+		return
 	if fm_test == "konto_start":
 		var a1: Dictionary = Account.fresh("Test")
 		a1["money"] = 1234.5
@@ -2895,6 +3017,8 @@ func _physics_process(dt: float) -> void:
 		Input.action_release("steer_left")
 		get_tree().quit()
 		fm_test = ""
+	elif fm_test.begins_with("kam_"):
+		_kam_step()
 	elif fm_test == "path_drive":
 		# Fahrt in Simulationsschritten (1/60 s) auf einmal durchrechnen
 		var steps := 0
@@ -2907,6 +3031,104 @@ func _physics_process(dt: float) -> void:
 			print("KI-FAHRT zum Ziel: %.0f s, Abstand zum Ziel am Ende %.0f m" % [fm_t, gap])
 			get_tree().quit()
 			fm_test = ""
+
+
+## --test-kamera: ein Schritt nach dem anderen (Etappe 19)
+func _kam_step() -> void:
+	var soll_rechts: float = -rad_to_deg(400.0 * LOOK_SENS)
+	if fm_test == "kam_rest" and fm_t >= 1.5:
+		kam_ref = _cam_local()
+		print("KAMERA in Ruhe hinter dem Fahrzeug: x %.1f, y %.1f, z %.1f m (Abstand %.1f m)" % [kam_ref.x, kam_ref.y, kam_ref.z, kam_ref.length()])
+		_fake_mouse(MOUSE_BUTTON_RIGHT, true)
+		_fake_move(Vector2(400.0, 0.0))
+		_fm_next("kam_drag")
+	elif fm_test == "kam_drag" and fm_t >= 1.0:
+		var p: Vector3 = _cam_local()
+		print("KAMERA rechte Maus, 400 Bildpunkte nach rechts: Umschauen %s, Drehung %.0f° (soll %.0f°), Kamera x %.1f m, z %.1f m (links vom Fahrzeug heißt x negativ)" % [str(look_drag), rad_to_deg(look_yaw), soll_rechts, p.x, p.z])
+		_fake_mouse(MOUSE_BUTTON_RIGHT, false)
+		_fm_next("kam_back")
+	elif fm_test == "kam_back" and fm_t >= 2.0:
+		var p: Vector3 = _cam_local()
+		print("KAMERA 2 s nach dem Loslassen: Umschauen %s, Drehung %.1f°, Kamera x %.1f m, z %.1f m (in Ruhe x %.1f, z %.1f)" % [str(look_drag), rad_to_deg(look_yaw), p.x, p.z, kam_ref.x, kam_ref.z])
+		for _i in range(3):
+			_fake_mouse(MOUSE_BUTTON_WHEEL_DOWN, true)
+			_fake_mouse(MOUSE_BUTTON_WHEEL_DOWN, false)
+		_fm_next("kam_zoom")
+	elif fm_test == "kam_zoom" and fm_t >= 2.0:
+		var p: Vector3 = _cam_local()
+		print("KAMERA Mausrad 3 Rasten zurück: Faktor %.2f (soll %.2f), Abstand %.1f m statt %.1f m, im Konto %.2f" % [cam_zoom, pow(1.0 / 0.9, 3.0), p.length(), kam_ref.length(), float(acc["settings"].get("cam_zoom", -1.0))])
+		for _i in range(3):
+			_fake_mouse(MOUSE_BUTTON_WHEEL_UP, true)
+			_fake_mouse(MOUSE_BUTTON_WHEEL_UP, false)
+		Input.action_press("look_left")
+		_fm_next("kam_q")
+	elif fm_test == "kam_q" and fm_t >= 1.5:
+		var p: Vector3 = _cam_local()
+		print("KAMERA Q gehalten: Drehung %.0f° (soll %.0f°), Kamera x %.1f m, z %.1f m (rechts vom Fahrzeug, Blick nach links), Mausrad wieder vor: Faktor %.2f" % [rad_to_deg(look_yaw), rad_to_deg(LOOK_PEEK), p.x, p.z, cam_zoom])
+		Input.action_release("look_left")
+		_fm_next("kam_q_back")
+	elif fm_test == "kam_q_back" and fm_t >= 2.0:
+		print("KAMERA 2 s nach Q: Drehung %.1f°" % rad_to_deg(look_yaw))
+		cam_mode = 2
+		_fm_next("kam_cp0")
+	elif fm_test == "kam_cp0" and fm_t >= 0.5:
+		kam_ang0 = _cam_angles()
+		_fake_mouse(MOUSE_BUTTON_RIGHT, true)
+		_fake_move(Vector2(-200.0, -100.0))
+		_fm_next("kam_cp")
+	elif fm_test == "kam_cp" and fm_t >= 1.0:
+		var a: Vector2 = _cam_angles() - kam_ang0
+		var eye_gap: float = _cam_local().distance_to(bus.model["cam_eye"])
+		print("KAMERA Fahrerplatz, Maus 200 nach links und 100 nach oben: Kopf %.0f° nach links (soll %.0f°), %.0f° nach oben (soll %.0f°), Abstand zum Fahrerplatz %.2f m" % [a.x, rad_to_deg(200.0 * LOOK_SENS), a.y, rad_to_deg(100.0 * LOOK_SENS), eye_gap])
+		_fake_move(Vector2(-2000.0, 0.0))
+		_fm_next("kam_cp_max")
+	elif fm_test == "kam_cp_max" and fm_t >= 1.0:
+		var a: Vector2 = _cam_angles() - kam_ang0
+		print("KAMERA Fahrerplatz, Maus weit nach links: Kopf %.0f° (Grenze %.0f°)" % [a.x, rad_to_deg(LOOK_COCKPIT)])
+		_fake_mouse(MOUSE_BUTTON_RIGHT, false)
+		_fm_next("kam_cp_back")
+	elif fm_test == "kam_cp_back" and fm_t >= 2.5:
+		var a: Vector2 = _cam_angles() - kam_ang0
+		print("KAMERA Fahrerplatz 2,5 s nach dem Loslassen: Kopf %.1f°, Neigung %.1f° (soll beide 0)" % [a.x, a.y])
+		_pause()
+		_fake_mouse(MOUSE_BUTTON_RIGHT, true)
+		_fm_next("kam_pause")
+	elif fm_test == "kam_pause" and fm_t >= 0.3:
+		print("KAMERA rechte Maus im Pausenmenü: Umschauen %s (soll false)" % str(look_drag))
+		_fake_mouse(MOUSE_BUTTON_RIGHT, false)
+		get_tree().quit()
+		fm_test = ""
+
+
+## Kamera in Fahrzeug-Koordinaten (x rechts, y hoch, z nach hinten)
+func _cam_local() -> Vector3:
+	return bus.global_transform.affine_inverse() * cam.global_position
+
+
+## Blickrichtung der Kamera zum Fahrzeug: Drehung (+ = links) und Neigung (+ = oben) in Grad
+func _cam_angles() -> Vector2:
+	var f: Vector3 = bus.global_transform.basis.inverse() * (-cam.global_transform.basis.z)
+	return Vector2(rad_to_deg(atan2(-f.x, -f.z)), rad_to_deg(asin(clampf(f.y, -1.0, 1.0))))
+
+
+## Maustaste wie vom Spieler gedrückt (geht durch die Oberfläche bis zu _unhandled_input)
+func _fake_mouse(button: MouseButton, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = pressed
+	ev.position = get_viewport().get_visible_rect().size * 0.5
+	ev.global_position = ev.position
+	Input.parse_input_event(ev)
+
+
+func _fake_move(rel: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.relative = rel
+	ev.screen_relative = rel
+	ev.position = get_viewport().get_visible_rect().size * 0.5
+	ev.global_position = ev.position
+	ev.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	Input.parse_input_event(ev)
 
 
 func _sweet_setup() -> void:

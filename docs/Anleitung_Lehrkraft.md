@@ -57,6 +57,9 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 | T | Werkstatt (nur im Stand) |
 | M | Große Karte |
 | C | Kamera wechseln (hinter dem Bus, weit, Fahrerplatz) |
+| Rechte Maustaste (halten) | Umschauen: im Fahrerplatz den Kopf drehen, sonst um den Bus kreisen |
+| Mausrad | Abstand der Kamera hinter dem Bus |
+| Q / E | Blick nach links / rechts, solange gedrückt |
 | R | Bus zurücksetzen (auf einer Linie an den letzten Halt) |
 | Enter | Chat (nur LAN) |
 | Tab | Spielerliste (nur LAN) |

@@ -41,6 +41,12 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Effekte zu stark (Übelkeit, Kopfschmerzen) oder zu schwach? ____
 - [ ] Bildrate mit und ohne Nitro (F3): ____ / ____ FPS.
 - [ ] C wechselt die Kamera: hinter dem Bus, weit, Fahrerplatz. Die Kamera geht nicht durch Hauswände.
+- [ ] Freie Kamera (neu, Version 24, braucht eine neue EXE): Rechte Maustaste halten und die Maus bewegen. Hinter dem Bus kreist die Kamera um den Bus, auch einmal ganz herum. Loslassen: Sie dreht in etwa 1 s sanft zurück hinter den Bus.
+- [ ] Im Fahrerplatz (C) mit der rechten Maustaste den Kopf drehen (bis etwa 120° zur Seite), nach oben und unten schauen. Loslassen: Blick wieder nach vorn.
+- [ ] Mausrad: Kamera näher oder weiter weg (hinter dem Bus und weit). Nach einem Neustart ist der Abstand noch so eingestellt.
+- [ ] Q / E halten: Blick nach links / rechts. Loslassen: zurück nach vorn.
+- [ ] Beim Umschauen verschwindet der Mauszeiger und ist nach dem Loslassen wieder da, auch nach Alt+Tab. Maus zu schnell, zu langsam oder richtig? ____
+- [ ] Im Chat (Enter) Q und E tippen: Die Kamera dreht sich dabei nicht.
 - [ ] Leertaste: Handbremse. H: Hupe. Nachts leuchten die Scheinwerfer die Straße an.
 
 ## 5. Geld, Haltestellen, Schaden, Werkstatt
@@ -124,6 +130,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 
 - Fahrmodell, Schaden, Nitro, Handbremse, Geld, Reparaturkosten, Lackierungskauf, Speicherstand (auch kaputte Datei): Werte wie in der Agenda, unverändert.
 - Lenkung (`--test-lenkung`), Extra-Turbo (`--test-sweetspot`): Werte wie in der Agenda.
+- Freie Kamera (`--test-kamera`, mit nachgeahmter Maus und Tastatur): Umschauen, Zurückdrehen, Mausrad, Q, Fahrerplatz mit Grenze 120°, keine Wirkung im Pausenmenü. Werte in der Agenda (Etappe 19). Echte Maus und Bildschirm sind noch nicht getestet.
 - Rennfelder (`--test-rennfelder`): Für alle 9 Felder gibt es einen Weg zum Ziel, die KI fährt ihn bis ins Ziel ab (2:11 bis 5:29 Minuten).
 - LAN-Rennen mit 2 Bots am Postplatz: gleicher Startpunkt, Ziel Straßburger Platz, Sieger bekommt 400 €, kein Zusammenstoß im Ziel. KI-Rennen am Körnerplatz: Spieler und KI am selben Punkt.
 - Einladung mit 3 Bots: A lädt ein (wird ins Feld am Postplatz gesetzt), B und C nehmen an, Rennen mit 3 Teilnehmern, Topf 600 €.
@@ -134,4 +141,4 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 ## Noch nicht gebaut
 
 - Aufträge als Einnahmequelle, Schaltung im Fahrmodell, Fahrplan für die Linien
-- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), freie Kamera (Etappe 19), einstellbarer Verkehr (Etappe 20), Gelände (Etappe 23)
+- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), einstellbarer Verkehr (Etappe 20), Gelände (Etappe 23)

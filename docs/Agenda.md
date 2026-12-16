@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand: 16.12.2026, Version 23. Neu: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 18, 21, 22b, 22 und 22c, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 19, 20 und 23.
+Stand: 16.12.2026, Version 24. Neu: freie Kamera (Etappe 19): rechte Maustaste zum Umschauen, Mausrad für den Abstand, Q und E für den Blick zur Seite. Das Repository liegt jetzt privat auf GitHub (`IGD25/BusSim-Dresden`). Davor, Version 23: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 19, 21, 22b, 22, 22c und 24, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 20 und 23.
 
 ## Entschieden
 
@@ -14,6 +14,7 @@ Stand: 16.12.2026, Version 23. Neu: Auto (Limousine) als zweites Fahrzeug neben 
 - **Rennfelder (umgesetzt, Etappe 21):** 9 Felder, jedes mit eigenem Ziel (Liste in Etappe 21). Blau = organisiert (Preis 1.000 €), Rot = illegal (200 € Einsatz). Am Ring und auf der Karte steht das Ziel.
 - **Rennstart (umgesetzt):** Zum Countdown stehen alle Teilnehmer und der KI-Gegner am selben Punkt mit derselben Richtung und demselben Weg. Bis sie sich um 14 m getrennt haben, fahren sie durcheinander durch (Geisterstart). Das gilt auch im Ring vor dem Start und im Ziel nach dem Rennen.
 - **Einladung (umgesetzt):** Im LAN lädt Taste I alle Mitspieler zum Rennen ein: in das Feld, in dem man steht, sonst in das nächste (man wird selbst dorthin gesetzt). Die anderen sehen 20 Sekunden lang „… lädt zum Rennen ein. J = annehmen“. Mit J steht man sofort mit im Ring. Danach startet das Rennen wie gewohnt.
+- **Freie Kamera (umgesetzt, Etappe 19):** Rechte Maustaste halten und Maus bewegen: Im Fahrerplatz dreht man den Kopf, hinter dem Bus kreist die Kamera um den Bus. Mausrad: Abstand hinter dem Bus. Q und E: Blick nach links und rechts, solange die Taste gedrückt ist. Loslassen: Die Kamera dreht sanft zurück nach vorn.
 - **Lackierungen (umgesetzt):** 20 eigene Designs ohne Marken, von 0 € bis 8.000 €. Neu ist eine Modellreihe im Stil der Autoklassen: Kompakt Rot, Mittelklasse Silber (im Stil der C-Klasse, so gewünscht), Business Blau, Oberklasse Schwarz, Gelände Oliv, Sport Mattgrau und Elektro Weiß. Dazu kommen Tarnmuster, Flammen und Neon. Keine Sterne, Logos oder echten Modellnamen.
 - **Fußgänger:** Angefahrene Fußgänger fallen um und bleiben liegen. Sonst passiert nichts: kein Geldabzug, der Haltestellen-Bonus bleibt. Eventuell erscheint ein roter Kreis um die Person (Vorschlag: ja, als Markierung am Boden).
 - **Höchstgeschwindigkeit:** 120 km/h ohne Nitro. Mit Nitro bis 150 km/h, solange der Tank reicht.
@@ -31,7 +32,7 @@ Stand: 16.12.2026, Version 23. Neu: Auto (Limousine) als zweites Fahrzeug neben 
 - **Speicherstand:** Das Konto liegt als Datei auf dem eigenen PC (konto.json), auch mit der gewählten Lenkung.
 - **Verkehr:** Anzahl der KI-Autos und Fußgänger wird einstellbar (Etappe 20).
 - **Gelände:** Die Stadt bekommt echte Höhen, also Berg und Tal (Etappe 23).
-- **Basis:** das Repository `BusSim-Dresden`: Godot-Projekt in `godot/`, Python-Werkzeuge in `tools/osm/`, Doku in `docs/`, Hinweise für Claude Code in `CLAUDE.md`. Die Kartenkacheln liegen nicht im Git (eigenes ZIP oder neu bauen, siehe README).
+- **Basis:** das Repository `BusSim-Dresden`, privat auf GitHub (`IGD25/BusSim-Dresden`): Godot-Projekt in `godot/`, Python-Werkzeuge in `tools/osm/`, Doku in `docs/`, Hinweise für Claude Code in `CLAUDE.md`. Die Kartenkacheln liegen nicht im Git (eigenes ZIP oder neu bauen, siehe README).
 - **Arbeitsweise:** Je Befehl eine oder mehrere Etappen, Schritte so klein, dass sie in eine Unterrichtsstunde passen.
 
 ## Netzwerk-Architektur (Hybrid, umgesetzt)
@@ -60,6 +61,7 @@ Stand: 16.12.2026, Version 23. Neu: Auto (Limousine) als zweites Fahrzeug neben 
 9. **Verkehr:** Wie viele Autos und Fußgänger sollen höchstens möglich sein?
 10. **Nitro-Effekt:** Stärke im Test prüfen, eventuell Schalter „Kamerawackeln aus“.
 11. **Leistung der größeren Karte:** Bildrate auf den Schul-PCs messen (Testliste).
+12. **Freie Kamera:** Passt die Mausempfindlichkeit? Soll die Maus nach oben die Kamera heben statt senken (umkehrbar machen)?
 
 ## Vorschläge von Claude (umgesetzt, noch nicht bestätigt)
 
@@ -76,6 +78,7 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 - **Lackierungen:** Preise 0 € bis 8.000 €. Modellreihe: Kompakt 1.500 €, Mittelklasse 2.500 €, Elektro 3.000 €, Business 3.500 €, Gelände 4.000 €, Sport 5.000 €, Oberklasse 6.000 €. Tarnmuster 2.000 €, Flammen 3.200 €, Neon 4.000 €.
 - **Reparatur:** kostet Geld, aber keine Zeit.
 - **Sichtweite der Gebäude:** Niedrig 1.700 m, Mittel 2.500 m, Hoch 3.500 m, Ultra unbegrenzt.
+- **Freie Kamera:** 0,23° Drehung je Bildpunkt Mausbewegung, Q/E drehen 85° zur Seite, im Fahrerplatz höchstens 120° zur Seite, nach unten 50°, nach oben 35°. Hinter dem Bus bleibt die Kamera zwischen 4° und 70° über dem Bus. Mausrad: 10 % je Raste, 0,6- bis 2,2-facher Abstand, wird im Konto gespeichert. Zurückdrehen nach dem Loslassen in etwa 1 s. Werte oben in `godot/main.gd` (`LOOK_*`, `ZOOM_*`).
 - **Baustellen und Busspuren:** werden als normale Straßen gebaut (zum Beispiel die Nossener Brücke für die 61).
 - Schaltung (Gänge) und Aufträge: noch nicht umgesetzt.
 
@@ -90,7 +93,7 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 | 18 | Extra-Turbo (erledigt) | Zündung bei 18 bis 22 km/h. Test `--test-sweetspot` | S |
 | – | Rennstart (erledigt) | Alle am selben Punkt, Geisterstart | S |
 | – | Lenkung (erledigt) | Drei Stufen, Test `--test-lenkung` | S |
-| 19 | Freie Kamera | Rechte Maustaste: umschauen. Im Fahrerplatz Kopf drehen, hinter dem Bus um den Bus kreisen, Mausrad für den Abstand. Loslassen: Blick zurück nach vorn | S |
+| 19 | Freie Kamera (erledigt) | Rechte Maustaste: umschauen. Im Fahrerplatz Kopf drehen, hinter dem Bus um den Bus kreisen, Mausrad für den Abstand, Q/E zur Seite. Loslassen: Blick zurück nach vorn. Test `--test-kamera` | S |
 | 20 | Verkehr einstellbar, Fußgänger fallen um | Regler für Autos und Fußgänger, MultiMesh. Fußgänger fallen um, roter Kreis, kein Geldabzug. Bildrate gemessen | M |
 | 21 | Mehr Rennfelder (erledigt) | 9 Felder mit eigenem Ziel. Test `--test-rennfelder`: Weg zu jedem Ziel, KI fährt ihn ab. LAN-Rennen mit Bots am Postplatz, KI-Rennen am Körnerplatz | M |
 | – | Einladung (erledigt) | I lädt alle ein, J nimmt an. Test mit 3 Bots: Einladung, beide nehmen an, Rennen mit 3 Teilnehmern startet | S |
@@ -103,7 +106,7 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 
 Umfang: S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
 
-**Reihenfolge:** Als Nächstes 19 (freie Kamera) und 20 (Verkehr, Fußgänger). Zum Schluss 23, sobald die Höhendaten da sind. Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet.
+**Reihenfolge:** Als Nächstes 20 (Verkehr, Fußgänger). Zum Schluss 23, sobald die Höhendaten da sind. Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet.
 
 ## Etappen im Detail
 
@@ -129,7 +132,7 @@ Körnerplatz → Fernsehturm wäre wegen der Straßenführung 7,5 km lang geword
 
 **Repository (umgesetzt).** `BusSim_Dresden_Komplett.zip` (118 MB) enthält den Ordner `BusSim-Dresden` mit Git-Verlauf (ein Start-Commit), `README.md`, `CLAUDE.md`, Godot-Projekt mit allen 273 Kartenkacheln, Python-Werkzeugen mit relativen Pfaden, OSM-Ausschnitt (11 MB) und Linien-Rohdaten. Die Kacheln sind im Ordner, aber nicht im Git (zu groß für GitHub, per `.gitignore` ausgeschlossen). Der große Sachsen-Auszug ist nicht dabei (Geofabrik, siehe README).
 
-**19 Freie Kamera.** Rechte Maustaste zum Umschauen, Mausrad für den Abstand hinter dem Bus. Zusätzlich Q und E für einen kurzen Blick nach links und rechts. Lässt man los, dreht die Kamera sanft zurück.
+**19 Freie Kamera (umgesetzt, Version 24).** Rechte Maustaste zum Umschauen, Mausrad für den Abstand hinter dem Bus. Zusätzlich Q und E für einen kurzen Blick nach links und rechts. Lässt man los, dreht die Kamera sanft zurück. Während des Umschauens ist der Mauszeiger gefangen und unsichtbar; er kommt beim Loslassen, im Menü oder wenn das Fenster den Fokus verliert, wieder. Im Fahrerplatz-Modus ändert das Mausrad nichts. Gemessen mit `--test-kamera` (echte Maus- und Tastenereignisse, stehender Bus): 400 Bildpunkte nach rechts drehen die Kamera um 92° auf die linke Seite des Busses, 2 s nach dem Loslassen steht sie wieder dahinter (0,0°). 3 Rasten zurück: 1,37-facher Abstand (18,8 statt 13,7 m), im Konto gespeichert. Q: 85°. Fahrerplatz: 200 Bildpunkte nach links und 100 nach oben ergeben 46° und 23°, der Kopf bleibt am Platz, die Grenze von 120° hält, nach 2,5 s wieder 0°. Im Pausenmenü startet die rechte Maustaste kein Umschauen.
 
 **20 Verkehr und Fußgänger (Vorschlag).** Autos 0 bis 300 (Standard 120 statt 60), Fußgänger 0 bis 300 (Standard 120 statt 40). Fußgänger gehen auch über Zebrastreifen. Beim Anfahren kippen sie um und bleiben liegen, mit rotem Kreis, ohne Geldabzug. Umgefallene Fußgänger verschwinden etwa 150 m hinter dem Bus.
 
@@ -157,9 +160,9 @@ Quellenangabe im Spiel: „Geodaten Sachsen“ (Datenlizenz Deutschland – Name
 
 Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <Schalter>`):
 
-- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder). Neu geplant: Fußgänger-Umfallen (20), Steigung (23).
+- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder), `--test-kamera` (freie Kamera). Neu geplant: Fußgänger-Umfallen (20), Steigung (23).
 - Netz mit Bots: `--bot --name=X --field=1..9 --at-field`, dazu `--stats`, `--quit-after`, `--leave-if-host`, `--leave-in-race`, `--park`, `--no-jitter`, `--linie=85`, `--einladen-nach=10` (Bot lädt alle ein), `--einladung-annehmen` (Bot nimmt jede Einladung an).
-- Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie`. Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
+- Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie --look=drehung,neigung` (freie Kamera fest verdreht, in Grad, + = links bzw. oben). Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
 
 ## Werkzeuge
 
@@ -174,7 +177,7 @@ Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <S
 - **Höhendaten (23):** Ohne die Daten keine Etappe 23.
 - **EXE-Download:** Die Claude-App lässt .exe-Dateien nicht herunterladen. EXE als ZIP verschicken oder direkt in den Downloads-Ordner legen, wenn der PC mit der Claude-Desktop-App verbunden ist.
 - **Gemischte Versionen im LAN:** Alle brauchen dieselbe EXE.
-- **Zwei Arbeitsorte:** Wird in Claude Code weitergearbeitet, ist das Repository der aktuelle Stand. Änderungen nicht parallel in einer anderen Kopie machen, sonst laufen die Stände auseinander.
+- **Zwei Arbeitsorte:** Wird in Claude Code weitergearbeitet, ist das Repository auf GitHub der aktuelle Stand. Änderungen nicht parallel in einer anderen Kopie machen, sonst laufen die Stände auseinander.
 - **Firewall und SmartScreen:** siehe Anleitung für die Lehrkraft.
 - **Marken:** Die Modellreihe ist nur im Stil der Autoklassen gestaltet, ohne Logos und Namen.
 - **Grafik und Perfektionismus:** Ein AAA-Look ist mit diesem Aufbau nicht erreichbar. Weitere Grafik nur mit festem Zeitbudget.
