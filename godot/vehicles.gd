@@ -180,12 +180,15 @@ var arms: MultiMesh
 var torsos: MultiMesh
 var heads: MultiMesh
 var rings: MultiMesh
+var umbrellas: MultiMesh
+var platforms  # optionale Warteschlangen, auch für Testfahrten ohne Stadt nutzbar
 
 
-func _batch(mesh: Mesh, count: int) -> MultiMesh:
+func _batch(mesh: Mesh, count: int, custom := false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
+	mm.use_colors = not custom
+	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = count
 	mm.visible_instance_count = 0
@@ -209,6 +212,10 @@ func _capsule(radius: float, h: float) -> CapsuleMesh:
 func setup(capacity: int) -> void:
 	for kind in range(4):
 		car_batches.append(_batch(car_mesh(kind), capacity))
+	capacity += 24   # zusätzlich maximal 24 Personen an Haltestellen
+	var fabric := ShaderMaterial.new()
+	fabric.shader = preload("res://shaders/streets.gdshader")
+	umbrellas = _batch(preload("res://street_models.gd").new().build(6,fabric),capacity,true)
 	legs = _batch(_capsule(0.075, 0.85), 2 * capacity)
 	arms = _batch(_capsule(0.055, 0.68), 2 * capacity)
 	torsos = _batch(_capsule(0.19, 0.72), capacity)
@@ -250,6 +257,7 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 		car_batches[k].visible_instance_count = counts[k]
 	var n := 0
 	var marked := 0
+	var open := 0
 	for pd in peds:
 		var pos: Vector3 = pd["pos"]
 		if pos.distance_squared_to(center) > PED_RANGE * PED_RANGE:
@@ -264,13 +272,27 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 			marked += 1
 			base = base.translated_local(Vector3.UP * 0.14 * f).rotated_local(Vector3.RIGHT, -PI * 0.5 * f)
 			swing *= 1.0 - f
-		_draw_ped(n, base.scaled_local(Vector3.ONE * pd["size"]), swing, pd["colors"])
+		var xf := base.scaled_local(Vector3.ONE * pd["size"])
+		_draw_ped(n, xf, swing, pd["colors"])
+		if platforms and platforms.rain and pd["fall"] < 0.0:
+			draw_umbrella(open, xf, pd["colors"][1])
+			open += 1
 		n += 1
+	if platforms:
+		var total: Vector2i = platforms.draw(self, n, open)
+		n = total.x
+		open = total.y
+	umbrellas.visible_instance_count = open
 	legs.visible_instance_count = 2 * n
 	arms.visible_instance_count = 2 * n
 	torsos.visible_instance_count = n
 	heads.visible_instance_count = 2 * n
 	rings.visible_instance_count = marked
+
+
+func draw_umbrella(index: int, xf: Transform3D, tint: Color) -> void:
+	umbrellas.set_instance_transform(index, xf)
+	umbrellas.set_instance_custom_data(index, tint.srgb_to_linear())
 
 
 func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:

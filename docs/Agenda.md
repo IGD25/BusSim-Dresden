@@ -1,6 +1,14 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
+Stand 21.12.2026 · Version 32 · Straßenleben in Dresden für Windows x64
+
+- Die Standortwahl für parkende Fahrzeuge, Straßenmöbel und Marktstände läuft am Ende von `tools/osm/build_city.py`. Sie nutzt die tatsächlichen Flächen der generierten Karte. Die Ausstattung selbst ist eine gestalterische Ergänzung, keine Bestandsaufnahme. Die fertige Datei heißt `godot/data/streetlife.json`.
+- Die neue Ausstattung ist rein optisch. Die Zahl der Wagen und Fußgänger im Verkehr, Fahrpläne, Kollisionen, LAN und Spielstand bleiben unabhängig davon. Die Wartenden zeigen die Belebung eines Halts und reagieren beim Einsteigen. Sie bilden keine verbindliche Fahrgastzählung ab.
+- Die Gestaltung enthält Akzentfarben, bewegte Banner, Schirme bei Regen und warmes Licht am Abend. Die Leuchten sind Teil des Materials und benötigen keine zusätzlichen Lichtquellen.
+- Vorschlag für die Leistung auf Schulrechnern ist die Stufe Mittel. Die fünf Grafikstufen begrenzen die Umgebung pro Modell. Der Sichtbereich wird nach 12 m Kamerabewegung oder einem Grafikwechsel aktualisiert. Der Test `godot --headless --path godot --script res://test_streets.gd` prüft die Grenzen und das Verhalten bei Ortswechseln.
+- `build/v32-map` erzeugt die Kartendaten in GitHub Actions. `release/v32-windows` verwendet das geprüfte Archiv und baut ausschließlich die Windows-EXE. Der Quellstand für die Karte lässt sich mit dem mitgelieferten OSM-Ausschnitt, `build_city.py` und danach `lines_build.py` reproduzieren.
+
+Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
 
 Release v31 für Windows und Mac (Universal) entsteht über den GitHub-Job `.github/workflows/build-v31.yml` (Zweig `release/v31-windows`): Er baut die Stadt aus den mitgelieferten Daten, lässt alle Tests laufen, exportiert beide Fassungen, prüft das Spielpaket und veröffentlicht das Release. Auf dem Mac liegt der Spielstand im Benutzerordner (kein Laufwerk H:).
 

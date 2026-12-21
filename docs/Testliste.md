@@ -1,6 +1,18 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 21.12.2026 · Version 30 für Windows und macOS. Vor dem ersten Start bei Bedarf die bisherige `konto.json` sichern.
+Stand 21.12.2026 · Version 32 für Windows x64.
+
+## Straßenleben und Leistung
+
+- [ ] Vom Altmarkt die Wilsdruffer Straße entlangfahren. Blumenkästen, Fahrräder und Banner stehen außerhalb der Fahrbahn. Die Ampeln sind auch nach einem Ortswechsel in der Nähe sichtbar.
+- [ ] Am Altmarkt die Kamera drehen. Die Marktdächer und Sonnenschirme haben wechselnde Farben, das Licht wird abends warm.
+- [ ] Bei Regen mit eingeschalteten Fußgängern eine Haltestelle anfahren. Draußen tragen Fußgänger Schirme. Beim Einsteigen verlassen Wartende ihre Plätze, sofern der Bus noch Platz hat.
+- [ ] Fußgänger auf null stellen, dann wieder aktivieren. Grafik von Niedrig auf Hoch und zurück wechseln. Prüfen, ob Details auch ohne Neustart angepasst werden.
+- [ ] Mit F3 die gleiche Strecke wie in v31 bei identischer Auflösung, Verkehrsdichte, Tageszeit und Grafikstufe vergleichen. Bildrate und längste Aussetzer erfassen. Bei Nacht und Regen wiederholen.
+
+## Bisherige Tests
+
+Vor dem ersten Start bei Bedarf die bisherige `konto.json` sichern.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 

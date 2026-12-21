@@ -216,7 +216,7 @@ static func signal_mesh() -> ArrayMesh:
 	lt.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var q := QuadMesh.new()
 	q.size = Vector2(0.24, 0.92)
-	_append(lt, q, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.0, -0.255)))
+	_append(lt, q, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.0, -0.272)))
 	lt.commit(mesh)
 	mesh.surface_set_material(0, _mat(Color(0.12, 0.12, 0.12), 0.6, 0.3))
 	var sm := ShaderMaterial.new()

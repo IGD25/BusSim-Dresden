@@ -343,6 +343,7 @@ func _ready() -> void:
 		if city.data.has("trams"):
 			traffic.build_trams(city.data["trams"])
 		traffic.spawn_all(int(st["cars"]), int(st["peds"]), city.spawn)
+		traffic.view.platforms = preload("res://platforms.gd").new()
 
 	jobs = JobsScript.new()
 	jobs.setup(city, traffic)
@@ -2597,6 +2598,8 @@ func _update_line(dt: float) -> void:
 	if k < 0:
 		return
 	var bi: Array = _board(1000 + k)
+	if traffic.view and traffic.view.platforms:
+		traffic.view.platforms.depart(city, lines.stop_xy[k], bi[1])
 	var pay: float = _stop_pay(int(bi[1]))
 	var tk: Array = _takt_partner()
 	if not tk.is_empty():
@@ -2727,6 +2730,9 @@ func _process(dt: float) -> void:
 			race.send_invite()
 	var paused: bool = state == ST_PAUSE and not lan
 	if not paused:
+		if traffic.view and traffic.view.platforms:
+			var crowd_limit := mini([6,12,18,22,24][gfx.quality], ceili(traffic.target_peds * 0.2))
+			traffic.view.platforms.update(dt, city, bus.global_position, crowd_limit, gfx.wetness > 0.5)
 		traffic.update(dt, bus.global_position)
 	_update_nitro_fx(dt)
 	_update_camera(dt)
@@ -3092,6 +3098,9 @@ func _update_comfort(dt: float) -> void:
 
 func _stop_done() -> void:
 	var bi: Array = _board(next_stop)
+	if traffic.view and traffic.view.platforms:
+		var stop: Vector3 = city.stop_pos[next_stop]
+		traffic.view.platforms.depart(city, Vector2(stop.x,stop.z), bi[1])
 	var pay: float = _stop_pay(int(bi[1]))
 	money += pay
 	stops_done += 1
