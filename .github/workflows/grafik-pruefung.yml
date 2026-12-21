@@ -1,0 +1,81 @@
+name: Grafikvergleich Dresden
+on:
+  push:
+    branches: [codex/grafik-pruefung]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Godot und Kartenmodelle aus v28 bereitstellen
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.6.2-stable/Godot_v4.6.2-stable_linux.x86_64.zip -o engine.zip
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.6.2-stable_linux.x86_64 ./engine
+          chmod +x ./engine
+          curl -fsSL --retry 3 https://github.com/IGD25/BusSim-Dresden/releases/download/v28/BusSim_Dresden_v28_Windows_x64.zip -o v28.zip
+          echo '3ae86a5431e01d003cc031917c1a85b8174886bf10b9535a8a81e35a97c07276  v28.zip' | sha256sum -c
+          unzip -q v28.zip BusSim_Dresden.exe
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers imagemagick
+          mkdir -p godot/.godot/imported godot/data/chunks bilder
+          cat > godot/extract.gd <<'GD'
+          extends SceneTree
+          func _initialize():
+              var base := OS.get_environment("GITHUB_WORKSPACE")
+              var city = JSON.parse_string(FileAccess.get_file_as_string("res://data/city.json"))
+              if not ProjectSettings.load_resource_pack(base + "/BusSim_Dresden.exe"):
+                  quit(1)
+                  return
+              for chunk in city.chunks:
+                  var path = "res://data/chunks/" + chunk[0] + ".import"
+                  var cfg := ConfigFile.new()
+                  if cfg.load(path) != OK:
+                      quit(2)
+                      return
+                  for source in [path, cfg.get_value("remap", "path")]:
+                      var bytes = FileAccess.get_file_as_bytes(source)
+                      if bytes.is_empty():
+                          quit(3)
+                          return
+                      var f := FileAccess.open(base + "/godot/" + source.trim_prefix("res://"), FileAccess.WRITE)
+                      f.store_buffer(bytes)
+                      f.close()
+              print("Kacheln geladen: ", city.chunks.size())
+              quit()
+          GD
+          timeout 45 ./engine --headless --path godot --script extract.gd
+          test "$(ls godot/data/chunks/*.import | wc -l)" = 273
+      - name: Vergleichsbilder mit Software-Vulkan
+        shell: bash
+        run: |
+          function render_scene() {
+            local name="$1" time="$2" rain="$3"
+            shift 3
+            timeout 140 xvfb-run -a ./engine --audio-driver Dummy --resolution 960x540 --path godot -- --start --quality=2 --shot="$PWD/bilder/$name.png" --shot-after=0.01 --time="$time" --wet="$rain" "$@" > "$name.log" 2>&1 || { tail -60 "$name.log"; exit 1; }
+            head -16 "$name.log"
+            if grep -Eq 'SHADER ERROR|SCRIPT ERROR|^ERROR:|Kachel fehlt' "$name.log"; then grep -E -A4 'ERROR|Kachel fehlt' "$name.log" | head -40; exit 1; fi
+            test -s "bilder/$name.png"
+            echo "BILD-$name-$(convert "bilder/$name.png" -resize 800x450 -quality 78 jpg:- | base64 -w0)"
+          }
+          render_scene tag 0 0
+          render_scene abend 1 0
+          render_scene regen 2 1
+          git restore --source=de26cb3164bca0ca46dc50881843a5fb2f602632 -- godot/gfx.gd godot/shaders
+          render_scene vorher 0 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Dresden-Grafikvergleich
+          path: bilder/*.png
+          retention-days: 5

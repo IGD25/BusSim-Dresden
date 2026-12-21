@@ -69,6 +69,11 @@ void fragment() {
 	float is_win = 0.0;
 	float frame = 0.0;
 	float sill = 0.0;
+	float bars = 0.0;
+	float reveal = 0.0;
+	float blind = 0.0;
+	float height_in_pane = 0.5;
+	float near_detail = 1.0 - smoothstep(0.055, 0.30, px);
 	vec2 cell = vec2(0.0);
 	if (style < 4.5 && elen > sp * 0.9) {
 		float n = floor((elen - 0.6) / sp);
@@ -107,6 +112,24 @@ void fragment() {
 			frame = clamp(outer - win, 0.0, 1.0);
 			sill = box_mask(vec2(cx, fy), vec2(-wwi * 0.5 - 0.18, h0 - 0.2), vec2(wwi * 0.5 + 0.18, h0 - 0.06), px * 0.6);
 			is_win = win;
+			if (win > 0.0 && h1 > h0 && style < 3.5) {
+				// Schmale Profile, tiefe Laibung und unterschiedlich weit geschlossene Rollos.
+				float y0 = fy - h0;
+				height_in_pane = clamp(y0 / (h1 - h0), 0.0, 1.0);
+				float side = wwi * 0.5 - abs(cx);
+				float aa = px * 0.56;
+				float bar_x = abs(cx);
+				if (wwi > 2.0) {
+					bar_x = abs(bar_x - wwi / 6.0);
+				}
+				float bar_y = abs(fy - (h1 - 0.40));
+				float split = style > 2.5 || fl < 0.5 ? min(bar_x, bar_y) : bar_x;
+				bars = (1.0 - smoothstep(0.023 - aa, 0.023 + aa, split)) * near_detail;
+				reveal = (1.0 - smoothstep(0.0, 0.14 + aa, min(side, h1 - fy))) * near_detail;
+				float choice = hash12(cell + seed * 113.0);
+				float drop = mix(0.28, 0.86, fract(choice * 7.0));
+				blind = step(0.68, choice) * smoothstep(drop - aa, drop + aa, height_in_pane) * near_detail;
+			}
 		}
 	}
 
@@ -156,17 +179,21 @@ void fragment() {
 	if (style > 0.5 && style < 1.5) {
 		glass = mix(vec3(0.03, 0.05, 0.07), vec3(0.06, 0.08, 0.09), wr);
 	}
-	float curtain = step(0.72, wr);
-	glass = mix(glass, vec3(0.32, 0.3, 0.26), curtain * 0.35);
-	alb = mix(alb, glass, is_win);
-	rough = mix(rough, 0.06, is_win);
-	spec = mix(spec, 0.9, is_win);
-	metal = mix(metal, 0.15, is_win);
+	glass *= mix(0.68, 1.32, height_in_pane);
+	glass = mix(glass, vec3(0.22, 0.21, 0.19), blind * 0.85);
+	glass *= 1.0 - 0.60 * reveal;
+	vec3 profile = style > 0.5 && style < 2.5 ? vec3(0.055, 0.065, 0.08) : wall * 0.68;
+	alb = mix(alb, mix(glass, profile, bars), is_win);
+	float pane = is_win * (1.0 - bars);
+	rough = mix(rough, 0.09 + 0.13 * (1.0 - near_detail), pane);
+	spec = mix(spec, 0.76, pane);
+	metal = mix(metal, 0.12, pane);
 
 	// Nachts: manche Fenster leuchten warm
-	float lit = step(0.55, hash12(cell * 1.7 + seed * 11.0 + 0.5)) * is_win;
-	vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.9, 1.0), step(0.85, hash12(cell + 3.3)));
-	emis = warm * lit * night * (1.2 + 1.2 * hash12(cell + 9.1));
+	float lit = step(0.57, hash12(cell * 1.7 + seed * 11.0 + 0.5)) * pane;
+	vec3 warm = mix(vec3(1.0, 0.58, 0.25), vec3(0.81, 0.9, 1.0), step(0.82, wr));
+	float room = (0.50 + 1.6 * wr) * (0.58 + 0.84 * height_in_pane);
+	emis = warm * lit * night * room * (1.0 - 0.80 * blind) * (1.0 - 0.67 * reveal);
 
 	// Nässe (Regen): dunkler und glänzender
 	alb *= 1.0 - wetness * 0.25 * (1.0 - is_win);
