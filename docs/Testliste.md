@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 21.12.2026 · Version 29. Für die Grafiktests die Windows-EXE aus v29 oder den zugehörigen Quellstand starten.
+Stand 21.12.2026 · Version 30 für Windows und macOS. Vor dem ersten Start bei Bedarf die bisherige `konto.json` sichern.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 
@@ -46,6 +46,11 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Im LAN unterschiedliche Dichten an zwei PCs einstellen. Die Werte bleiben lokal, Mitspieler bleiben sichtbar.
 
 ## 3. Grafik und Stadt
+
+- [ ] Dieselbe Straße in beiden Versionen bei Tag und am Abend abfahren. Türen, Schaufenster und Markisen sitzen an den Fassaden. Die Türen sind rein optisch.
+- [ ] An einer Wohnstraße die Giebel und Dachfirste prüfen. Auf offene Dächer und abgeschnittene Fenster achten.
+- [ ] Auf dem Mac die ZIP entpacken und die App in Programme kopieren. Auf Apple Silicon den Start, das Speichern und die Bildrate mit F3 prüfen.
+- [ ] Beim Stadtbau `python3 tools/osm/test_architecture.py` und nach dem Bau `python3 tools/osm/check_facades.py` ausführen. Die zweite Prüfung gibt die Anzahl der Bauteile aus und schreibt Kamerapositionen in `kameras.txt`.
 
 - [ ] Am selben Ort Tag, Abend und Nacht vergleichen. Bei Regen sollen weder die Sonnenscheibe noch Sterne durch die dichte Wolkendecke scheinen.
 - [ ] An einer Häuserzeile vorbeifahren. Sprossen, Rollos und Licht in den Fenstern bleiben an der Fassade. Auf flimmernde Kanten in der Ferne achten.
