@@ -581,7 +581,9 @@ func on_message(typ: int, from: int, d: Array) -> void:
 			if d.size() > 3 and d[3] is Array and field_of(int(d[1])).is_empty():
 				var cd: Array = d[3]
 				if cd.size() >= 6:
-					add_custom(Vector2(float(cd[0]), float(cd[1])), Vector2(float(cd[2]), float(cd[3])), str(cd[4]), str(cd[5]), false)
+					var nf: int = add_custom(Vector2(float(cd[0]), float(cd[1])), Vector2(float(cd[2]), float(cd[3])), str(cd[4]), str(cd[5]), false)
+					if main.bot_mode:
+						print("EINLADUNG %s: eigene Strecke bekommen, Feld %d (gesendet %d), %s → %s" % [net.my_name, nf, int(d[1]), str(cd[4]), str(cd[5])])
 			if state != NONE or field_of(int(d[1])).is_empty():
 				return
 			invite = {"fid": int(d[1]), "name": str(d[2]).substr(0, 20), "until_ms": Time.get_ticks_msec() + int(INVITE_TIME * 1000.0)}
@@ -589,14 +591,19 @@ func on_message(typ: int, from: int, d: Array) -> void:
 		NetScript.RACE_ABORT:
 			if not race.is_empty() and int(d[1]) == int(race["id"]):
 				_abort_local(str(d[2]))
+		NetScript.TOW:
+			if d.size() >= 2:
+				main.on_towed(str(d[1]).substr(0, 20))
 		NetScript.RECORD:
 			# Bestenliste eines Mitspielers: [RECORD, Liste, Schlüssel, Eintrag]
 			if d.size() >= 4 and d[3] is Dictionary and str(d[1]) in ["race", "line"]:
 				var e: Dictionary = d[3]
 				if e.has("t") and e.has("name"):
-					Records.add(str(d[1]), str(d[2]).substr(0, 80), {"t": float(e["t"]), "name": str(e["name"]).substr(0, 20),
+					var rk: int = Records.add(str(d[1]), str(d[2]).substr(0, 80), {"t": float(e["t"]), "name": str(e["name"]).substr(0, 20),
 						"veh": int(e.get("veh", 0)), "date": str(e.get("date", "")).substr(0, 10),
-						"score": int(e.get("score", 0)), "safe": float(e.get("safe", 0.0))})
+						"score": int(e.get("score", 0)), "safe": float(e.get("safe", 0.0))}, not main.no_save)
+					if main.bot_mode:
+						print("BESTENLISTE %s: von %s bekommen: %s %.1f s, Platz %d, Liste jetzt %d Einträge" % [str(main.acc["name"]), str(e["name"]), str(d[2]), float(e["t"]), rk, Records.top(str(d[1]), str(d[2])).size()])
 
 
 func _update_hosting() -> void:
@@ -870,9 +877,9 @@ func _record(secs: float) -> void:
 		return
 	var fid: int = int(race.get("field", 0))
 	var e := {"t": snappedf(secs, 0.1), "name": str(main.acc["name"]).substr(0, 20), "veh": int(main.bus.vehicle), "date": Records.today()}
-	if main.no_save:
-		return
-	last_rank = Records.add("race", rkey(fid), e)
+	last_rank = Records.add("race", rkey(fid), e, not main.no_save)
+	if main.bot_mode:
+		print("BESTENLISTE %s: eigene Zeit %.1f s auf %s, Platz %d" % [str(main.acc["name"]), secs, rkey(fid), last_rank])
 	if net and net.active:
 		net.broadcast([NetScript.RECORD, "race", rkey(fid), e])
 

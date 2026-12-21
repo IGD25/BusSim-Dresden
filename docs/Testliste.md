@@ -26,6 +26,8 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Tuning: Motor, Spoiler, Felgen kaufen. Geld sinkt, Spoiler und Felgen sind am Fahrzeug zu sehen, Beschleunigung spürbar stärker. Bei organisierten Rennen wieder Serie (Meldung „Serienwerte“).
 - [ ] LAN: Mitspieler sehen Fahrzeug, Spoiler und Felgen. In der Garage steht, ob jemand dasselbe fährt.
 - [ ] O drücken: Auftrag vom BSZ ET. Lila Ziel auf der Karte, oben Zeit. Abholen (2 s halten), hinbringen: Geld und Meldung. Zu spät: halbe Bezahlung. Passen Ziele und Zeit? ____
+- [ ] LAN, zwei PCs auf derselben Linie mit etwas Abstand: Am Halt „Takt mit … +30 €“.
+- [ ] LAN: Ein Spieler fährt seinen Motor kaputt (rote Motoranzeige). Der andere fährt hin und drückt Z: „abgeschleppt“, der Motor läuft wieder, der Helfer bekommt 100 €.
 - [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung

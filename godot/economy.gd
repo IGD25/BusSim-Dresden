@@ -3,6 +3,8 @@ extends RefCounted
 
 const START_MONEY := 500.0        # Startgeld für ein neues Konto
 const STOP_PAY := 100.0           # Haltestelle angefahren
+const TAKT_BONUS := 30.0         # Etappe 33: Halt bedient, während ein Mitspieler auf derselben Linie im Takt fährt
+const TOW_PAY := 100.0           # Etappe 33: Mitspieler abgeschleppt (Helfer bekommt das)
 const FARE := 2.0                # Etappe 29: je einsteigendem Fahrgast
 const STOP_BONUS := 50.0          # Bonus, wenn seit der letzten Haltestelle kein Unfall war
 const LINE_BONUS := 500.0         # Linie bis zur Endhaltestelle gefahren

@@ -85,7 +85,19 @@ static func decorate(m: Dictionary, t: Dictionary) -> void:
 	root.add_child(node)
 	var big: bool = int(m.get("kind", 0)) in [0, 3]
 	var zr: float = float(m.get("rear_z", 6.0 if big else 2.4))
-	var top_y: float = float(m.get("roof_y", 3.05 if big else 1.38))
+	# Bus: Spoiler am Dachende; Auto: auf dem Kofferraumdeckel
+	var top_y: float = float(m.get("wing_y", 3.05 if big else 0.92))
+	var wing_parent: Node3D = node
+	if m.has("joint"):
+		# Gelenkbus: Spoiler sitzt am Nachläufer und knickt mit
+		var old2: Node = (m["joint"] as Node3D).get_node_or_null("TuningHeck")
+		if old2 != null:
+			(m["joint"] as Node3D).remove_child(old2)
+			old2.queue_free()
+		wing_parent = Node3D.new()
+		wing_parent.name = "TuningHeck"
+		(m["joint"] as Node3D).add_child(wing_parent)
+		wing_parent.position.z = -float((m["joint"] as Node3D).position.z)
 	var half_w: float = float(m.get("half_w", 1.27 if big else 0.9))
 	var s: int = level(t, "spoiler")
 	if s > 0:
@@ -94,15 +106,15 @@ static func decorate(m: Dictionary, t: Dictionary) -> void:
 		mat.roughness = 0.4
 		var wing_w: float = half_w * 2.0 * (0.8 + 0.1 * s)
 		var wing_d: float = 0.25 + 0.12 * s
-		var lift: float = 0.08 + 0.12 * s
+		var lift: float = (0.08 + 0.12 * s) if big else (0.06 + 0.07 * s)
 		var wy: float = top_y + lift
 		var wz: float = zr - wing_d * 0.6
-		_box(node, Vector3(wing_w, 0.05, wing_d), Vector3(0.0, wy, wz), mat, Vector3(deg_to_rad(-6.0), 0.0, 0.0))
+		_box(wing_parent, Vector3(wing_w, 0.05, wing_d), Vector3(0.0, wy, wz), mat, Vector3(deg_to_rad(-6.0), 0.0, 0.0))
 		for sx in [-0.35, 0.35]:
-			_box(node, Vector3(0.05, lift, 0.12), Vector3(sx * wing_w, top_y + lift * 0.5, wz), mat)
+			_box(wing_parent, Vector3(0.05, lift, 0.12), Vector3(sx * wing_w, top_y + lift * 0.5, wz), mat)
 		if s >= 3:
 			for sx in [-0.5, 0.5]:
-				_box(node, Vector3(0.04, 0.22, wing_d + 0.05), Vector3(sx * wing_w, wy + 0.06, wz), mat)
+				_box(wing_parent, Vector3(0.04, 0.22, wing_d + 0.05), Vector3(sx * wing_w, wy + 0.06, wz), mat)
 	var low: float = 0.05 * level(t, "fahrwerk")
 	m["tune_low"] = low
 	var rim := StandardMaterial3D.new()

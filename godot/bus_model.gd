@@ -500,7 +500,7 @@ static func _make_small(skin) -> Dictionary:
 	m["half"] = Vector2(0.92, 1.95)
 	m["hit_zone"] = 0.9
 	m["rear_z"] = 2.4 * 0.77
-	m["roof_y"] = 1.38 * 0.97
+	m["wing_y"] = 0.92 * 0.97
 	m["half_w"] = 0.9 * 0.92
 	m["cam_eye"] = Vector3(-0.35, 1.17, 0.08)
 	m["chase"] = 0.5

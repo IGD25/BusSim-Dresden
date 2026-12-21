@@ -119,6 +119,9 @@ var map_center_arg := Vector2.INF   # nur für Screenshots
 var open_lines_menu := false
 var skin_gallery := false    # --skin-galerie: alle Lackierungen nebeneinander (für Screenshots)
 var invite_after := -1.0     # Bots: nach so vielen Sekunden alle einladen
+var bot_custom: Array = []      # Bots: eigene Strecke [sx, sz, fx, fz] anlegen und hineinstellen
+var bot_motor_broken := false  # Bots: Motor kaputt (wartet aufs Abschleppen)
+var tow_after := -1.0          # Bots: ab so vielen Sekunden jede Sekunde Z (abschleppen) versuchen
 var auto_accept := false     # Bots: Einladungen sofort annehmen
 var map_dirty := true
 var map_drag := false
@@ -131,6 +134,13 @@ var tune_opts: Dictionary = {}  # Etappe 31: Teil -> OptionButton
 var tune_info: Label
 var garage_rear_paint = null
 var jobs                         # Etappe 32: Aufträge BSZ ET
+# Etappe 33: gemeinsam im LAN
+const TAKT_MIN := 300.0          # m Abstand zum Mitspieler auf derselben Linie, ab dem es Takt ist
+const TAKT_MAX := 2500.0
+const TOW_R := 18.0              # m, so nah muss man am liegengebliebenen Mitspieler sein
+const TOW_MOTOR := 85.0          # % Motorschaden, ab dem man abgeschleppt werden kann
+var tow_cd: Dictionary = {}      # Mitspieler -> Zeit (ms), ab der wieder abgeschleppt werden darf
+var takt_count := 0
 var big_map := false
 var chat_open := false
 var chat_lines: Array = []
@@ -284,6 +294,7 @@ func _ready() -> void:
 	_bind("board", [KEY_B])
 	_bind("map_new_race", [KEY_N])
 	_bind("job", [KEY_O])
+	_bind("tow", [KEY_Z])
 	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
 	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 
@@ -291,6 +302,7 @@ func _ready() -> void:
 	if testing:
 		no_save = true
 		Account.path = "user://konto_test.dat"
+		Records.loaded = true   # Tests: Bestenliste leer im Speicher, nichts laden oder speichern
 		acc = Account.fresh(_pc_name())
 	else:
 		Account.choose_path(arg_save_dir)
@@ -363,7 +375,7 @@ func _ready() -> void:
 	race = RaceScript.new()
 	add_child(race)
 	race.setup(self, net, traffic, city)
-	race.ai_auto = bot_mode or fm_test != ""
+	race.ai_auto = (bot_mode or fm_test != "") and bot_custom.is_empty()
 	net.message.connect(race.on_message)
 
 	snd = Sound.new()
@@ -563,6 +575,14 @@ func _parse_args() -> void:
 			skin_gallery = true
 		elif s.begins_with("--einladen-nach="):
 			invite_after = float(s.substr(16))
+		elif s.begins_with("--eigenes-rennen="):
+			var ev: PackedStringArray = s.substr(17).split(",")
+			if ev.size() == 4:
+				bot_custom = [float(ev[0]), float(ev[1]), float(ev[2]), float(ev[3])]
+		elif s == "--motor-kaputt":
+			bot_motor_broken = true
+		elif s.begins_with("--abschleppen-nach="):
+			tow_after = float(s.substr(19))
 		elif s == "--einladung-annehmen":
 			auto_accept = true
 		elif s.begins_with("--map-size="):
@@ -1003,6 +1023,7 @@ func _tutorial_text() -> String:
 		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
 		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren   B: Bestenlisten\n"
 		+ "Eigenes Rennen: große Karte (M), dann N, Start und Ziel anklicken. Es entsteht ein grüner Ring (ohne Geld, nur Bestzeit).\n"
+		+ "LAN: Fahrt ihr dieselbe Linie mit 300 m bis 2,5 km Abstand, gibt es an jedem Halt +%d € Takt-Bonus. Z schleppt einen Mitspieler mit kaputtem Motor ab (+%d €).\n" % [int(ECON.TAKT_BONUS), int(ECON.TOW_PAY)]
 		+ "O: Auftrag vom BSZ Elektrotechnik (Strehlener Platz): Schüler abholen und wegbringen, mit Zeitvorgabe. O noch einmal bricht ab.\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
@@ -1362,12 +1383,18 @@ func _garage_show_model() -> void:
 	Tuning.decorate(m, acc["tuning"])
 	garage_rear_paint = m.get("rear_paint", null)
 	garage_model = m["root"]
+	if garage_veh == 3:
+		# Gelenkbus: um die Mitte drehen, nicht um die Front
+		var gp := Node3D.new()
+		(m["root"] as Node3D).position.z = -6.6
+		gp.add_child(m["root"])
+		garage_model = gp
 	garage_paint = m["visuals"]["paint"]
 	garage_w3.add_child(garage_model)
 	if garage_veh == 1 or garage_veh == 2:
 		garage_cam.look_at_from_position(Vector3(4.6, 1.7, -3.9), Vector3(0.0, 0.6, 0.0), Vector3.UP)
 	elif garage_veh == 3:
-		garage_cam.look_at_from_position(Vector3(13.5, 5.0, -8.0), Vector3(0.0, 1.4, 4.0), Vector3.UP)
+		garage_cam.look_at_from_position(Vector3(17.0, 7.0, -15.0), Vector3(0.0, 1.0, 0.0), Vector3.UP)
 	else:
 		garage_cam.look_at_from_position(Vector3(9.5, 3.6, -7.5), Vector3(0.0, 1.4, 0.0), Vector3.UP)
 	for i in range(garage_veh_btns.size()):
@@ -1896,6 +1923,61 @@ func _reset_bus() -> void:
 	cam.global_position = bus.global_transform * Vector3(0.0, 5.0, 14.0)
 
 
+## Etappe 33: Mitspieler auf derselben Linie und Richtung im passenden Abstand? [Name, Abstand] oder []
+func _takt_partner() -> Array:
+	if not lan or not lines.active:
+		return []
+	var my_code: int = lines.code()
+	for t in net.players:
+		var pl: Dictionary = net.players[t]
+		if int(pl.get("line", 0)) != my_code or pl.get("node", null) == null:
+			continue
+		var d: float = (pl["node"] as Node3D).global_position.distance_to(bus.global_position)
+		if d >= TAKT_MIN and d <= TAKT_MAX:
+			return [str(pl["name"]), d]
+	return []
+
+
+## Taste Z: liegengebliebenen Mitspieler abschleppen (er wird wieder fahrbereit, du bekommst Geld)
+func _try_tow() -> void:
+	if not lan:
+		toast("Abschleppen geht nur im LAN.")
+		return
+	var now: int = Time.get_ticks_msec()
+	for t in net.players:
+		var pl: Dictionary = net.players[t]
+		var node: Node3D = pl.get("node", null)
+		if node == null or not node.visible:
+			continue
+		var pose: Array = net.remote_pose(int(t))
+		if pose.is_empty():
+			continue
+		var motor: float = float((pose[4] as Array)[3])
+		if node.global_position.distance_to(bus.global_position) > TOW_R or motor < TOW_MOTOR:
+			continue
+		if now < int(tow_cd.get(t, 0)):
+			toast("%s hast du gerade erst abgeschleppt." % str(pl["name"]))
+			return
+		tow_cd[t] = now + 60000
+		net.send_to(int(t), [NetScript.TOW, net.my_name])
+		money += ECON.TOW_PAY
+		save_now()
+		toast("%s abgeschleppt: +%d €" % [str(pl["name"]), int(ECON.TOW_PAY)])
+		if bot_mode:
+			print("ABSCHLEPPEN %s: %s abgeschleppt (Motorschaden %.0f %%), +%d €" % [net.my_name, str(pl["name"]), motor, int(ECON.TOW_PAY)])
+		return
+	toast("Niemand in der Nähe braucht Hilfe (Mitspieler mit kaputtem Motor, höchstens %d m entfernt)." % int(TOW_R))
+
+
+## Ein Mitspieler hat mich abgeschleppt: Motor wieder fahrbereit
+func on_towed(helper: String) -> void:
+	bus.parts["motor"] = minf(float(bus.parts["motor"]), 30.0)
+	bus.damage_part("motor", 0.0)
+	toast("%s hat dich abgeschleppt. Der Motor läuft wieder." % helper)
+	if bot_mode:
+		print("ABSCHLEPPEN %s: von %s abgeschleppt, Motorschaden jetzt %.0f %%" % [net.my_name, helper, float(bus.parts["motor"])])
+
+
 func _tow_bus() -> void:
 	bus.repair_all()
 	_reset_bus()
@@ -1977,6 +2059,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			map_edit = 1
 			toast("Eigenes Rennen: auf der Karte den Start anklicken.")
 		map_dirty = true
+	elif event.is_action_pressed("tow") and state == ST_ROUND:
+		_try_tow()
 	elif event.is_action_pressed("job") and state == ST_ROUND:
 		if race.is_racing():
 			toast("Während des Rennens geht das nicht.")
@@ -2406,6 +2490,14 @@ func _auto_line() -> void:
 	for pr in lines.all_dirs():
 		if lines.ref(int(pr[0])) == parts[0] and int(pr[1]) == want_dir:
 			_start_line(int(pr[0]), int(pr[1]))
+			if bot_mode and park == Vector3.INF:
+				# Bot fährt die Linie mit Halten ab (für Takt-Tests im LAN)
+				bot_drv = AI.new()
+				var pose: Array = lines.start_pose()
+				var p0: Vector3 = pose[0]
+				bot_drv.setup(lines.path, Vector2(p0.x, p0.z), float(pose[1]), 13.0)
+				bot_drv.halts = lines.stop_xy.slice(1)
+				bot_phase = "line"
 			return
 	print("Linie nicht gefunden: ", arg_line)
 
@@ -2480,12 +2572,20 @@ func _update_line(dt: float) -> void:
 		return
 	var bi: Array = _board(1000 + k)
 	var pay: float = _stop_pay(int(bi[1]))
+	var tk: Array = _takt_partner()
+	if not tk.is_empty():
+		pay += ECON.TAKT_BONUS
+		takt_count += 1
 	money += pay
 	stops_done += 1
 	stat_add("stops", 1)
 	snd.chime()
 	clean = true
 	var msg := "%s: +%d €  (Halt %d/%d, %d ein, Komfort %d %%)" % [lines.stop_names[k], int(pay), k + 1, lines.total(), int(bi[1]), int(comfort)]
+	if not tk.is_empty():
+		msg += "  ·  Takt mit %s (%d m): +%d €" % [str(tk[0]), int(tk[1]), int(ECON.TAKT_BONUS)]
+		if bot_mode:
+			print("TAKT %s: Halt %d, Takt mit %s, Abstand %d m, Bonus %d €" % [net.my_name, k + 1, str(tk[0]), int(tk[1]), int(ECON.TAKT_BONUS)])
 	if lines.finished():
 		_line_record()
 		money += ECON.LINE_BONUS
@@ -2583,6 +2683,19 @@ func _process(dt: float) -> void:
 				print("BUSBUS %s (Nr %d) rechnet für beide: Relativtempo %.1f m/s, eigener Schaden %s" % [net.my_name, net.my_number, float(h[1]), str(bus.parts)])
 	if bot_mode:
 		_bot_update(dt)
+		if not bot_custom.is_empty():
+			var cf: int = race.add_custom(Vector2(bot_custom[0], bot_custom[1]), Vector2(bot_custom[2], bot_custom[3]), "Start", "Ziel", true)
+			bot_custom = []
+			print("BOT %s: eigene Strecke angelegt, Feld %d" % [net.my_name, cf])
+			if cf > 0:
+				race._enter_field(cf)
+		if bot_motor_broken:
+			bot_motor_broken = false
+			bus.parts["motor"] = 95.0
+			bus.damage_part("motor", 0.0)
+			print("BOT %s: Motor kaputt (95 %%), wartet aufs Abschleppen" % net.my_name)
+		if tow_after > 0.0 and run_t >= tow_after and net.player_count() > 1 and fmod(run_t, 1.0) < dt:
+			_try_tow()
 		if invite_after > 0.0 and run_t >= invite_after and net.player_count() > 1:
 			invite_after = -1.0
 			race.send_invite()
@@ -3254,6 +3367,8 @@ func _physics_process(dt: float) -> void:
 			var mm: Dictionary = BusModel.make(Skins.LIST[3], k)
 			Tuning.decorate(mm, {"spoiler": 3, "felgen": 3, "fahrwerk": 2})
 			var tn: Node = (mm["root"] as Node).get_node_or_null("Tuning")
+			if mm.has("joint"):
+				tn = (mm["joint"] as Node).get_node_or_null("TuningHeck")
 			print("TUNING Modell %-17s Kollisionsbox %s, Räder %d, Spoiler-Teile %d, tiefer %.2f m, Gelenk %s" % [BusModel.KIND_NAMES[k], str(mm["box"]), (mm["wheels"] as Array).size(), tn.get_child_count() if tn else 0, float(mm.get("tune_low", 0.0)), str(mm.has("joint"))])
 			(mm["root"] as Node).queue_free()
 		# Kauf in der Garage: zu wenig Geld, dann genug
