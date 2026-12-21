@@ -226,6 +226,7 @@ static func make(skin = null, kind: int = 0) -> Dictionary:
 	root.add_child(label)
 	# Heckscheibe
 	_quad(root, Vector2(2.1, 0.95), Vector3(0.0, 2.1, ZR + 0.003), 0.0, glass)
+	preload("res://vehicle_trim.gd").add(root,0)
 	# Stoßfänger, Motorklappe, Lampen
 	_box(root, Vector3(2.5, 0.32, 0.16), Vector3(0.0, 0.5, ZF + 0.02), black)
 	_box(root, Vector3(2.5, 0.32, 0.14), Vector3(0.0, 0.5, ZR - 0.02), black)
@@ -241,13 +242,14 @@ static func make(skin = null, kind: int = 0) -> Dictionary:
 	tail_mat.emission_energy_multiplier = 0.5
 	var ind_mat := _std(Color(1.0, 0.55, 0.05), 0.2)
 	for sx in [-0.92, 0.92]:
-		_box(root, Vector3(0.42, 0.16, 0.04), Vector3(sx, 0.82, ZF - 0.01), head_mat)
+		_box(root, Vector3(0.36, 0.082, 0.038), Vector3(sx, 0.82, ZF - 0.028), head_mat)
 		_box(root, Vector3(0.16, 0.12, 0.04), Vector3(sx * 1.17, 0.82, ZF - 0.01), ind_mat)
-		_box(root, Vector3(0.18, 0.5, 0.04), Vector3(sx * 1.2, 1.25, ZR + 0.01), tail_mat)
+		_box(root, Vector3(0.14, 0.439, 0.025), Vector3(sx * 1.19, 1.248, ZR + 0.036), tail_mat)
+	_box(root, Vector3(0.79, 0.064, 0.038), Vector3(0.0, 2.719, ZR - 0.019), tail_mat)
 	# Kennzeichen (ausgedacht)
 	_box(root, Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5, ZF - 0.07), _shared_mat("plate"))
-	_box(root, Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5, ZR + 0.06), _shared_mat("plate"))
-	for zz in [ZF - 0.085, ZR + 0.075]:
+	_box(root, Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5, ZR + 0.087), _shared_mat("plate"))
+	for zz in [ZF - 0.085, ZR + 0.10]:
 		var pl := Label3D.new()
 		pl.text = "DD-BS 2026"
 		pl.font_size = 24
@@ -449,7 +451,7 @@ static func _wheel(parent: Node3D, side: float) -> void:
 
 ## Kleinwagen (Etappe 31): die Limousine kürzer und etwas schmaler (3,7 m statt 4,8 m)
 static func _make_small(skin) -> Dictionary:
-	var m: Dictionary = load("res://car_model.gd").make(skin)
+	var m: Dictionary = load("res://car_model.gd").make(skin,true)
 	var root: Node3D = m["root"]
 	var inner := Node3D.new()
 	for c in root.get_children():
@@ -457,6 +459,14 @@ static func _make_small(skin) -> Dictionary:
 		inner.add_child(c)
 	inner.scale = Vector3(0.92, 0.97, 0.77)
 	root.add_child(inner)
+	# Die Achsen sitzen direkt unter der Wurzel. Die kürzere Karosserie
+	# darf weder Räder oval machen noch ihren sichtbaren Lenkwinkel strecken.
+	for w in m["wheels"]:
+		var pivot: Node3D = w.get_parent()
+		inner.remove_child(pivot)
+		pivot.position *= inner.scale
+		(w as Node3D).scale *= inner.scale.y
+		root.add_child(pivot)
 	m["kind"] = 2
 	m["box"] = Vector3(1.8, 1.4, 3.8)
 	m["hit"] = Vector4(1.5, 2.6, 1.4, 2.4)
@@ -465,7 +475,7 @@ static func _make_small(skin) -> Dictionary:
 	m["rear_z"] = 2.4 * 0.77
 	m["wing_y"] = 0.92 * 0.97
 	m["half_w"] = 0.9 * 0.92
-	m["cam_eye"] = Vector3(-0.35, 1.177, 0.211)
+	m["cam_eye"] = Vector3(-0.35, 1.158, 0.211)
 	m["cam_pitch"] = 10.0
 	m["chase"] = 0.5
 	return m

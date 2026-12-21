@@ -138,5 +138,5 @@ func _draw() -> void:
 		_text(second,862,207,390,40,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
 	draw_rect(Rect2(724,239,556,81),Color("192f41"))
 	_text(street if street else "Dresden",748,293,331,33,SUB,HORIZONTAL_ALIGNMENT_LEFT)
-	var status := "%d Pers." % riders if kind in [0,3] else ("STOP" if brake else gear)
+	var status := "%d Pers." % riders if kind in [0,3] else "%d km/h" % kmh
 	_text(status,1086,294,164,36,accent,HORIZONTAL_ALIGNMENT_RIGHT)

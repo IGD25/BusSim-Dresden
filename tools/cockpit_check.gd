@@ -49,6 +49,8 @@ func _test() -> void:
 					bus._physics_process(1.0/60)
 				Input.action_release(action)
 				game._update_camera(0.1)
+				_check(view.instruments.gear == ("D" if velocity > 0 else "R"), "Falsche Fahrstufe")
+				_check(view.instruments.kmh == roundi(absf(bus.speed)*3.6), "Falscher Tachowert")
 				var marker: Vector2 = game.cam.unproject_position(view.twelve.global_position)
 				var center: Vector2 = game.cam.unproject_position(view.wheel.global_position)
 				_check((marker.x-center.x)*direction < -4.0, "Falsche Lenkrichtung im Kamerabild")
@@ -64,6 +66,7 @@ func _test() -> void:
 		game._update_camera(0.1)
 		var top: Vector2 = game.cam.unproject_position(view.twelve.global_position)
 		var hub: Vector2 = game.cam.unproject_position(view.wheel.global_position)
+		_check(view.instruments.gear == "N" and view.instruments.kmh == 0, "Stillstand fehlt")
 		_check(absf(top.x-hub.x) < 1 and top.y < hub.y, "Mittelmarkierung steht schief")
 		_check(hub.y < root.get_visible_rect().size.y*0.91, "Nabe unter Bildrand")
 		game.cam_mode = 0
@@ -81,6 +84,7 @@ func _test() -> void:
 			if kind == 3:
 				game.gfx.set_time_mode(2)
 				game.gfx.set_wetness(1.0)
+				view.sweep = 0.29
 				bus.set_night(1.0,true)
 			await _photo("fahrer%d" % kind,0.0)
 			game.hud.visible = false
@@ -97,7 +101,17 @@ func _test() -> void:
 			if kind == 3:
 				game.gfx.set_time_mode(0)
 				game.gfx.set_wetness(0.0)
+				bus.set_night(0.0,true)
 			bus.speed = 0.0
+			bus.set_cockpit(false)
+			game.cam_mode = 0
+			if kind in [0,3]:
+				game.shot_cam = [Vector3(-6.3,3.8,12.7),Vector3(0,1.35,2.7),true] if kind == 0 else [Vector3(-13.0,5.1,-13.1),Vector3(0,1.33,1.7),true]
+			else:
+				game.shot_cam = [Vector3(-3.9,1.8,5.75),Vector3(0,0.76,0),true]
+			await _photo("aussen%d" % kind,0.0)
+			game.shot_cam = []
+			game.cam_mode = 2
 	print("FAHRERTEST ", "FEHLER" if failed else "OK")
 	game._finish_game(1 if failed else 0)
 

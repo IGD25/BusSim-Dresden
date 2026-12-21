@@ -1,0 +1,257 @@
+name: BusSim Dresden v33 für Windows bauen und testen
+
+on:
+  push:
+    branches: [release/v33-windows]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: bussim-release-v33
+  cancel-in-progress: false
+
+env:
+  SOURCE: ${{ github.sha }}
+  PACKAGE: BusSim_Dresden_v33_Windows_x64.zip
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+
+      - name: Godot 4.6.2 und Windows-Vorlagen installieren
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_export_templates.tpz" -o templates.zip
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
+          echo '942366dc4e27e7686a99da4d3cfb1b8ae8d3eb9444f6d8217eef16245b599ef2  templates.zip' | sha256sum -c
+          unzip -q engine.zip
+          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/4.6.2.stable"
+          mkdir -p "$dest"
+          unzip -qj templates.zip 'templates/windows*' -d "$dest"
+          test -s "$dest/windows_release_x86_64.exe"
+          ./godot --headless --version
+
+      - name: Fahrzeug, Verkehr, Linien und Spielstand prüfen
+        run: |
+          cat > "$RUNNER_TEMP/test.sh" <<'SH'
+          set -euo pipefail
+          timeout 240 godot --headless --fixed-fps 60 "$@" 2>&1 | tee "$RUNNER_TEMP/spiel.log"
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt|^VERKEHR .* [1-9][0-9]* Fehler' "$RUNNER_TEMP/spiel.log"; then
+            exit 1
+          fi
+          SH
+          python3 tools/osm/test_architecture.py
+          timeout 90 godot --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite 2>&1 | tee lenkung.log
+          grep -F 'FAHRERTEST OK' lenkung.log
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:' lenkung.log; then exit 1; fi
+          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste komfort tuning auftrag; do
+            bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
+          done
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr --auto
+
+      - name: Geprüfte Stadt mit allen fünf Linien laden
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Dresden-v32
+          run-id: 50860071466
+          github-token: ${{ github.token }}
+      - name: Kartenkacheln und Stadtleben prüfen
+        run: |
+          echo "35953be5c83c420be52e4f5122c4094b534851d69003a63b7e5b268bd839c068  dresden.tar.gz" | sha256sum -c
+          tar -xzf dresden.tar.gz -C godot
+          timeout 90 godot --headless --path godot --script res://test_streets.gd 2>&1 | tee stadt.log
+          grep -F 'HALT Warten' stadt.log
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:' stadt.log; then exit 1; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          data = Path("godot/data")
+          assert set(r[0] for r in json.loads((data / "streetlife.json").read_text())) == set(range(6))
+          chunks = json.loads((data / "city.json").read_text())["chunks"]
+          assert len(chunks) == 273, len(chunks)
+          assert all((data / "chunks" / c[0]).stat().st_size > 0 for c in chunks)
+          assert len(json.loads((data / "lines.json").read_text())["lines"]) == 5
+          assert len(json.loads((data / "zebras.json").read_text())) == 196
+          PY
+
+      - name: Import und Windows-Export
+        run: |
+          mkdir -p out
+          grep -Fx 'config/version="33.0.0"' godot/project.godot
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
+          godot --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe > "$RUNNER_TEMP/export.log" 2>&1 || { tail -100 "$RUNNER_TEMP/export.log"; exit 1; }
+          test -s out/BusSim_Dresden.exe
+          test ! -f out/BusSim_Dresden.pck
+          file out/BusSim_Dresden.exe | grep 'PE32+'
+
+      - name: Eingebettetes Spielpaket mit allen Kacheln prüfen
+        run: |
+          exe="$PWD/out/BusSim_Dresden.exe"
+          cd "$RUNNER_TEMP"
+          bash test.sh --main-pack "$exe" -- --test-geld
+          bash test.sh --main-pack "$exe" -- --test-konto
+          bash test.sh --main-pack "$exe" -- --test-tuning
+          bash test.sh --main-pack "$exe" -- --test-auftrag
+          bash test.sh --main-pack "$exe" -- --test-verkehr
+          grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
+          bash test.sh --main-pack "$exe" -- --start --quality=0 --bench=1
+          grep -F 'BENCH:' spiel.log
+          bash test.sh --main-pack "$exe" -- --start --fahrzeug=3 --cammode=2 --quality=2 --time=2 --wet=1 --bench=1
+          grep -F 'BENCH:' spiel.log
+
+      - name: ZIP mit Hinweisen und Prüfsumme erstellen
+        run: |
+          cd out
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/LICENSE.txt -o Godot-Lizenz.txt
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/COPYRIGHT.txt -o Godot-Drittanbieter.txt
+          cat > Start.txt <<'END'
+          Bus Simulator Dresden · Version 33 · Windows 64 Bit
+
+          Entpacke die ZIP vollständig und starte BusSim_Dresden.exe.
+          W/S zum Beschleunigen und Bremsen, A/D zum Lenken.
+          L öffnet die Linienwahl (61, 63, 85, 62, 66), M die Karte, C die Kamera.
+          Leertaste bei Tempo mit Lenkeinschlag: Driften. K: im Rennfeld gegen die KI.
+          B: Bestenlisten. N auf der Karte: eigenes Rennen. O: Auftrag BSZ ET.
+          Z: Mitspieler mit kaputtem Motor abschleppen (LAN). T: Werkstatt und Garage.
+          Der Spielstand liegt in H:\BusSim\spielstand.dat (ohne Laufwerk H: im
+          Benutzerordner). Ein altes konto.json wird beim ersten Start übernommen.
+          Esc öffnet die Pause. Unter Einstellungen kannst du KI-Autos
+          und Fußgänger getrennt regeln. F3 zeigt die Bildrate.
+          Unter Einstellungen kannst du Tageszeit und Wetter wechseln.
+          Drücke von der Standardkamera aus zweimal C für den Fahrerplatz.
+          Mit Q und E oder der rechten Maustaste kannst du dich umsehen.
+          Die farbige Markierung am Lenkrad zeigt bei Geradeausfahrt nach oben.
+          Die Scheibenwischer schalten sich bei Regen automatisch ein.
+          Für eine gemeinsame LAN-Fahrt brauchen alle dieselbe Version.
+
+          Kartendaten © OpenStreetMap-Mitwirkende, ODbL
+          https://www.openstreetmap.org/copyright
+          Höhenmodell DGM1 © Geodaten Sachsen, dl-de/by-2-0
+          https://www.govdata.de/dl-de/by-2-0
+          Erstellt mit Godot Engine 4.6.2. Lizenzhinweise liegen bei.
+          END
+          zip -q -6 "$PACKAGE" BusSim_Dresden.exe Start.txt Godot-*.txt
+          unzip -tq "$PACKAGE"
+          sha256sum "$PACKAGE" | tee "$PACKAGE.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-v33
+          path: out/*.zip*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-v33
+      - name: EXE in Windows mit der vollständigen Stadt starten
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash $env:PACKAGE -Algorithm SHA256).Hash -ne (Get-Content "$env:PACKAGE.sha256").Split(' ')[0]) { throw 'Falsche Prüfsumme' }
+          Expand-Archive -Path $env:PACKAGE -DestinationPath spiel
+          $exe = (Resolve-Path .\spiel\BusSim_Dresden.exe).Path
+          function Test-BusSim([string]$Modus, [string]$Optionen) {
+            $log = Join-Path $env:RUNNER_TEMP "$Modus.log"
+            $params = "--headless --fixed-fps 60 --log-file `"$log`" -- $Optionen"
+            $process = Start-Process -FilePath $exe -ArgumentList $params -PassThru -RedirectStandardOutput "$Modus.out" -RedirectStandardError "$Modus.err"
+            if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Zeitüberschreitung $Modus" }
+            if (Test-Path $log) {
+              Get-Content $log | Select-Object -Last 25
+              if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|^ERROR:|Kachel fehlt') { throw "Fehler $Modus" }
+            }
+            Get-Content "$Modus.out" -Tail 6
+            Get-Content "$Modus.err" -Tail 8
+            if ($process.ExitCode -ne 0) { throw "Abbruch $Modus ($($process.ExitCode))" }
+            if (-not (Select-String -Path "$Modus.out","$log" -Pattern 'BENCH:')) { throw "Benchmark fehlt für $Modus" }
+            Write-Host "$Modus erfolgreich"
+          }
+          Test-BusSim 'Stadtbus' '--start --quality=0 --fahrzeug=0 --cammode=2 --bench=1'
+          Test-BusSim 'Limousine' '--start --quality=1 --fahrzeug=1 --cammode=2 --bench=1'
+          Test-BusSim 'Kleinwagen' '--start --quality=1 --fahrzeug=2 --cammode=2 --bench=1'
+          Test-BusSim 'Menue' '--bench=1'
+          Test-BusSim 'Gelenkbus' '--start --fahrzeug=3 --cammode=2 --quality=2 --time=2 --wet=1 --bench=2'
+
+
+  sichtprobe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+
+      - name: Godot 4.6.2 für die Sichtprobe installieren
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
+          unzip -q engine.zip
+          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ./godot --headless --version
+
+      - name: Geprüfte Stadt mit allen fünf Linien laden
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Dresden-v32
+          run-id: 50860071466
+          github-token: ${{ github.token }}
+      - name: Kartenkacheln und Stadtleben prüfen
+        run: |
+          echo "35953be5c83c420be52e4f5122c4094b534851d69003a63b7e5b268bd839c068  dresden.tar.gz" | sha256sum -c
+          tar -xzf dresden.tar.gz -C godot
+
+      - name: Fahrerkameras und Lenkrad im Stadtverkehr prüfen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers imagemagick
+          mkdir bilder
+          # Nur die Testkopien auf die vier Kacheln am Altmarkt begrenzen.
+          find godot/data/chunks -name '*.glb' ! -name 'c_-1_-1.glb' ! -name 'c_0_-1.glb' ! -name 'c_-1_0.glb' ! -name 'c_0_0.glb' -delete
+          test "$(find godot/data/chunks -name '*.glb' | wc -l)" = 4
+          function bildprojekt() {
+            sed -i '/^func _load_chunks/,/^func set_far_range/{ /for ch in data\["chunks"\]:/a\\t\tif int(ch[1]) not in [-1, 0] or int(ch[2]) not in [-1, 0]: continue
+          }' godot/city.gd
+            godot --headless --path godot --import > "$RUNNER_TEMP/ansicht.log" 2>&1 || { tail -50 "$RUNNER_TEMP/ansicht.log"; exit 1; }
+          }
+          bildprojekt
+          timeout 400 xvfb-run -a godot --path godot --audio-driver Dummy --resolution 1152x648 --fixed-fps 60 --script "$PWD/tools/cockpit_check.gd" -- --start --quality=1 --bench=5000 2>&1 | tee cockpit.log
+          grep -F 'FAHRERTEST OK' cockpit.log
+          if grep -Eq 'SCRIPT ERROR:|SHADER ERROR|^ERROR:|Kachel fehlt' cockpit.log; then exit 1; fi
+          identify bilder/*.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Cockpits-v33
+          path: bilder/*.png
+          retention-days: 3
+          if-no-files-found: error

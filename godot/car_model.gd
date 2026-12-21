@@ -56,7 +56,7 @@ static func _body_mesh(open_cabin := false) -> ArrayMesh:
 	if _cache.has(key):
 		return _cache[key]
 	var stations := [
-		[-2.4, 0.5, 0.8], [-2.27, 0.66, 0.88], [-1.9, 0.76, 0.93], [-1.0, 0.84, 0.95],
+		[-2.4, 0.706, 0.82], [-2.27, 0.728, 0.88], [-1.9, 0.76, 0.93], [-1.0, 0.84, 0.95],
 		[1.3, 0.86, 0.95], [2.15, 0.92, 0.93], [2.4, 0.84, 0.86],
 	]
 	var st := SurfaceTool.new()
@@ -90,15 +90,16 @@ static func _body_mesh(open_cabin := false) -> ArrayMesh:
 
 
 ## Glaskabine: Windschutzscheibe, Seiten, Heckscheibe (das Dach selbst ist Lack)
-static func _cabin_mesh() -> ArrayMesh:
-	if _cache.has("cabin"):
-		return _cache["cabin"]
+static func _cabin_mesh(compact: bool) -> ArrayMesh:
+	var key := "compact" if compact else "cabin"
+	if _cache.has(key):
+		return _cache[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ctr := Vector3(0.0, 1.0, 0.4)
 	var bf := CAB_BF
 	var tf := CAB_TF
-	var tr := CAB_TR
+	var tr := Vector2(1.41,1.38) if compact else CAB_TR
 	var br := CAB_BR
 	var wb := CAB_WB
 	var wt := CAB_WT
@@ -110,7 +111,7 @@ static func _cabin_mesh() -> ArrayMesh:
 	for sg in [1.0, -1.0]:
 		_quad4(st, Vector3(sg * wb, bf.y, bf.x), Vector3(sg * wt, tf.y, tf.x), Vector3(sg * wt, tr.y, tr.x), Vector3(sg * wb, br.y, br.x), ctr)
 	var mesh := st.commit()
-	_cache["cabin"] = mesh
+	_cache[key] = mesh
 	return mesh
 
 
@@ -125,7 +126,7 @@ static func _beam(parent: Node3D, a: Vector3, b: Vector3, t: float, mat: Materia
 	return mi
 
 
-static func make(skin = null) -> Dictionary:
+static func make(skin = null, compact := false) -> Dictionary:
 	var root := Node3D.new()
 	var paint: ShaderMaterial = BusModel.paint_material(skin)
 	paint.set_shader_parameter("lp_scale", PAINT_SCALE)
@@ -136,21 +137,20 @@ static func make(skin = null) -> Dictionary:
 	var glass: Material = BusModel._shared_mat("glass")
 	var black: Material = BusModel._shared_mat("black")
 	var cab := MeshInstance3D.new()
-	cab.mesh = _cabin_mesh()
+	cab.mesh = _cabin_mesh(compact)
 	cab.material_override = glass
 	cab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(cab)
 	# Dach und Säulen in Lack
 	var wt: float = CAB_WT
 	var wb: float = CAB_WB
-	var roof := BusModel._box(root, Vector3(wt * 2.0, 0.05, CAB_TR.x - CAB_TF.x + 0.08), Vector3(0.0, CAB_TF.y + 0.005, (CAB_TF.x + CAB_TR.x) * 0.5), paint)
+	var rear_top := 1.41 if compact else CAB_TR.x
+	var roof := BusModel._box(root, Vector3(wt * 2.0, 0.05, rear_top - CAB_TF.x + 0.08), Vector3(0.0, CAB_TF.y + 0.005, (CAB_TF.x + rear_top) * 0.5), paint)
 	roof.name = "Dach"
 	for sg in [1.0, -1.0]:
 		_beam(root, Vector3(sg * wb, CAB_BF.y, CAB_BF.x), Vector3(sg * wt, CAB_TF.y, CAB_TF.x), 0.07, paint)
-		_beam(root, Vector3(sg * wt, CAB_TR.y, CAB_TR.x), Vector3(sg * wb, CAB_BR.y, CAB_BR.x), 0.12, paint)
+		_beam(root, Vector3(sg * wt, CAB_TR.y, rear_top), Vector3(sg * wb, CAB_BR.y, CAB_BR.x), 0.12, paint)
 		BusModel._box(root, Vector3(0.03, 0.5, 0.08), Vector3(sg * 0.77, 1.1, 0.5), black)
-		# Spiegel
-		BusModel._box(root, Vector3(0.14, 0.09, 0.05), Vector3(sg * 1.0, 0.98, -0.72), black)
 	# Frontscheibe mit eigener Farbe (bei Schaden Riss), leicht vor der Glaskabine
 	var gfm := BusModel._std(Color(0.06, 0.08, 0.1), 0.04, 0.1)
 	gfm.metallic_specular = 0.9
@@ -162,6 +162,7 @@ static func make(skin = null) -> Dictionary:
 	glass_front.position = Vector3(0.0, 1.10, -0.575) + Vector3(0.0, 0.82, -0.57) * 0.012
 	glass_front.rotation = Vector3(-0.96, PI, 0.0)
 	root.add_child(glass_front)
+	preload("res://vehicle_trim.gd").add(root,2 if compact else 1)
 	# Bleche und Anbauteile
 	var head_mat := BusModel._std(Color(1.0, 1.0, 0.95), 0.1)
 	head_mat.emission_enabled = true
@@ -173,22 +174,22 @@ static func make(skin = null) -> Dictionary:
 	tail_mat.emission_energy_multiplier = 0.5
 	var ind_mat := BusModel._std(Color(1.0, 0.55, 0.05), 0.2)
 	for sx in [-1.0, 1.0]:
-		BusModel._box(root, Vector3(0.36, 0.1, 0.05), Vector3(sx * 0.62, 0.64, ZF + 0.02), head_mat, Vector3(0.0, 0.0, sx * 0.1))
+		BusModel._box(root, Vector3(0.355, 0.059, 0.045), Vector3(sx * 0.62, 0.65, ZF - 0.02), head_mat, Vector3(0.0, 0.0, sx * 0.1))
 		BusModel._box(root, Vector3(0.12, 0.07, 0.05), Vector3(sx * 0.8, 0.5, ZF + 0.05), ind_mat)
-		BusModel._box(root, Vector3(0.38, 0.1, 0.05), Vector3(sx * 0.68, 0.72, ZR - 0.02), tail_mat)
+		BusModel._box(root, Vector3(0.339, 0.076, 0.035), Vector3(sx * 0.65, 0.715, ZR + 0.019), tail_mat)
 	BusModel._box(root, Vector3(0.9, 0.13, 0.05), Vector3(0.0, 0.52, ZF + 0.03), black)          # Kühlergrill (ohne Zeichen)
 	BusModel._box(root, Vector3(0.9, 0.025, 0.055), Vector3(0.0, 0.6, ZF + 0.03), BusModel._shared_mat("chrome"))
 	BusModel._box(root, Vector3(1.72, 0.12, 0.12), Vector3(0.0, 0.3, ZF + 0.04), black)          # Stoßfänger
 	BusModel._box(root, Vector3(1.72, 0.12, 0.12), Vector3(0.0, 0.32, ZR - 0.04), black)
-	for zz in [ZF - 0.02, ZR + 0.02]:
-		BusModel._box(root, Vector3(0.36, 0.08, 0.02), Vector3(0.0, 0.34, zz), BusModel._shared_mat("plate"))
+	for zz in [ZF - 0.035, ZR + 0.044]:
+		BusModel._box(root, Vector3(0.36, 0.08, 0.02), Vector3(0.0, 0.474, zz), BusModel._shared_mat("plate"))
 		var pl := Label3D.new()
 		pl.text = "DD-BS 2026"
 		pl.font_size = 24
 		pl.pixel_size = 0.0022
 		pl.modulate = Color(0.05, 0.05, 0.05)
 		pl.outline_size = 0
-		pl.position = Vector3(0.0, 0.34, zz - 0.012 if zz < 0.0 else zz + 0.012)
+		pl.position = Vector3(0.0, 0.474, zz - 0.012 if zz < 0.0 else zz + 0.012)
 		pl.rotation.y = PI if zz < 0.0 else 0.0
 		pl.visibility_range_end = 25.0
 		root.add_child(pl)
@@ -238,6 +239,6 @@ static func make(skin = null) -> Dictionary:
 		"flames": fl["node"], "flame_groups": fl["groups"],
 		"flame_light": fl["light"],
 		# Kamera und Maße für dieses Fahrzeug
-		"kind": 1, "cam_eye": Vector3(-0.38, 1.215, 0.245), "cam_pitch": 8.5, "chase": 0.55,
+		"kind": 1, "cam_eye": Vector3(-0.38, 1.196, 0.245), "cam_pitch": 8.5, "chase": 0.55,
 		"box": Vector3(1.95, 1.45, 4.9), "box_y": 0.73, "spot": Vector3(0.62, 0.62, -2.42),
 		"hit": Vector4(1.6, 3.2, 1.5, 3.0), "half": Vector2(1.0, 2.5), "hit_zone": 1.2}

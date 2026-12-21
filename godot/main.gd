@@ -3124,6 +3124,14 @@ func _update_hud(dt: float) -> void:
 		speedo.visible = playing and (absf(look_yaw) > 0.52 or absf(look_pitch) > 0.28)
 		lbl_hint.visible = false
 		lbl_street.visible = false
+	# Die Karte bleibt links vom Lenkrad. Beim Umschauen braucht der HUD-Tacho diesen Platz.
+	var map_left := cam_mode == 2 and not speedo.visible
+	if (mini_rect.anchor_left == 0.0) != map_left:
+		for item in [mini_rect,mini_over]:
+			if map_left:
+				_anchor(item,0,1,0,1,14,-222,222,-14)
+			else:
+				_anchor(item,1,1,1,1,-254,-254,-14,-14)
 	beacon.visible = playing and (next_stop >= 0 or lines.active) and not race.is_racing()
 	toast_t = maxf(0.0, toast_t - dt)
 	lbl_toast.modulate.a = clampf(toast_t, 0.0, 1.0)

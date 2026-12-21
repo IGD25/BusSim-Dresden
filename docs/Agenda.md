@@ -1,5 +1,14 @@
 # Bus-Simulator Dresden: Agenda
 
+Stand 21.12.2026 · Version 33 · Fahrerplätze für Windows x64
+
+- Stadtbus, Limousine, Kleinwagen und Gelenkbus erhalten dreidimensionale Fahrerplätze. Mit C zwischen den Kameras wechseln, mit Q/E oder der rechten Maustaste umsehen. Der Bordcomputer zeigt die direkte Richtung zum nächsten Ziel. Die Minikarte bleibt in der Fahreransicht links neben dem Lenkrad.
+- Die farbige Marke steht auf zwölf Uhr. Lenkrad und beide Vorderräder folgen dem wirksamen Lenkwinkel nach Geschwindigkeits- und Schadensbegrenzung. Beim Rückwärtsfahren wechselt die Drehrichtung des Fahrzeugs, die Bewegung des Lenkrads bleibt zur Eingabe passend.
+- Nur das eigene Fahrzeug baut beim ersten Wechsel in die Innenansicht eine Kabine auf. Feste Innenraumteile teilen ein Mesh. Die Anzeigen nutzen eine gemeinsame 2D-Textur, die bei Wertänderungen bis zu 15 Mal je Sekunde neu gezeichnet wird. Spiegel und Schalter sind modelliert und haben keine eigene Kamerasicht oder Mausbedienung.
+- Die vorhandene Stadt aus Version 32, Spielstände und Fahrwerte bleiben erhalten. Die Windows-Ausgabe enthält alle 273 Kacheln und fünf Linien.
+
+## Version 32
+
 Stand 21.12.2026 · Version 32 · Straßenleben in Dresden für Windows x64
 
 - Die Standortwahl für parkende Fahrzeuge, Straßenmöbel und Marktstände läuft am Ende von `tools/osm/build_city.py`. Sie nutzt die tatsächlichen Flächen der generierten Karte. Die Ausstattung selbst ist eine gestalterische Ergänzung, keine Bestandsaufnahme. Die fertige Datei heißt `godot/data/streetlife.json`.

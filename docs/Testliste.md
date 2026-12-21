@@ -1,5 +1,16 @@
 # Bus-Simulator Dresden · Testliste
 
+Stand 21.12.2026 · Version 33 für Windows x64.
+
+## Innenraum und Lenkung
+
+- In der Werkstatt nacheinander Stadtbus, Limousine, Kleinwagen und Gelenkbus auswählen. Aus der ersten Außenansicht zweimal C drücken und über Q/E oder mit der rechten Maustaste umsehen. Beim Wechsel zurück dürfen keine Innenraumteile vor der Außenkamera stehen.
+- A oder Pfeil links bewegt die Markierung gegen den Uhrzeigersinn, D oder Pfeil rechts im Uhrzeigersinn. Vorwärts und rückwärts fahren und beide Tasten loslassen. Die Markierung muss mit den Vorderrädern in die Mitte zurückkehren.
+- Bei Stillstand, Vorwärts- und Rückwärtsfahrt auf N, D und R achten. Tempo, Nitro und Ziel kontrollieren. Regen einstellen und danach wieder ausschalten. Die Wischer sollen ihren Durchlauf beenden und in Ruheposition bleiben.
+- Automatischer Test mit Godot aus dem Projektstamm über `godot --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite`. Die Sichtprobe in GitHub Actions rendert zusätzlich Innen- und Außenansichten. Die EXE wird auf zwei Windows-Runnern ohne Grafikfenster geprüft.
+
+## Version 32
+
 Stand 21.12.2026 · Version 32 für Windows x64.
 
 ## Straßenleben und Leistung

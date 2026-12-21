@@ -14,5 +14,5 @@ void fragment() {
 	ALBEDO = paint * 0.70;
 	ROUGHNESS = 0.53;
 	SPECULAR = 0.24;
-	EMISSION = paint * (bounce * mix(1.0,0.24,night) + lamp * (0.85 + 0.42*night));
+	EMISSION = paint * (bounce * mix(1.0,0.55,night) + lamp * (0.85 + 0.42*night));
 }

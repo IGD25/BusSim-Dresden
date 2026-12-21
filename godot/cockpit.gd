@@ -97,7 +97,7 @@ func _screen(pos: Vector3, b: Basis, size: Vector2, computer: bool) -> void:
 func _wheel(eye: Vector3) -> void:
 	var column := Node3D.new()
 	column.name = "Lenksäule"
-	column.position = Vector3(eye.x,1.595,-5.06) if bus else (Vector3(eye.x,0.904,-0.312) if small else Vector3(eye.x,0.935,-0.345))
+	column.position = Vector3(eye.x,1.595,-5.06) if bus else (Vector3(eye.x,0.864,-0.312) if small else Vector3(eye.x,0.905,-0.345))
 	column.rotation.x = deg_to_rad(-36.0 if bus else -24.0)
 	add_child(column)
 	column.add_child(wheel)
@@ -203,7 +203,7 @@ func _bus_cabin(eye: Vector3) -> void:
 	kit.panel(Vector3(0.056,1.308,-5.327),Vector3(0.34,0.26,0.24),0.04,BLACK)
 	kit.panel(Vector3(0.061,1.505,-5.287),Vector3(0.473,0.34,0.133),0.034,RUBBER,angled)
 	_screen(Vector3(0.025,1.55,-5.197),angled,Vector2(0.405,0.211),true)
-	_switches(Vector3(0.003,1.411,-5.15),angled,6,0.047)
+	_switches(Vector3(-0.02,1.382,-5.105),angled,6,0.047)
 	kit.panel(Vector3(0.36,1.23,-5.21),Vector3(0.14,0.24,0.16),0.04,SLATE,b)
 	kit.panel(Vector3(0.36,1.24,-5.12),Vector3(0.10,0.17,0.015),0.022,GLASS,b)
 	kit.box(Vector3(0.36,1.27,-5.1),Vector3(0.054,0.007,0.009),accent,b)
@@ -240,13 +240,16 @@ func _bus_cabin(eye: Vector3) -> void:
 	_seat(Vector3(x,0.706,-4.23),0.55,SLATE)
 	var fabric := Color("327881") if kind == 0 else Color("4a6185")
 	for side in [-1,1]:
+		# Geschlossene Radkästen unter den erhöhten Sitzbänken.
+		for axle in [-3.3,2.6]:
+			kit.panel(Vector3(0.978*side,0.76,axle),Vector3(0.494,0.59,1.14),0.076,GRAPHITE)
 		var px: float = 0.425*side
 		kit.bar(Vector3(px,2.35,-3.4),Vector3(px,2.35,5.33),0.037,0.037,POLE)
 		for i in range(9):
 			var z := -3.09+i*1.0
 			if side > 0 and i in [3,4]:
 				continue
-			_seat(Vector3(0.91*side,0.49,z),0.51,fabric)
+			_seat(Vector3(0.91*side,0.807 if i in [0,5,6] else 0.49,z),0.51,fabric)
 			if i%2 == 0:
 				kit.bar(Vector3(px,0.49,z),Vector3(px,2.73,z),0.038,0.038,POLE)
 	kit.box(Vector3(0,1.065,5.85),Vector3(2.46,1.19,0.13),SLATE)
@@ -262,7 +265,7 @@ func _car_cabin(eye: Vector3) -> void:
 	var sy := 0.97 if small else 1.0
 	var x := eye.x
 	var f := -0.46 if small else -0.565
-	var y := 0.912 if small else 0.963
+	var y := 0.923 if small else 0.96
 	var b := Basis(Vector3.RIGHT,-0.25)
 	var angled := Basis(Vector3.UP,-0.34)*Basis(Vector3.RIGHT,-0.31)
 	var trim := Color("cb7943") if small else Color("acb8c5")
@@ -283,7 +286,7 @@ func _car_cabin(eye: Vector3) -> void:
 	_vent(Vector3(0.684*sx,0.857*sy,-0.4*sz),0.054,b)
 	var cx := 0.029
 	var cz := -0.37 if small else -0.471
-	var cy := y-0.024
+	var cy := y-0.032
 	kit.panel(Vector3(cx+0.012,cy-0.112,cz-0.023),Vector3(0.317,0.419,0.102),0.042,BLACK,angled)
 	_screen(Vector3(cx,cy,cz+0.04),angled,Vector2(0.272,0.151),true)
 	_switches(Vector3(cx-0.023,cy-0.113,cz+0.081),angled,6,0.036)
@@ -294,11 +297,11 @@ func _car_cabin(eye: Vector3) -> void:
 	kit.disc(Vector3(0,0.644,-0.108),0.079,0.034,SLATE,Basis(Vector3.RIGHT,PI*0.5))
 	kit.bar(Vector3(0,0.65,-0.108),Vector3(0,0.755,-0.086),0.036,0.05,SILVER)
 	kit.panel(Vector3(0,0.782,-0.086),Vector3(0.083,0.084,0.094),0.032,BLACK)
-	kit.box(Vector3(0,1.315*sy,0.391*sz),Vector3(1.28*sx,0.043,1.18*sz),GRAPHITE)
-	kit.box(Vector3(0,1.302*sy,-0.183*sz),Vector3(1.31*sx,0.06,0.09),RUBBER)
-	kit.bar(Vector3(0,1.3*sy,-0.19*sz),Vector3(0,1.245*sy,-0.28*sz),0.024,0.03,BLACK)
-	kit.panel(Vector3(0,1.243*sy,-0.28*sz),Vector3(0.236,0.063,0.036),0.02,BLACK,angled)
-	kit.panel(Vector3(-0.005,1.248*sy,-0.263*sz),Vector3(0.21,0.046,0.008),0.015,SLATE,angled)
+	kit.box(Vector3(0,1.333*sy,0.391*sz),Vector3(1.28*sx,0.019,1.18*sz),GRAPHITE)
+	kit.box(Vector3(0,1.327*sy,-0.183*sz),Vector3(1.31*sx,0.03,0.09),RUBBER)
+	kit.bar(Vector3(0,1.32*sy,-0.19*sz),Vector3(0,1.288*sy,-0.298*sz),0.024,0.03,BLACK)
+	kit.panel(Vector3(0,1.275*sy,-0.28*sz),Vector3(0.236,0.063,0.036),0.02,BLACK,angled)
+	kit.panel(Vector3(-0.005,1.278*sy,-0.258*sz),Vector3(0.21,0.046,0.008),0.015,SLATE,angled)
 	for side in [-1,1]:
 		var px: float = side*0.835*sx
 		kit.box(Vector3(px,0.61,0.36*sz),Vector3(0.11,0.483,2.09*sz),RUBBER)
