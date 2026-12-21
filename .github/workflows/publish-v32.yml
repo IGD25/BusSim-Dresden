@@ -1,0 +1,64 @@
+name: Bus Simulator Dresden v32 für Windows veröffentlichen
+on:
+  push:
+    branches: [publish/v32-windows]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-bussim-v32
+  cancel-in-progress: false
+env:
+  SOURCE: ee52c034854d2ce6cec3faf5d61c0706d5c59d6b
+  RUN: 50862782331
+  PACKAGE: BusSim_Dresden_v32_Windows_x64.zip
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Quellstand und Ergebnis des Build-Jobs prüfen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > run.json
+          test "$(jq -r .head_sha run.json)" = "$SOURCE"
+          test "$(jq -r .conclusion run.json)" = success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-v32
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Windows-Paket prüfen und v32 veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "8dacbc0411f1ea06abee041106a5ffc2857b21a8d2609ef6209695f91737df6a  $PACKAGE" | sha256sum -c
+          sha256sum -c "$PACKAGE.sha256"
+          unzip -tq "$PACKAGE"
+          test "$(unzip -Z1 "$PACKAGE" | grep -cFx BusSim_Dresden.exe)" = 1
+          if gh release view v32 >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/v32" >/dev/null 2>&1; then
+            echo "v32 existiert bereits."
+            exit 1
+          fi
+          cat > notes.md <<'END'
+          **Windows x64** · Die Datei **BusSim_Dresden_v32_Windows_x64.zip** vollständig entpacken und **BusSim_Dresden.exe** starten. Alle 273 Kartenkacheln und die Linien 61, 62, 63, 66 und 85 sind enthalten. Für gemeinsame LAN-Fahrten bitte überall v32 verwenden.
+
+          ## Unterwegs am Altmarkt
+
+          - Die Wilsdruffer Straße führt jetzt an Marktständen und Caféterrassen vorbei. Am Abend leuchten die Stände, bei Wind bewegen sich die Banner.
+          - In der Stadt stehen 12.928 bepflanzte Kübel und 7.290 Fahrräder. Auf den Parkflächen stehen 11.833 Fahrzeuge. Die Positionen sind aus den Kartendaten abgeleitet und als Kulisse gestaltet. Fahrwege und Kollisionsflächen bleiben unverändert.
+          - Wartende an Haltestellen reagieren auf den Einstieg. Bei Regen tragen Fußgänger Schirme. Die Figuren veranschaulichen den Betrieb am Halt, die tatsächliche Fahrgastzahl steht im Spiel.
+
+          ## Leistung und Tests
+
+          Die Grafikstufe begrenzt die Ausstattung im Sichtbereich. Auch Ampeln und Bänke werden nur in der Nähe dargestellt. Auf schwächeren PCs empfiehlt sich die Stufe **Mittel**. **F3** zeigt die Bildrate an.
+
+          Die EXE wurde auf Windows Server 2022 und 2025 ohne Grafikausgabe mit Tagfahrt, Menü und Nachtregen getestet. Der Bildvergleich mit v31 lief auf einem Software-Renderer im Innenstadt-Ausschnitt. Die erreichbare Bildrate hängt von der Hardware ab.
+
+          Die EXE ist nicht digital signiert. Die automatisch erzeugten Quellcodearchive enthalten keine fertigen Stadtmodelle.
+          END
+          gh release create v32 "$PACKAGE" "$PACKAGE.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v32 – Straßenleben am Altmarkt" --notes-file notes.md
