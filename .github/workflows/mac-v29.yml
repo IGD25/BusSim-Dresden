@@ -1,4 +1,4 @@
-name: BusSim Dresden v29 als DMG für Apple Silicon
+name: BusSim Dresden v29 für Apple Silicon auf macOS 26
 
 on:
   push:
@@ -6,9 +6,10 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: bussim-v29-mac
+  group: bussim-v29-mac-26
   cancel-in-progress: false
 
 env:
@@ -20,72 +21,8 @@ defaults:
     shell: bash
 
 jobs:
-  karte:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ env.SOURCE }}
-          persist-credentials: false
-
-      - name: Godot 4.6.2 installieren
-        run: |
-          cd "$RUNNER_TEMP"
-          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
-          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
-          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
-          unzip -q engine.zip
-          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          ./godot --headless --version
-
-      - name: Simulation und Menü testen
-        run: |
-          cat > "$RUNNER_TEMP/test.sh" <<'SH'
-          set -euo pipefail
-          timeout 240 godot --headless --fixed-fps 60 "$@" 2>&1 | tee "$RUNNER_TEMP/spiel.log"
-          if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt|^VERKEHR .* [1-9][0-9]* Fehler' "$RUNNER_TEMP/spiel.log"; then
-            exit 1
-          fi
-          SH
-          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera; do
-            bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
-          done
-          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
-          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr --auto
-
-      - name: Dresdner Stadt und Linien aus den mitgelieferten Daten bauen
-        run: |
-          python3 -m venv "$RUNNER_TEMP/osm"
-          source "$RUNNER_TEMP/osm/bin/activate"
-          python -m pip install --only-binary=:all: -r tools/osm/requirements.txt
-          python -u tools/osm/build_city.py
-          python tools/osm/lines_build.py
-          python - <<'PY'
-          from pathlib import Path
-          import json
-          data = Path("godot/data")
-          chunks = json.loads((data / "city.json").read_text())["chunks"]
-          assert len(chunks) == 273, len(chunks)
-          assert all((data / "chunks" / c[0]).stat().st_size > 0 for c in chunks)
-          assert len(json.loads((data / "lines.json").read_text())["lines"]) == 4
-          assert len(json.loads((data / "zebras.json").read_text())) == 196
-          PY
-
-          tar -czf dresden.tar.gz -C godot data
-          sha256sum dresden.tar.gz > dresden.tar.gz.sha256
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Karte-v29
-          path: dresden.tar.gz*
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-
   mac:
-    needs: karte
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -95,6 +32,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: Karte-v29
+          run-id: 50797736439
+          github-token: ${{ github.token }}
       - name: Stadt und native Godot-Vorlage für macOS vorbereiten
         run: |
           sw_vers
