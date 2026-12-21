@@ -12,6 +12,8 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Den Namen ändern, Spiel beenden, neu starten: Der Name ist noch da.
 - [ ] Anleitung lässt sich scrollen. Sie erklärt Buslinien, Extra-Turbo, Rennfelder und Einladung (I/J).
 - [ ] Ladezeit bis zum Menü notieren: ____ Sekunden.
+- [ ] Nach dem ersten Start gibt es den Ordner `H:\BusSim` mit `konto.json`. Einstellungen zeigen „Spielstand: H:\BusSim\konto.json“. Geld verdienen, beenden, neu starten: Das Geld ist noch da.
+- [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung
 
@@ -144,6 +146,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 ## Was bereits automatisch getestet ist
 
 - Fahrmodell, Schaden, Nitro, Handbremse, Geld, Reparaturkosten, Lackierungskauf, Speicherstand (auch kaputte Datei): Werte wie in der Agenda, unverändert.
+- Speicherort (`--test-konto`): Ordner wird angelegt, altes Konto wird übernommen, Speichern und Laden im neuen Ordner. Nur unter Linux mit einem Ersatzordner geprüft, nicht mit einem echten Laufwerk H:.
 - Lenkung (`--test-lenkung`), Extra-Turbo (`--test-sweetspot`): Werte wie in der Agenda.
 - Freie Kamera (`--test-kamera`, mit nachgeahmter Maus und Tastatur): Umschauen, Zurückdrehen, Mausrad, Q, Fahrerplatz mit Grenze 120°, keine Wirkung im Pausenmenü. Werte in der Agenda (Etappe 19). Echte Maus und Bildschirm sind noch nicht getestet.
 - Gelände (`--test-steigung`): Radeberger Landstraße mit 5,8 %: bergauf nach 20 s 51 km/h, bergab 95 km/h, Bus immer genau auf dem Boden, am Hang anhalten geht. Höchste Straßenbrücke (15 m über dem Tal): oben fahrend bleibt man auf dem Deck, von unten fährt man drunter durch. Alle anderen Tests danach unverändert, die Linien- und Rennzeiten der KI auch.

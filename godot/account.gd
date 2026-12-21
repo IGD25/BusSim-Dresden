@@ -1,12 +1,56 @@
 extends RefCounted
-## Speicherstand (Etappe 7): Das Konto liegt als JSON-Datei auf dem eigenen PC (user://konto.json).
-## Unter Windows: %APPDATA%\Godot\app_userdata\Bus Simulator Dresden\konto.json
+## Speicherstand (Etappe 7): Das Konto liegt als JSON-Datei konto.json.
+## Ort: fest H:\BusSim\konto.json (der Ordner wird bei Bedarf angelegt). Gibt es kein Laufwerk H:
+## oder lässt es sich nicht beschreiben, bleibt das Konto am alten Ort user://konto.json
+## (Windows: %APPDATA%\Godot\app_userdata\Bus Simulator Dresden\konto.json).
+## Ein Konto vom alten Ort wird beim ersten Start nach H:\BusSim kopiert (das Original bleibt liegen).
+## Mit --speicher=ORDNER lässt sich ein anderer Ordner vorgeben.
 ## Gespeichert wird beim Kauf, nach Rennen, alle 20 Sekunden und beim Beenden.
 
 const ECON = preload("res://economy.gd")
 const VERSION := 1
 
+const SAVE_DIR := "H:/BusSim"
+const FILE_NAME := "konto.json"
+
 static var path := "user://konto.json"
+static var old_path := "user://konto.json"   # alter Ort, von dort wird übernommen
+static var fallback := false                 # true: H:\BusSim ging nicht, Konto am alten Ort
+
+
+## Legt fest, wo das Konto liegt, und legt den Ordner an. override_dir: Ordner aus --speicher=
+static func choose_path(override_dir: String = "") -> String:
+	var dir := override_dir
+	if dir == "" and OS.get_name() == "Windows" and DirAccess.dir_exists_absolute("H:/"):
+		dir = SAVE_DIR
+	fallback = true
+	path = old_path
+	if dir == "":
+		return path
+	dir = ProjectSettings.globalize_path(dir)
+	if not DirAccess.dir_exists_absolute(dir) and DirAccess.make_dir_recursive_absolute(dir) != OK:
+		push_warning("Ordner %s ließ sich nicht anlegen, Konto bleibt am alten Ort" % dir)
+		return path
+	# Probe: lässt sich der Ordner beschreiben?
+	var probe := dir.path_join(".schreibtest")
+	var f := FileAccess.open(probe, FileAccess.WRITE)
+	if f == null:
+		push_warning("Ordner %s ist nicht beschreibbar, Konto bleibt am alten Ort" % dir)
+		return path
+	f.close()
+	DirAccess.remove_absolute(probe)
+	path = dir.path_join(FILE_NAME)
+	fallback = false
+	# Altes Konto übernehmen, wenn es am neuen Ort noch keins gibt
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(old_path):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(old_path), path)
+	return path
+
+
+## Ort der Datei zum Anzeigen (unter Windows mit \)
+static func where() -> String:
+	var p := ProjectSettings.globalize_path(path)
+	return p.replace("/", "\\") if OS.get_name() == "Windows" else p
 
 
 static func fresh(default_name: String) -> Dictionary:
@@ -57,9 +101,7 @@ static func save_account(acc: Dictionary) -> bool:
 	f.store_string(JSON.stringify(acc, "  "))
 	f.close()
 	# Erst schreiben, dann umbenennen: so bleibt bei einem Absturz die alte Datei heil
-	var dir := DirAccess.open("user://")
-	if dir:
-		if dir.file_exists(path.get_file()):
-			dir.remove(path.get_file())
-		dir.rename((path + ".tmp").get_file(), path.get_file())
-	return true
+	var abs_path := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_path):
+		DirAccess.remove_absolute(abs_path)
+	return DirAccess.rename_absolute(abs_path + ".tmp", abs_path) == OK

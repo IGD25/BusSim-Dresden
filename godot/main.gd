@@ -175,6 +175,7 @@ var auto_lan := false
 var bot_mode := false
 var lite := false
 var arg_name := ""
+var arg_save_dir := ""       # --speicher=ORDNER: anderer Ordner für den Spielstand
 var arg_field := 1
 var arg_quit := 0.0
 var stats_every := 0.0
@@ -255,6 +256,8 @@ func _ready() -> void:
 		Account.path = "user://konto_test.json"
 		acc = Account.fresh(_pc_name())
 	else:
+		Account.choose_path(arg_save_dir)
+		print("Spielstand: %s%s" % [Account.where(), "  (H:\\BusSim nicht erreichbar, alter Ort)" if Account.fallback else ""])
 		acc = Account.load_account(_pc_name())
 	if arg_name != "":
 		acc["name"] = arg_name
@@ -392,6 +395,8 @@ func _parse_args() -> void:
 			lite = true
 		elif s == "--lite":
 			lite = true
+		elif s.begins_with("--speicher="):
+			arg_save_dir = s.substr(11)
 		elif s.begins_with("--name="):
 			arg_name = s.substr(7)
 		elif s.begins_with("--field="):
@@ -1004,7 +1009,7 @@ func _build_settings() -> void:
 	hint.custom_minimum_size = Vector2(480, 0)
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
-	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Maximal: alles am Anschlag, mit echter Lichtverteilung, sehr scharfen Schatten und doppelt so vielen beleuchteten Straßenlaternen, nur für starke Grafikkarten. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo."
+	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Maximal: alles am Anschlag, mit echter Lichtverteilung, sehr scharfen Schatten und doppelt so vielen beleuchteten Straßenlaternen, nur für starke Grafikkarten. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo.\nSpielstand: " + Account.where() + (" (H:\\BusSim nicht erreichbar, deshalb hier)" if Account.fallback else "")
 	v.add_child(hint)
 	var b := Button.new()
 	b.text = "Übernehmen und zurück"
@@ -2902,6 +2907,31 @@ func _physics_process(dt: float) -> void:
 		fh.close()
 		var a3: Dictionary = Account.load_account("Neu")
 		print("KONTO kaputte Datei: neues Konto mit %.0f € (soll %.0f), Name %s" % [float(a3["money"]), ECON.START_MONEY, str(a3["name"])])
+		# Speicherort: Ordner wird angelegt, altes Konto übernommen, danach dort gespeichert und geladen
+		var tdir: String = ProjectSettings.globalize_path("user://speicher_test")
+		var tdir2: String = tdir.path_join("BusSim")
+		for fp in [tdir2.path_join("konto.json"), tdir2.path_join("konto.json.tmp")]:
+			if FileAccess.file_exists(fp):
+				DirAccess.remove_absolute(fp)
+		DirAccess.remove_absolute(tdir2)
+		DirAccess.remove_absolute(tdir)
+		var a4: Dictionary = Account.fresh("Alt")
+		a4["money"] = 777.0
+		Account.path = "user://konto_alt_test.json"
+		Account.save_account(a4)
+		Account.old_path = "user://konto_alt_test.json"
+		Account.choose_path(tdir2)
+		var a5: Dictionary = Account.load_account("X")
+		print("KONTO Speicherort: Ordner angelegt %s, Datei %s, altes Konto übernommen: Geld %.0f (soll 777), Name %s" % [str(DirAccess.dir_exists_absolute(tdir2)), Account.path.get_file(), float(a5["money"]), str(a5["name"])])
+		a5["money"] = 888.0
+		var ok_save: bool = Account.save_account(a5)
+		print("KONTO im neuen Ordner gespeichert %s, wieder geladen: Geld %.0f (soll 888), keine Reste .tmp: %s" % [str(ok_save), float(Account.load_account("X")["money"]), str(not FileAccess.file_exists(Account.path + ".tmp"))])
+		DirAccess.remove_absolute(Account.path)
+		DirAccess.remove_absolute(tdir2)
+		DirAccess.remove_absolute(tdir)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://konto_alt_test.json"))
+		Account.old_path = "user://konto.json"
+		Account.path = "user://konto_test.json"
 		get_tree().quit()
 		fm_test = ""
 		return

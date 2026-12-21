@@ -38,7 +38,7 @@
 | `godot/lines.gd` | Buslinien aus `data/lines.json` |
 | `godot/net.gd` | LAN (ENet, Broadcast-Suche, Zustände, Nachrichten) |
 | `godot/gfx.gd`, `props.gd`, `sound.gd` | Licht, Himmel, Wetter, Grafikstufen, Requisiten, erzeugte Töne |
-| `godot/economy.gd`, `skins.gd`, `account.gd` | Geldwerte, Lackierungen, Speicherstand (`user://konto.json`) |
+| `godot/economy.gd`, `skins.gd`, `account.gd` | Geldwerte, Lackierungen, Speicherstand (`H:\BusSim\konto.json`, ohne Laufwerk H: `user://konto.json`; `--speicher=ORDNER`) |
 | `godot/shaders/` | Fassaden, Dächer, Boden, Wasser, Himmel, Laub, Ampeln, Buslack (14 Muster), Nitro |
 | `godot/data/city.json`, `lines.json` | Straßen, Haltestellen, Bäume usw. und Linien (erzeugt) |
 | `godot/data/chunks/` | 273 Kacheln mit 600 m Kantenlänge (erzeugt, nicht im Git, siehe README) |
