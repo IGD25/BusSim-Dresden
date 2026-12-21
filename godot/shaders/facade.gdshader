@@ -28,16 +28,24 @@ float box_mask(vec2 p, vec2 lo, vec2 hi, float blur) {
 	return a.x * a.y * b.x * b.y;
 }
 
+// Alle Eckpunkte einer Wand tragen dieselben Werte. Ohne flache Interpolation
+// reichen Rundungsfehler der Rasterung aus, um die Fensterzufallswerte zu verändern.
+varying flat vec3 wall_info;
+
+void vertex() {
+	wall_info = vec3(UV2, COLOR.a);
+}
+
 void fragment() {
 	vec3 wall = pow(COLOR.rgb, vec3(2.2));
-	bool mapped = UV2.x < -0.5;
-	float code = max(0.0, -UV2.x - 1.0);
-	float seed = mapped ? fract(code) : UV2.x;
-	float style = mapped ? mod(floor(code), 8.0) : floor(UV2.y + 0.0005);
-	float elen = mapped ? abs(UV2.y) : fract(UV2.y + 0.0005) * 1000.0;
-	bool front = mapped && UV2.y < 0.0;
+	bool mapped = wall_info.x < -0.5;
+	float code = max(0.0, -wall_info.x - 1.0);
+	float seed = mapped ? fract(code) : wall_info.x;
+	float style = mapped ? mod(floor(code), 8.0) : floor(wall_info.y + 0.0005);
+	float elen = mapped ? abs(wall_info.y) : fract(wall_info.y + 0.0005) * 1000.0;
+	bool front = mapped && wall_info.y < 0.0;
 	bool shop = code >= 8.0;
-	float eaves = mapped ? COLOR.a * 63.75 : 200.0;
+	float eaves = mapped ? wall_info.z * 63.75 : 200.0;
 	float u = UV.x;
 	float y = UV.y;
 	float px = max(max(fwidth(u), fwidth(y)), 0.002);
@@ -280,7 +288,7 @@ void fragment() {
 		glass = mix(vec3(0.03, 0.05, 0.07), vec3(0.06, 0.08, 0.09), wr);
 	}
 	// Im oberen Glas spiegelt sich der Himmel, darunter die dunklere Häuserzeile.
-	float facing = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float sky = smoothstep(0.26, 0.83, height_in_pane + 0.24 * (1.0 - facing));
 	glass = mix(glass * 0.65, vec3(0.14, 0.23, 0.32), sky * (0.52 + wr * 0.30) * (1.0 - night));
 	glass = mix(glass, vec3(0.36, 0.235, 0.135), inside * (0.23 + 0.32 * wr));
@@ -289,6 +297,7 @@ void fragment() {
 	glass = mix(glass, vec3(0.22, 0.21, 0.19), blind * 0.85);
 	glass *= 1.0 - 0.60 * reveal;
 	vec3 profile = style > 0.5 && style < 2.5 ? vec3(0.055, 0.065, 0.08) : wall * 0.68;
+	if (shop && y < 2.55) { profile = vec3(0.11, 0.09, 0.075); }
 	profile = mix(profile, vec3(0.075, 0.065, 0.055), portal);
 	alb = mix(alb, mix(glass, profile, bars), is_win);
 	alb = mix(alb, vec3(0.79, 0.62, 0.32), handle * near_detail);

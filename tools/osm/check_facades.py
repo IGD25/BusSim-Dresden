@@ -38,6 +38,16 @@ def main():
         peaks += int((code[:, 1] == 7).sum()) // 6
         if path.stem not in ("c_-1_-1", "c_-1_0", "c_0_-1", "c_0_0"):
             continue
+        # Bei einer Markise liegt die Vorderkante direkt nach der Stoffbahn.
+        for i in np.flatnonzero((code[:, 1] == 6) & (uv[:, 0] == 0) & (np.abs(uv[:, 1] - 1.12) < 0.001) & (normal[:, 1] == 0)):
+            mid = (pos[i] + pos[i+1]) * 0.5
+            if max(abs(mid[0]), abs(mid[2])) > 500:
+                continue
+            nx, _, nz = normal[i]
+            view = mid + np.array([nx * 8 + nz * 5, 0.0, nz * 8 - nx * 5])
+            target = mid + np.array([0, 1.4, 0])
+            shot = ",".join("%.3f" % n for n in (*view, *target))
+            shots.append((20, abs(uv[i+1, 0] - 12) + 0.014 * np.linalg.norm(mid), shot))
         for i in np.flatnonzero(front & (uv[:, 0] == 0) & (uv[:, 1] < 0)):
             w = -code[i, 1]
             if not 8.0 < w < 32.0:
@@ -55,7 +65,7 @@ def main():
     assert min(doors, shades, peaks) > 0
     shots.sort(key=lambda t: t[1])
     selected = []
-    for styles in ((11, 8, 9), (3,), (0,), (1,)):
+    for styles in ((20,), (11, 8, 9), (3,), (0,), (1,)):
         match = next((s for t, _, s in shots if t in styles), None)
         if match:
             selected.append("--cam=" + match)

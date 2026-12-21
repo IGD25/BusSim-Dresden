@@ -54,6 +54,21 @@ var no_save := false
 var money: float = ECON.START_MONEY
 var stops_done := 0
 var clean := true
+# Etappe 29: Fahrgäste und Komfort. Komfort 0..100 sinkt bei harter Bremsung, schneller Kurve,
+# Unfall und Drift und erholt sich langsam. Er bestimmt den Bonus am Halt (Vorschlag).
+const COMFORT_BRAKE := 4.0      # m/s² Verzögerung, ab der es unangenehm wird (Betriebsbremse 3,5 ist noch angenehm)
+const COMFORT_LAT := 3.0        # m/s² Querbeschleunigung, ab der es unangenehm wird
+const COMFORT_HIT := 20.0       # je Unfall
+const COMFORT_DRIFT := 25.0     # je Sekunde Drift
+const COMFORT_BACK := 1.5       # je Sekunde ruhiger Fahrt zurück
+const SEATS := [60, 4]          # Plätze: Stadtbus, Auto
+var comfort := 100.0
+var comfort_v := 0.0
+var comfort_imp := 0
+var riders := 0                 # Fahrgäste an Bord
+var waiting: Dictionary = {}    # Halt-Index -> wartende Fahrgäste
+var line_run: Dictionary = {}   # Etappe 30: laufende Linienfahrt {t0, csum, ct, imp, km}
+var line_last := {}             # letzte fertige Linienfahrt (für Tests)
 var seen_impacts := 0
 var next_stop := -1
 var dwell := 0.0
@@ -497,6 +512,9 @@ func _parse_args() -> void:
 			force_turbo_fx = true
 		elif s == "--test-linien":
 			fm_test = "lines_start"
+		elif s == "--test-komfort":
+			Terrain.flat = true
+			fm_test = "komf_start"
 		elif s == "--test-bestenliste":
 			fm_test = "board_start"
 		elif s == "--test-drift":
@@ -2212,6 +2230,8 @@ func place_bus(p: Vector3, yaw: float) -> void:
 
 func _start_line(i: int, j: int) -> void:
 	lines.start(i, j)
+	_line_run_start()
+	riders = 0
 	var pose: Array = lines.start_pose()
 	place_bus(pose[0], float(pose[1]))
 	next_stop = -1
@@ -2316,28 +2336,63 @@ func _line_beacon() -> void:
 
 
 func _update_line(dt: float) -> void:
+	if not line_run.is_empty():
+		line_run["el"] = float(line_run["el"]) + dt
 	var k: int = lines.update(dt, Vector2(bus.global_position.x, bus.global_position.z), bus.speed)
 	if k < 0:
 		return
-	var bonus: float = ECON.STOP_BONUS if clean else 0.0
-	var pay: float = ECON.STOP_PAY + bonus
+	var bi: Array = _board(1000 + k)
+	var pay: float = _stop_pay(int(bi[1]))
 	money += pay
 	stops_done += 1
 	stat_add("stops", 1)
 	snd.chime()
 	clean = true
-	var msg := "%s: +%d €  (Halt %d/%d)" % [lines.stop_names[k], int(pay), k + 1, lines.total()]
+	var msg := "%s: +%d €  (Halt %d/%d, %d ein, Komfort %d %%)" % [lines.stop_names[k], int(pay), k + 1, lines.total(), int(bi[1]), int(comfort)]
 	if lines.finished():
+		_line_record()
 		money += ECON.LINE_BONUS
 		stat_add("lines", 1)
 		line_runs += 1
 		msg = "Linie %s geschafft! +%d € Bonus. Jetzt zurück nach %s." % [lines.ref(), int(ECON.LINE_BONUS), lines.dir_data(lines.li, lines.di)["from"]]
 		lines.turn_around()
+		_line_run_start()
+		riders = 0
 		bus.set_destination(lines.display_text())
 	toast(msg)
 	_line_beacon()
 	if not test_lines:
 		save_now()
+
+
+## Etappe 30: Linienfahrt messen (Zeit, Komfort, Unfälle) und in die Bestenliste
+func _line_run_start() -> void:
+	var dd: Dictionary = lines.dir_data(lines.li, lines.di)
+	var km := 0.0
+	for q in range(1, lines.path.size()):
+		km += lines.path[q - 1].distance_to(lines.path[q]) / 1000.0
+	line_run = {"el": 0.0, "csum": 0.0, "ct": 0.0, "imp": bus.impacts, "km": km,
+		"key": "%s %s → %s" % [lines.ref(), str(dd.get("from", "")), lines.to_name()]}
+
+
+func _line_record() -> void:
+	if line_run.is_empty():
+		return
+	var secs: float = float(line_run["el"])
+	var avg: float = float(line_run["csum"]) / float(line_run["ct"]) if float(line_run["ct"]) > 0.0 else comfort
+	var safe: float = clampf(avg - 10.0 * float(bus.impacts - int(line_run["imp"])), 0.0, 100.0)
+	var score: int = Records.line_score(secs, float(line_run["km"]), safe)
+	var e := {"t": snappedf(secs, 0.1), "name": str(acc["name"]).substr(0, 20), "veh": int(bus.vehicle), "date": Records.today(),
+		"score": score, "safe": snappedf(safe, 1.0)}
+	var rank := 0
+	if not no_save:
+		rank = Records.add("line", str(line_run["key"]), e)
+		if lan:
+			net.broadcast([NetScript.RECORD, "line", str(line_run["key"]), e])
+	line_last = {"key": line_run["key"], "secs": secs, "safe": safe, "score": score, "rank": rank}
+	print("LINIENWERTUNG %s: %s, Sicherheit %d %%, %d Punkte%s" % [str(line_run["key"]), Records.fmt_time(secs), int(safe), score, (", Platz %d" % rank) if rank > 0 else ""])
+	toast("Linienwertung: %d Punkte (Zeit %s, Sicherheit %d %%)%s" % [score, Records.fmt_time(secs), int(safe), ("  ·  Platz %d" % rank) if rank > 0 else ""])
+	line_run = {}
 
 
 ## Zielanzeige der Mitspieler-Busse (Linie aus ihrem Zustand)
@@ -2361,6 +2416,7 @@ func _process(dt: float) -> void:
 		if state == ST_ROUND:
 			_check_hits(dt)
 			if not race.is_racing():
+				_update_comfort(dt)
 				_update_target(dt)
 			if bus.speed > 0.0:
 				var m: float = bus.speed * dt
@@ -2687,14 +2743,56 @@ func _update_target(dt: float) -> void:
 		dwell = 0.0
 
 
+## Fahrgäste am Halt: einige steigen aus, die Wartenden steigen ein (so viele Plätze frei sind)
+func _board(key: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key) + stops_done * 7919
+	var out: int = mini(riders, int(round(float(riders) * rng.randf_range(0.15, 0.45))))
+	riders -= out
+	var wait: int = int(waiting.get(key, rng.randi_range(0, 8)))
+	waiting.erase(key)
+	var cap: int = int(SEATS[clampi(bus.vehicle, 0, 1)])
+	var inn: int = mini(wait, cap - riders)
+	riders += inn
+	return [out, inn]
+
+
+## Bonus am Halt nach Komfort (ohne Unfall seit dem letzten Halt), dazu Fahrgeld je Einsteiger
+func _stop_pay(inn: int) -> float:
+	var bonus: float = round(ECON.STOP_BONUS * comfort / 100.0) if clean else 0.0
+	return ECON.STOP_PAY + bonus + ECON.FARE * float(inn)
+
+
+## Komfort aus Bremsen, Kurven, Unfällen und Drift (nur ohne Rennen)
+func _update_comfort(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var pen := 0.0
+	var dec: float = -bus.long_acc * signf(bus.speed) if absf(bus.speed) > 0.3 else 0.0
+	if dec > COMFORT_BRAKE:
+		pen += (dec - COMFORT_BRAKE) * 6.0 * dt
+	var lat: float = absf(bus.lat_acc)
+	if lat > COMFORT_LAT:
+		pen += (lat - COMFORT_LAT) * 8.0 * dt
+	if bus.drifting:
+		pen += COMFORT_DRIFT * dt
+	if bus.impacts != comfort_imp:
+		pen += COMFORT_HIT * float(bus.impacts - comfort_imp)
+		comfort_imp = bus.impacts
+	comfort = clampf(comfort - pen + (COMFORT_BACK * dt if pen <= 0.0 else 0.0), 0.0, 100.0)
+	if not line_run.is_empty():
+		line_run["csum"] = float(line_run["csum"]) + comfort * dt
+		line_run["ct"] = float(line_run["ct"]) + dt
+
+
 func _stop_done() -> void:
-	var bonus: float = ECON.STOP_BONUS if clean else 0.0
-	var pay: float = ECON.STOP_PAY + bonus
+	var bi: Array = _board(next_stop)
+	var pay: float = _stop_pay(int(bi[1]))
 	money += pay
 	stops_done += 1
 	stat_add("stops", 1)
 	snd.chime()
-	toast("%s erledigt: +%d €" % [city.stop_names[next_stop], int(pay)])
+	toast("%s erledigt: +%d €   (%d aus, %d ein, Komfort %d %%)" % [city.stop_names[next_stop], int(pay), int(bi[0]), int(bi[1]), int(comfort)])
 	clean = true
 	_pick_stop()
 	save_now()
@@ -2709,7 +2807,7 @@ func _update_hud(dt: float) -> void:
 	lbl_toast.modulate.a = clampf(toast_t, 0.0, 1.0)
 	lbl_money.text = "%s €" % _fmt_money(money)
 	var s: Dictionary = acc["stats"]
-	lbl_stops.text = "Haltestellen heute: %d   gesamt: %d" % [stops_done, int(s["stops"])]
+	lbl_stops.text = "Haltestellen heute: %d   gesamt: %d   Fahrgäste %d   Komfort %d %%" % [stops_done, int(s["stops"]), riders, int(comfort)]
 	if lan:
 		lbl_stops.text += "   LAN: %d Spieler%s" % [net.player_count(), ("  Nr. %d" % net.my_number) if net.my_number > 0 else ""]
 	if race.is_racing():
@@ -2976,6 +3074,13 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit()
 		fm_test = ""
 		return
+	if fm_test == "komf_start":
+		_start_round()
+		fm_cases = [["Betriebsbremse aus 50 km/h", "brake", ""], ["Handbremse aus 50 km/h", "handbrake", ""],
+			["Kurve 50 km/h, 3 s voll links", "", "steer_left"], ["ruhig 50 km/h geradeaus", "", ""]]
+		fm_case = 0
+		_komf_setup()
+		return
 	if fm_test == "board_start":
 		_start_round()
 		_board_test()
@@ -3209,6 +3314,46 @@ func _physics_process(dt: float) -> void:
 				fm_test = ""
 			else:
 				_sweet_setup()
+	elif fm_test == "komf_go":
+		var kc: Array = fm_cases[fm_case]
+		if str(kc[1]) == "":
+			bus.speed = 50.0 / 3.6
+		if fm_t >= 3.0:
+			print("KOMFORT %-30s nach 3 s: %.0f %%" % [str(kc[0]), comfort])
+			for a in ["brake", "handbrake", "steer_left"]:
+				Input.action_release(a)
+			fm_case += 1
+			if fm_case >= fm_cases.size():
+				comfort = 40.0
+				var c0: float = comfort
+				for i in range(60):
+					_update_comfort(1.0 / 60.0)
+				print("KOMFORT erholt sich: 40 %% → %.1f %% nach 1 s ruhiger Fahrt" % comfort)
+				comfort = 100.0
+				var imp0: int = bus.impacts
+				bus.impacts += 1
+				_update_comfort(1.0 / 60.0)
+				print("KOMFORT Unfall: 100 %% → %.0f %%" % comfort)
+				bus.impacts = imp0
+				comfort_imp = imp0
+				riders = 0
+				var log := ""
+				for i in range(5):
+					var b: Array = _board(i)
+					log += " Halt %d: %d aus, %d ein, an Bord %d;" % [i + 1, int(b[0]), int(b[1]), riders]
+				print("FAHRGÄSTE%s" % log)
+				clean = true
+				comfort = 100.0
+				var p100: float = _stop_pay(5)
+				comfort = 50.0
+				var p50: float = _stop_pay(5)
+				clean = false
+				var pu: float = _stop_pay(5)
+				print("FAHRGÄSTE Bezahlung mit 5 Einsteigern: Komfort 100 %% %d €, Komfort 50 %% %d €, nach Unfall %d €" % [int(p100), int(p50), int(pu)])
+				get_tree().quit()
+				fm_test = ""
+			else:
+				_komf_setup()
 	elif fm_test == "drift_go":
 		var dc: Array = fm_cases[fm_case]   # [Name, Nässe, Leertaste, Lenken]
 		bus.wet = float(dc[1])
@@ -3472,6 +3617,20 @@ func _board_test() -> void:
 	var ok_ai: bool = race.start_ai_wanted()
 	print("RENNEN eigenes gegen KI mit K: gestartet %s, Topf %d € (soll 0), Ziel %s" % [str(ok_ai), int(race.race.get("pot", -1)), race.finish_name])
 	race._end_race()
+
+
+func _komf_setup() -> void:
+	var c: Array = fm_cases[fm_case]
+	bus.global_position = Vector3(-4200.0 - 400.0 * float(fm_case), 0.5, 2000.0)
+	bus.rotation.y = 0.0
+	bus.snap_to_ground()
+	bus.speed = 50.0 / 3.6
+	comfort_v = bus.speed
+	comfort = 100.0
+	for a in [str(c[1]), str(c[2])]:
+		if a != "":
+			Input.action_press(a)
+	_fm_next("komf_go")
 
 
 func _drift_setup() -> void:

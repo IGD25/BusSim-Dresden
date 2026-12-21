@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: bussim-release-v30
@@ -29,8 +30,9 @@ jobs:
         with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Godot 4.6.2 und Windows-Vorlagen installieren
+      - name: Godot 4.6.2 und beide Exportvorlagen installieren
         run: |
           cd "$RUNNER_TEMP"
           url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
@@ -57,19 +59,33 @@ jobs:
           fi
           SH
           python3 tools/osm/test_architecture.py
-          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste; do
+          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste komfort; do
             bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
           done
           bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
           bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr --auto
 
-      - name: Dresdner Stadt und Linien aus den mitgelieferten Daten bauen
+      - name: Unveränderte Stadt bei Folgeprüfungen wiederverwenden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Bei anderen Eingabedaten oder abgelaufenem Archiv wird die Stadt neu gebaut.
+          basis=a99493b1665762be0cc200d55f1bc20a5bba7236
+          if git diff --quiet "$basis" HEAD -- tools/osm ':(exclude)tools/osm/check_facades.py' &&
+             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17439695603/zip" > "$RUNNER_TEMP/karte.zip" &&
+             echo "cec01db21a573b129b34af1d4376e24521dffca01f52f06bb5989ef8ad6a37b8  $RUNNER_TEMP/karte.zip" | sha256sum -c; then
+            unzip -p "$RUNNER_TEMP/karte.zip" dresden.tar.gz | tar -xz -C godot
+            echo "Stadtmodelle aus dem geprüften Stadtbau übernommen."
+          fi
+      - name: Dresdner Stadt und Linien prüfen oder neu bauen
         run: |
           python3 -m venv "$RUNNER_TEMP/osm"
           source "$RUNNER_TEMP/osm/bin/activate"
           python -m pip install --only-binary=:all: -r tools/osm/requirements.txt
-          python -u tools/osm/build_city.py
-          python tools/osm/lines_build.py
+          if [ ! -d godot/data/chunks ]; then
+            python -u tools/osm/build_city.py
+            python tools/osm/lines_build.py
+          fi
           python tools/osm/check_facades.py
           python - <<'PY'
           from pathlib import Path
@@ -82,16 +98,6 @@ jobs:
           assert len(json.loads((data / "zebras.json").read_text())) == 196
           PY
 
-          tar -czf dresden.tar.gz -C godot data
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Karte-v30
-          path: |
-            dresden.tar.gz
-            kameras.txt
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
 
       - name: Import und Windows-Export
         run: |
@@ -266,7 +272,7 @@ jobs:
             identify bilder/"$name"*.png
           }
           bildtest tag 0 "${cams[@]}"
-          bildtest abend 1 "${cams[0]}"
+          bildtest abend 1 "${cams[0]}" "${cams[1]}"
           bildtest fahrt 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
