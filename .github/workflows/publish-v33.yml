@@ -1,0 +1,67 @@
+name: Bus Simulator Dresden v33 für Windows veröffentlichen
+on:
+  push:
+    branches: [publish/v33-windows]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-bussim-v33
+  cancel-in-progress: false
+env:
+  SOURCE: 64d71658aa7fe6f1604c6bd36c9fb37d9220d64a
+  RUN: 50869604026
+  PACKAGE: BusSim_Dresden_v33_Windows_x64.zip
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Quellstand und Ergebnis des Build-Jobs prüfen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > run.json
+          test "$(jq -r .head_sha run.json)" = "$SOURCE"
+          test "$(jq -r .conclusion run.json)" = success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-v33
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Windows-Paket prüfen und v33 veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "7cfc7dcf2fc4b0b2ad377fc168f839d5ae3a7ee2b2e743d512c709e3198534a6  $PACKAGE" | sha256sum -c
+          sha256sum -c "$PACKAGE.sha256"
+          unzip -tq "$PACKAGE"
+          test "$(unzip -Z1 "$PACKAGE" | grep -cFx BusSim_Dresden.exe)" = 1
+          if gh release view v33 >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/v33" >/dev/null 2>&1; then
+            echo "v33 existiert bereits."
+            exit 1
+          fi
+          cat > notes.md <<'END'
+          **Windows x64** · Entpacke **BusSim_Dresden_v33_Windows_x64.zip** vollständig und starte **BusSim_Dresden.exe**. Die fünf Linien und alle 273 Kartenkacheln aus v32 sind dabei. Verwende für LAN-Fahrten auf allen Rechnern v33.
+
+          ## Platz nehmen
+
+          Wähle in der Garage Stadtbus, Limousine, Kleinwagen oder Gelenkbus. Drücke aus der Standardansicht zweimal **C**, um am Steuer zu sitzen. Mit **Q** und **E** oder der gedrückten rechten Maustaste kannst du dich umsehen.
+
+          - Die farbige Markierung am Lenkrad steht bei Geradeausfahrt oben. **A** oder **←** dreht das Lenkrad nach links, **D** oder **→** nach rechts. Auch rückwärts folgt es dem tatsächlichen Einschlag der Vorderräder.
+          - Tempo, Fahrstufe und Nitro sind direkt am Lenkrad ablesbar. Der Bordcomputer zeigt Straße, Ziel, Entfernung und die direkte Richtung zum Ziel. Die Minikarte sitzt im Cockpit links.
+          - Die Busse haben ein eigenes Fahrer- und Bedienpult, einen Einstieg mit gelben Haltestangen und einen eingerichteten Fahrgastraum. Die beiden Pkw haben individuelle Sitzpositionen, Mittelkonsole, Lüftungsdüsen und Türverkleidungen.
+          - Bei Regen laufen die Scheibenwischer automatisch. Spiegel und Schalter sind dekorativ. Neue Außendetails ergänzen Front, Heck und Seiten. Die Räder des Kleinwagens bleiben beim Einlenken rund.
+
+          ## Tests und Leistung
+
+          Nur das eigene Fahrzeug baut beim ersten Wechsel auf den Fahrerplatz den Innenraum auf. Die beiden Anzeigen teilen sich eine Textur, die nur bei Änderungen aktualisiert wird. **F3** zeigt die Bildrate auf deinem PC an.
+
+          Für alle vier Fahrzeuge wurden Lenkrichtung, Rückstellung und Fahrstufe geprüft. Die verpackte EXE wurde auf Windows Server 2022 und 2025 ohne Grafikfenster mit allen vier Fahrerplätzen und im Menü gestartet. Die Sichtprüfung erfolgte separat über einen Software-Renderer am Altmarkt.
+
+          Die EXE ist nicht digital signiert. Die automatisch erzeugten Quellcodearchive enthalten keine fertigen Stadtmodelle.
+          END
+          gh release create v33 "$PACKAGE" "$PACKAGE.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v33 – Neue Cockpits und Fahrzeugdetails" --notes-file notes.md
