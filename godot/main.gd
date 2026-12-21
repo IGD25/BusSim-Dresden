@@ -1863,9 +1863,9 @@ func _finish_game(exit_code: int = 0) -> void:
 	if closing:
 		return
 	closing = true
-	if DisplayServer.get_name() == "headless":
-		# Tests und Bots ohne Grafik: sofort beenden wie vor v30. Mit dem Warten auf Bilder
-		# blieb der Prozess nach quit() manchmal hängen (lokal und im CI beobachtet).
+	if DisplayServer.get_name() == "headless" and OS.get_name() != "Windows":
+		# Auf Linux beim Testen keine Bildschleife abwarten. Unter Windows muss
+		# auch der Testbetrieb vor dem Szenenabbau den Audiomixer freigeben.
 		get_tree().quit(exit_code)
 		return
 	set_process(false)

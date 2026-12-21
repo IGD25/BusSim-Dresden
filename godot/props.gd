@@ -78,10 +78,10 @@ static func tree_mesh(kind: int) -> ArrayMesh:
 		br.bottom_radius = 0.1
 		br.height = 2.2
 		_append(trunk, br, Transform3D(Basis(Vector3(0, 0, 1), 0.6), Vector3(-0.5, 4.4, 0)))
-		_append(trunk, br, Transform3D(Basis(Vector3(1, 0, 0), -0.55), Vector3(0, 4.6, 0.5)))
+		_append(trunk, br, Transform3D(Basis(Vector3(1, 0, 0), 0.55), Vector3(0, 4.6, 0.55)))
 		var sph := SphereMesh.new()
 		sph.radial_segments = 9
-		sph.rings = 6
+		sph.rings = 5
 		var blobs := [
 			[Vector3(0, 7.2, 0), 3.1], [Vector3(1.4, 6.4, 0.6), 2.3], [Vector3(-1.3, 6.6, -0.5), 2.4],
 			[Vector3(0.3, 8.6, -0.4), 2.2], [Vector3(-0.4, 6.1, 1.4), 2.0], [Vector3(0.6, 5.8, -1.4), 1.9],

@@ -67,5 +67,17 @@ func _test() -> void:
 	queue.update(0.1,city,stop,0,true)
 	view.draw_traffic([],[],stop)
 	assert(view.torsos.visible_instance_count == 0 and view.umbrellas.visible_instance_count == 0)
+	if FileAccess.file_exists("res://data/streetlife.json"):
+		city.streets = streets
+		streets.configure(1)
+		streets.refresh(city.spawn)
+		assert(not streets.seats.is_empty())
+		queue.update(0.1,city,city.spawn,12,false)
+		view.draw_traffic([],[],city.spawn)
+		assert(view.torsos.visible_instance_count > 0 and view.torsos.visible_instance_count <= 12)
+		for k in range(4):
+			var car := Vehicles.car_mesh(k)
+			var faces: PackedVector3Array = car.surface_get_arrays(1)[Mesh.ARRAY_NORMAL]
+			assert(faces[0].z < 0 and faces[6].z > 0 and faces[12].x < 0 and faces[18].x > 0)
 	print("HALT Warten, Abfahrt, Rückkehr und Fußgängerregler OK")
 	quit()

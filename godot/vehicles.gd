@@ -65,11 +65,20 @@ static func _cabin(glass: SurfaceTool, roof: SurfaceTool, w: float, y0: float, t
 	var b2 := Vector3(r, top, z0 + front_run)
 	var c2 := Vector3(r, top, z1 - rear_run)
 	var d2 := Vector3(h, y0, z1)
-	_quad(glass, a2, b2, b, a)       # Frontscheibe
-	_quad(glass, d, c, c2, d2)       # Heckscheibe
-	_quad(glass, a, b, c, d)         # links
-	_quad(glass, d2, c2, b2, a2)     # rechts
-	_quad(roof, b, b2, c2, c)        # Dach
+	# Flächennormalen nach außen, auch von oben im geparkten Zustand sichtbar.
+	_quad(glass, a, b, b2, a2)
+	_quad(glass, d2, c2, c, d)
+	_quad(glass, d, c, b, a)
+	_quad(glass, a2, b2, c2, d2)
+	_quad(roof, b, c, c2, b2)
+	# Die B-Säulen trennen die Seitenscheiben ohne eine weitere Oberfläche.
+	var mid := (z0 + front_run + z1 - rear_run) * 0.5
+	for side in [-1, 1]:
+		var sign_x := float(side)
+		var lower := Vector3((h+0.006)*sign_x,y0,mid)
+		var upper := Vector3((r+0.006)*sign_x,top,mid)
+		var edge := Vector3.BACK*0.05*sign_x
+		_quad(roof,lower-edge,upper-edge,upper+edge,lower+edge)
 
 
 static func car_mesh(kind: int) -> ArrayMesh:
@@ -295,7 +304,11 @@ func draw_umbrella(index: int, xf: Transform3D, tint: Color) -> void:
 	umbrellas.set_instance_custom_data(index, tint.srgb_to_linear())
 
 
-func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:
+func draw_seated(i: int, root: Transform3D, colors: Array) -> void:
+	_draw_ped(i,root,0.0,colors,true)
+
+
+func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array, sitting := false) -> void:
 	torsos.set_instance_transform(i, root.translated_local(Vector3(0, 1.25, 0)).scaled_local(Vector3(1, 1, 0.7)))
 	torsos.set_instance_color(i, colors[1])
 	heads.set_instance_transform(2 * i, root.translated_local(Vector3(0, 1.73, 0)))
@@ -306,8 +319,13 @@ func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:
 		var side := -1.0 if k == 0 else 1.0
 		var hip := root.translated_local(Vector3(side * 0.1, 0.9, 0))
 		var shoulder := root.translated_local(Vector3(side * 0.24, 1.5, 0))
-		legs.set_instance_transform(2 * i + k, hip.rotated_local(Vector3.RIGHT, -side * swing).translated_local(Vector3.DOWN * 0.43))
-		arms.set_instance_transform(2 * i + k, shoulder.rotated_local(Vector3.RIGHT, side * swing * 0.8).translated_local(Vector3.DOWN * 0.32))
+		var leg_angle := 0.79 if sitting else -side * swing
+		var arm_angle := 0.98 if sitting else side * swing * 0.8
+		var leg := hip.rotated_local(Vector3.RIGHT,leg_angle)
+		if sitting:
+			leg = leg.scaled_local(Vector3(1,0.82,1))
+		legs.set_instance_transform(2*i+k,leg.translated_local(Vector3.DOWN*0.43))
+		arms.set_instance_transform(2*i+k,shoulder.rotated_local(Vector3.RIGHT,arm_angle).translated_local(Vector3.DOWN*0.32))
 		legs.set_instance_color(2 * i + k, colors[2])
 		arms.set_instance_color(2 * i + k, colors[1])
 

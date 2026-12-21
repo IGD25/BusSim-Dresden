@@ -5,6 +5,7 @@ const Terrain = preload("res://terrain.gd")
 const MAX_PEOPLE := 24
 const SLOT := [Vector2(0.52,0.84),Vector2(2.36,0.96),Vector2(-1.07,0.14),Vector2(1.43,0.19),Vector2(3.88,0.08)]
 var people: Array = []
+var seats: Array = []
 var previous := Vector2.INF
 var limit := -1
 var clock := 0.0
@@ -30,6 +31,8 @@ func depart(city, xy: Vector2, count: int) -> void:
 func update(dt: float, city, center: Vector3, budget: int, wet: bool) -> void:
 	clock += dt
 	rain = wet
+	if city.streets:
+		seats = city.streets.seats
 	var p := Vector2(center.x, center.z)
 	if limit == budget and previous.distance_squared_to(p) < 225.0:
 		return
@@ -63,6 +66,7 @@ func update(dt: float, city, center: Vector3, budget: int, wet: bool) -> void:
 
 
 func draw(view: Veh, index: int, umbrellas: int) -> Vector2i:
+	var initial := index
 	for pd in people:
 		var xf: Transform3D = pd[2]
 		var event = served.get(pd[0])
@@ -81,5 +85,13 @@ func draw(view: Veh, index: int, umbrellas: int) -> Vector2i:
 		if rain and not pd[4]:
 			view.draw_umbrella(umbrellas,xf,pd[3][1])
 			umbrellas += 1
+		index += 1
+	# Die Gäste nutzen freie Plätze im selben Instanzpool wie die Wartenden.
+	var available := mini(limit - (index - initial), 4 if rain else 12)
+	for i in range(mini(available, seats.size())):
+		var seat: Array = seats[i]
+		var xf: Transform3D = seat[0]
+		xf = xf.rotated_local(Vector3.UP,0.12*sin(0.9*clock+seat[2]))
+		view.draw_seated(index,xf,seat[1])
 		index += 1
 	return Vector2i(index, umbrellas)

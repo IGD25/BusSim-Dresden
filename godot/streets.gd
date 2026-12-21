@@ -23,6 +23,7 @@ var nodes: Array[MultiMeshInstance3D] = []
 var cloth := ShaderMaterial.new()
 var quality := 0
 var last := Vector2.INF
+var seats: Array = []
 var radius_sq := PackedFloat32Array()
 var search := 0
 
@@ -82,7 +83,7 @@ func configure(q: int) -> void:
 	for k in range(batches.size()):
 		var r: float = RANGE[quality] * FACTOR[k]
 		radius_sq.append(r*r)
-		nodes[k].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality >= 2 and k in [0,3,4,WAGON] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		nodes[k].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality >= 1 and k in [0,3,4,WAGON] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	search = ceili(sqrt(radius_sq[SIGNAL]) / CELL)
 	last = Vector2.INF
 
@@ -110,6 +111,7 @@ func refresh(pos: Vector3) -> void:
 	if last.distance_squared_to(p) < 144.0:
 		return
 	last = p
+	seats.clear()
 	var cell := Vector2i((p / CELL).floor())
 	var nearby: Array = []
 	for k in range(batches.size()):
@@ -132,7 +134,10 @@ func refresh(pos: Vector3) -> void:
 		for i in range(count):
 			var r: Array = arr[i]
 			var t: int = r[3]
-			mm.set_instance_transform(i, _transform(r))
+			var xf := _transform(r)
+			mm.set_instance_transform(i, xf)
+			if k == 3 and p.distance_squared_to(r[1]) < 72.0*72.0:
+				_terrace(xf, r[1])
 			if mm.use_colors:
 				mm.set_instance_color(i, Vehicles.CAR_COLS[t % Vehicles.CAR_COLS.size()])
 			elif k == SIGNAL:
@@ -144,3 +149,16 @@ func refresh(pos: Vector3) -> void:
 			elif mm.use_custom_data:
 				mm.set_instance_custom_data(i, PALETTE[t % PALETTE.size()].srgb_to_linear())
 		mm.visible_instance_count = count
+
+
+## Gäste nur an sichtbaren Tischen. Derselbe Platz hat bei Rückkehr dieselben Gäste.
+func _terrace(table: Transform3D, xy: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(xy)
+	if rng.randf() < 0.30:
+		return
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	for j in range(rng.randi_range(1,2)):
+		var pos := Vector3(side*0.41, -0.365, 0.78 if j == 0 else -0.78)
+		var xf := table.translated_local(pos).rotated_local(Vector3.UP, PI*j)
+		seats.append([xf,Vehicles.outfit(rng),rng.randf()*TAU])
