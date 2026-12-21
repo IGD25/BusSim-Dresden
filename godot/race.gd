@@ -15,6 +15,8 @@ const AI = preload("res://ai_driver.gd")
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
 const NetScript = preload("res://net.gd")
+const Records = preload("res://records.gd")
+const Account = preload("res://account.gd")
 
 const FIELD_R := 14.0
 const READY_TIME := 2.0
@@ -66,6 +68,13 @@ var ghosts: Array = []       # Tokens der Mitspieler, die gerade durchlässig si
 var field_block := 0.0
 # Einladung zum Rennen (LAN): Taste I lädt alle ein, Taste J nimmt an
 const INVITE_TIME := 20.0
+# Eigene Rennen (Etappe 28): Art 3, ohne Geld, nur Bestzeit. Start und Ziel auf der großen Karte gesetzt.
+const CUSTOM_KIND := 3
+const CUSTOM_MIN := 400.0     # m Luftlinie Start–Ziel mindestens
+const CUSTOM_KEEP := 5        # so viele eigene Strecken bleiben gespeichert
+const CUSTOM_FILE := "strecken.dat"
+var custom_defs: Array = []   # eigene Strecken: [sx, sz, fx, fz, Startname, Zielname]
+var last_rank := 0            # Platz in der Bestenliste beim letzten Rennen (für Tests)
 var invite: Dictionary = {}  # {fid, name, until_ms}
 var invites_sent := 0
 var invites_accepted := 0
@@ -95,6 +104,7 @@ func setup(m, n, tr, city) -> void:
 			"finish": Vector3(tr.node_xy[fi].x, Terrain.at(tr.node_xy[fi].x, tr.node_xy[fi].y), tr.node_xy[fi].y), "finish_name": str(dfn[4])})
 	finish_node = _finish_marker(Vector3.ZERO)
 	finish_node.visible = false
+	_load_custom()
 	if not fields.is_empty():
 		finish = fields[0]["finish"]
 		finish_name = fields[0]["finish_name"]
@@ -243,7 +253,10 @@ func send_invite() -> void:
 		fid = nearest_field(main.bus.global_position)
 		_enter_field(fid)
 	var fd: Dictionary = field_of(fid)
-	net.broadcast([NetScript.RACE_INVITE, fid, net.my_name])
+	var msg := [NetScript.RACE_INVITE, fid, net.my_name]
+	if kind_of(fid) == CUSTOM_KIND:
+		msg.append(fd["def"])   # eigene Strecke: die anderen legen das Feld bei sich an
+	net.broadcast(msg)
 	invites_sent += 1
 	print("EINLADUNG %s: an alle, Feld %d" % [net.my_name, fid])
 	main.toast("Einladung an alle: %s. Im Ring stehen bleiben." % str(fd.get("name", "Rennen")))
@@ -379,6 +392,9 @@ func hud_text() -> String:
 			if field_t < READY_TIME:
 				return "%s: bereit in %.0f s ..." % [nm, ceilf(READY_TIME - field_t)]
 			var others: int = _ready_count(in_field) - 1
+			var rec: String = Records.best_text("race", rkey(in_field))
+			if rec != "":
+				nm += "  (Bestzeit %s)" % rec
 			if others > 0:
 				return "%s: %d Fahrer bereit, Start gleich" % [nm, others + 1]
 			if ai_auto:
@@ -561,6 +577,10 @@ func on_message(typ: int, from: int, d: Array) -> void:
 		NetScript.RACE_RESULT:
 			_on_result(d)
 		NetScript.RACE_INVITE:
+			if d.size() > 3 and d[3] is Array and field_of(int(d[1])).is_empty():
+				var cd: Array = d[3]
+				if cd.size() >= 6:
+					add_custom(Vector2(float(cd[0]), float(cd[1])), Vector2(float(cd[2]), float(cd[3])), str(cd[4]), str(cd[5]), false)
 			if state != NONE or field_of(int(d[1])).is_empty():
 				return
 			invite = {"fid": int(d[1]), "name": str(d[2]).substr(0, 20), "until_ms": Time.get_ticks_msec() + int(INVITE_TIME * 1000.0)}
@@ -568,6 +588,14 @@ func on_message(typ: int, from: int, d: Array) -> void:
 		NetScript.RACE_ABORT:
 			if not race.is_empty() and int(d[1]) == int(race["id"]):
 				_abort_local(str(d[2]))
+		NetScript.RECORD:
+			# Bestenliste eines Mitspielers: [RECORD, Liste, Schlüssel, Eintrag]
+			if d.size() >= 4 and d[3] is Dictionary and str(d[1]) in ["race", "line"]:
+				var e: Dictionary = d[3]
+				if e.has("t") and e.has("name"):
+					Records.add(str(d[1]), str(d[2]).substr(0, 80), {"t": float(e["t"]), "name": str(e["name"]).substr(0, 20),
+						"veh": int(e.get("veh", 0)), "date": str(e.get("date", "")).substr(0, 10),
+						"score": int(e.get("score", 0)), "safe": float(e.get("safe", 0.0))})
 
 
 func _update_hosting() -> void:
@@ -581,7 +609,7 @@ func _update_hosting() -> void:
 		if not h["sent_go"] and now >= int(h["go_at"]):
 			h["sent_go"] = true
 			h["t_start"] = now + COUNTDOWN_MS
-			h["pot"] = int(ECON.RACE_STAKE) * (h["parts"] as Array).size() if int(h["kind"]) == 2 else int(ECON.RACE_PRIZE)
+			h["pot"] = int(ECON.RACE_STAKE) * (h["parts"] as Array).size() if int(h["kind"]) == 2 else (int(ECON.RACE_PRIZE) if int(h["kind"]) == 1 else 0)
 			var d := [NetScript.RACE_GO, id, h["t_start"], h["pot"]]
 			for t in h["parts"]:
 				if int(t) != net.my_token:
@@ -635,6 +663,7 @@ func _update_race(_dt: float) -> void:
 		RUN:
 			if Vector2(bus.global_position.x - finish.x, bus.global_position.z - finish.z).length() < FINISH_R:
 				state = FINISHED
+				_record(float(net.now_ms() - _local_start_ms()) / 1000.0)
 				var t_host: int = net.now_ms() + int(race["offset"])
 				print("RENNEN %s: im Ziel nach %.1f s" % [net.my_name, float(net.now_ms() - _local_start_ms()) / 1000.0])
 				var d := [NetScript.RACE_FINISH, race["id"], net.my_token, t_host, net.my_name]
@@ -657,9 +686,11 @@ func _on_result(d: Array) -> void:
 		if winner == net.my_token:
 			main.money += prize
 			main.stat_add("wins", 1)
-			last_result = "Gewonnen! %s: +%d € (Zeit %d:%02d)" % [what, prize, int(secs) / 60, int(secs) % 60]
+			last_result = "Gewonnen! %s: +%d € (Zeit %d:%02d)" % [what, prize, int(secs) / 60, int(secs) % 60] if prize > 0 else "Gewonnen! (Zeit %d:%02d)" % [int(secs) / 60, int(secs) % 60]
 		else:
-			last_result = "%s hat gewonnen (Zeit %d:%02d). Du bekommst diesmal nichts." % [wname, int(secs) / 60, int(secs) % 60]
+			last_result = "%s hat gewonnen (Zeit %d:%02d)." % [wname, int(secs) / 60, int(secs) % 60] + ("" if prize <= 0 else " Du bekommst diesmal nichts.")
+		if last_rank > 0:
+			last_result += "  ·  Deine Zeit: Platz %d in der Bestenliste" % last_rank
 		main.toast(last_result)
 		main.save_now()
 		_end_race()
@@ -749,7 +780,7 @@ func _start_ai_race(fid: int) -> void:
 	body.collision_layer = 0
 	ai = {"driver": drv, "node": body, "model": m, "finished_ms": 0, "ghost": true}
 	print("RENNEN gegen KI: Startpunkt Spieler (%.1f, %.1f), KI (%.1f, %.1f), gleiche Richtung %s" % [bus.global_position.x, bus.global_position.z, sp.x, sp.z, str(is_equal_approx(drv.yaw, bus.rotation.y))])
-	var pot: int = int(ECON.AI_RACE_PRIZE) if kind == 1 else int(ECON.RACE_STAKE) * 2
+	var pot: int = int(ECON.AI_RACE_PRIZE) if kind == 1 else (int(ECON.RACE_STAKE) * 2 if kind == 2 else 0)
 	race = {"id": randi(), "kind": kind, "field": fid, "ai": true, "t_start": Time.get_ticks_msec() + 5000, "offset": 0,
 		"paid": false, "pot": pot}
 	state = COUNT
@@ -783,12 +814,15 @@ func _update_ai(dt: float) -> void:
 				var secs: float = float(now - _local_start_ms()) / 1000.0
 				var won: bool = int(ai["finished_ms"]) == 0
 				var pot: int = int(race["pot"])
+				_record(secs)
 				if won:
 					main.money += pot
 					main.stat_add("wins", 1)
-					last_result = "Gegen die KI gewonnen! +%d € (Zeit %d:%02d)" % [pot, int(secs) / 60, int(secs) % 60]
+					last_result = "Gegen die KI gewonnen! +%d € (Zeit %d:%02d)" % [pot, int(secs) / 60, int(secs) % 60] if pot > 0 else "Gegen die KI gewonnen! (Zeit %d:%02d)" % [int(secs) / 60, int(secs) % 60]
 				else:
 					last_result = "Die KI war schneller. Zeit %d:%02d" % [int(secs) / 60, int(secs) % 60]
+				if last_rank > 0:
+					last_result += "  ·  Platz %d in der Bestenliste" % last_rank
 				main.toast(last_result)
 				main.save_now()
 				_end_race()
@@ -814,3 +848,124 @@ func _clear_ai() -> void:
 	if not ai.is_empty():
 		(ai["node"] as Node).queue_free()
 	ai = {}
+
+
+## Bestenliste -------------------------------------------------------------------
+
+## Schlüssel eines Feldes in der Bestenliste: feste Felder "F1".."F9", eigene Strecken nach Lage
+func rkey(fid: int) -> String:
+	var fd: Dictionary = field_of(fid)
+	if fd.has("rkey"):
+		return str(fd["rkey"])
+	return "F%d" % fid
+
+
+## Eigene Zeit eintragen und im LAN an alle schicken
+func _record(secs: float) -> void:
+	last_rank = 0
+	if race.is_empty() or secs <= 0.0:
+		return
+	var fid: int = int(race.get("field", 0))
+	var e := {"t": snappedf(secs, 0.1), "name": str(main.acc["name"]).substr(0, 20), "veh": int(main.bus.vehicle), "date": Records.today()}
+	if main.no_save:
+		return
+	last_rank = Records.add("race", rkey(fid), e)
+	if net and net.active:
+		net.broadcast([NetScript.RECORD, "race", rkey(fid), e])
+
+
+## Eigene Rennen ------------------------------------------------------------------
+
+func _custom_file() -> String:
+	return Account.folder().path_join(CUSTOM_FILE)
+
+
+func _load_custom() -> void:
+	if main.no_save:
+		return
+	var r: Dictionary = Account.load_blob(_custom_file())
+	if r["ok"] and r["data"].get("list") is Array:
+		for cd in r["data"]["list"]:
+			if cd is Array and cd.size() >= 6:
+				add_custom(Vector2(float(cd[0]), float(cd[1])), Vector2(float(cd[2]), float(cd[3])), str(cd[4]), str(cd[5]), false)
+
+
+func _save_custom() -> void:
+	if main.no_save:
+		return
+	Account.save_blob(_custom_file(), {"list": custom_defs})
+
+
+## Eigene Strecke anlegen. Gibt die Feldnummer zurück, 0 wenn es nicht geht (Text in main.toast).
+## mine = selbst angelegt (wird gespeichert); false = von einer Einladung oder aus der Datei
+func add_custom(s: Vector2, f: Vector2, sname: String, fname: String, mine: bool) -> int:
+	if s.distance_to(f) < CUSTOM_MIN:
+		if mine:
+			main.toast("Start und Ziel liegen zu nah beieinander (mindestens %d m)." % int(CUSTOM_MIN))
+		return 0
+	# Dieselbe Strecke gibt es schon (z. B. zweite Einladung): dasselbe Feld
+	for fd0 in fields:
+		var d0: Array = fd0.get("def", [])
+		if d0.size() >= 4 and Vector2(float(d0[0]), float(d0[1])).distance_to(s) < 1.0 and Vector2(float(d0[2]), float(d0[3])).distance_to(f) < 1.0:
+			return int(fd0["id"])
+	var taken: Array = []
+	for fd in fields:
+		taken.append(Vector2((fd["pos"] as Vector3).x, (fd["pos"] as Vector3).z))
+	var ni: int = _nearest_free(traffic, s, 2, taken)
+	var fi: int = AI.nearest_node(traffic, f, 2)
+	if ni < 0 or fi < 0:
+		if mine:
+			main.toast("Dort ist keine Straße.")
+		return 0
+	var sp: Vector2 = traffic.node_xy[ni]
+	var fp: Vector2 = traffic.node_xy[fi]
+	var key: String = "C%d,%d>%d,%d" % [int(round(sp.x)), int(round(sp.y)), int(round(fp.x)), int(round(fp.y))]
+	for fd in fields:
+		if str(fd.get("rkey", "")) == key:
+			return int(fd["id"])
+	var fid: int = 100 + absi(hash(key)) % 150
+	while not field_of(fid).is_empty():
+		fid = 100 + (fid - 99) % 150
+	var title: String = "Eigenes Rennen: %s → %s" % [sname, fname]
+	var fpos := Vector3(sp.x, Terrain.at(sp.x, sp.y), sp.y)
+	var node := _field_marker(fpos, Color(0.3, 0.95, 0.35), title, "ohne Geld, nur Bestzeit")
+	var cdef: Array = [snappedf(s.x, 0.1), snappedf(s.y, 0.1), snappedf(f.x, 0.1), snappedf(f.y, 0.1), sname, fname]
+	var fd2 := {"id": fid, "kind": CUSTOM_KIND, "pos": fpos, "node": node, "name": title, "start_name": sname,
+		"finish": Vector3(fp.x, Terrain.at(fp.x, fp.y), fp.y), "finish_name": fname, "rkey": key, "def": cdef}
+	fields.append(fd2)
+	prepare_field(fid)
+	if (fd2["route"] as PackedVector2Array).size() < 2:
+		fields.erase(fd2)
+		node.queue_free()
+		if mine:
+			main.toast("Kein Weg vom Start zum Ziel gefunden.")
+		return 0
+	if mine:
+		custom_defs.append(cdef)
+		while custom_defs.size() > CUSTOM_KEEP:
+			var old: Array = custom_defs.pop_front()
+			_remove_custom_def(old)
+		_save_custom()
+	elif not custom_defs.has(cdef) and not main.no_save:
+		custom_defs.append(cdef)
+		_save_custom()
+	return fid
+
+
+func _remove_custom_def(cd: Array) -> void:
+	for fd in fields:
+		if fd.get("def", []) == cd:
+			if fd.has("node"):
+				(fd["node"] as Node).queue_free()
+			fields.erase(fd)
+			return
+
+
+## Länge des Weges zum Ziel in Metern
+func route_length(fid: int) -> float:
+	var fd: Dictionary = prepare_field(fid)
+	var rt: PackedVector2Array = fd.get("route", PackedVector2Array())
+	var l := 0.0
+	for i in range(1, rt.size()):
+		l += rt[i - 1].distance_to(rt[i])
+	return l

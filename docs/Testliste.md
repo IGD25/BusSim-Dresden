@@ -17,6 +17,9 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Nach dem ersten Start gibt es den Ordner `H:\BusSim` mit `spielstand.dat`. Einstellungen zeigen „Spielstand: H:\BusSim\spielstand.dat“. Geld verdienen, beenden, neu starten: Das Geld ist noch da.
 - [ ] `spielstand.dat` mit dem Editor öffnen, etwas ändern, speichern, Spiel starten: Meldung „Spielstand war verändert“, neues Konto mit 500 €, daneben liegt `konto_ungueltig.dat`.
 - [ ] Im Rennfeld allein: Es startet keine KI von selbst. K drücken: Rennen gegen die KI startet.
+- [ ] Nach einem Rennen: Meldung mit Platz in der Bestenliste. B zeigt die Bestenlisten. Im Ring steht die Bestzeit.
+- [ ] Eigenes Rennen: M, dann N, Start und Ziel anklicken. Grüner Ring erscheint. Dort anhalten, I drücken: Die anderen bekommen die Einladung und den Ring, J bringt sie hin. Rennen startet, kein Geld.
+- [ ] LAN: Nach einem Rennen stehen die Zeiten auch auf den anderen PCs in der Bestenliste (B).
 - [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung

@@ -18,6 +18,7 @@ const Veh = preload("res://vehicles.gd")
 const Sound = preload("res://sound.gd")
 const LinesScript = preload("res://lines.gd")
 const Terrain = preload("res://terrain.gd")
+const Records = preload("res://records.gd")
 
 const MAX_LIFE := 100.0
 const STOP_RADIUS := 12.0
@@ -104,6 +105,11 @@ var invite_after := -1.0     # Bots: nach so vielen Sekunden alle einladen
 var auto_accept := false     # Bots: Einladungen sofort annehmen
 var map_dirty := true
 var map_drag := false
+var map_edit := 0               # Etappe 28: eigenes Rennen auf der Karte. 0 aus, 1 Start wählen, 2 Ziel wählen
+var map_edit_start := Vector2.ZERO
+var map_press := Vector2.ZERO
+var board_open := false         # Taste B: Bestenlisten
+var board_label: Label
 var big_map := false
 var chat_open := false
 var chat_lines: Array = []
@@ -251,6 +257,8 @@ func _ready() -> void:
 	_bind("race_invite", [KEY_I])
 	_bind("race_accept", [KEY_J])
 	_bind("race_ai", [KEY_K])
+	_bind("board", [KEY_B])
+	_bind("map_new_race", [KEY_N])
 	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
 	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 
@@ -489,6 +497,8 @@ func _parse_args() -> void:
 			force_turbo_fx = true
 		elif s == "--test-linien":
 			fm_test = "lines_start"
+		elif s == "--test-bestenliste":
+			fm_test = "board_start"
 		elif s == "--test-drift":
 			Terrain.flat = true
 			fm_test = "drift_start"
@@ -803,6 +813,10 @@ func _build_hud() -> void:
 	_anchor(player_list, 0.5, 0.5, 0.5, 0.5, -260, -200, 260, 200)
 	player_list.add_theme_stylebox_override("normal", _sb(PANEL_BG, 12, 18))
 	player_list.visible = false
+	board_label = _label(ui, 16)
+	_anchor(board_label, 0.5, 0.5, 0.5, 0.5, -330, -260, 330, 260)
+	board_label.add_theme_stylebox_override("normal", _sb(PANEL_BG, 12, 18))
+	board_label.visible = false
 
 	# Große Karte
 	big_root = Control.new()
@@ -942,7 +956,8 @@ func _tutorial_text() -> String:
 		+ "W / S oder Pfeile: Gas und Bremse (S im Stand: rückwärts)\n"
 		+ "A / D oder Pfeile: lenken. Im Schritttempo dreht der Bus auf der Stelle.\n"
 		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
-		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren\n"
+		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren   B: Bestenlisten\n"
+		+ "Eigenes Rennen: große Karte (M), dann N, Start und Ziel anklicken. Es entsteht ein grüner Ring (ohne Geld, nur Bestzeit).\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
@@ -1815,6 +1830,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_reset_bus()
 	elif event.is_action_pressed("chat") and state == ST_ROUND and lan:
 		_open_chat()
+	elif event.is_action_pressed("map_new_race") and big_map and state == ST_ROUND:
+		if map_edit > 0:
+			map_edit = 0
+			toast("Eigenes Rennen abgebrochen.")
+		elif race.is_racing():
+			toast("Während des Rennens geht das nicht.")
+		else:
+			map_edit = 1
+			toast("Eigenes Rennen: auf der Karte den Start anklicken.")
+		map_dirty = true
+	elif event.is_action_pressed("board") and (state == ST_ROUND or board_open):
+		board_open = not board_open
+		if board_open:
+			_fill_board()
+		board_label.visible = board_open
 	elif event.is_action_pressed("players") and lan:
 		list_open = not list_open
 	elif event.is_action_pressed("camera") and state == ST_ROUND:
@@ -1910,6 +1940,10 @@ func _on_map_input(ev: InputEvent) -> void:
 			_map_zoom(1.18, local)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			map_drag = mb.pressed
+			if mb.pressed:
+				map_press = mb.position
+			elif map_edit > 0 and mb.position.distance_to(map_press) < 6.0:
+				_map_edit_click(_map_unproject(local))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			map_center = Vector2(bus.global_position.x, bus.global_position.z)
 			map_dirty = true
@@ -1917,6 +1951,55 @@ func _on_map_input(ev: InputEvent) -> void:
 		var mm: InputEventMouseMotion = ev
 		map_center -= mm.relative * map_size / maxf(1.0, big_rect.size.x)
 		map_dirty = true
+
+
+## Eigenes Rennen: Klick auf die Karte setzt Start, dann Ziel (Etappe 28)
+func _map_edit_click(p: Vector2) -> void:
+	if map_edit == 1:
+		map_edit_start = p
+		map_edit = 2
+		toast("Start gesetzt. Jetzt das Ziel anklicken.")
+	elif map_edit == 2:
+		map_edit = 0
+		var sname: String = city.street_at(Vector3(map_edit_start.x, 0.0, map_edit_start.y))
+		var fname: String = city.street_at(Vector3(p.x, 0.0, p.y))
+		if sname == "":
+			sname = "Start"
+		if fname == "":
+			fname = "Ziel"
+		var fid: int = race.add_custom(map_edit_start, p, sname, fname, true)
+		if fid > 0:
+			toast("Eigenes Rennen angelegt: %s → %s (%.1f km). Grüner Ring auf der Karte. Dort anhalten, I lädt alle ein." % [sname, fname, race.route_length(fid) / 1000.0])
+	map_dirty = true
+
+
+## Taste B: Bestenlisten anzeigen
+func _fill_board() -> void:
+	var t := "BESTENLISTEN  (B schließt)\n\nRennen (Zeit)\n"
+	var any := false
+	for fd in race.fields:
+		var lst: Array = Records.top("race", race.rkey(int(fd["id"])))
+		if lst.is_empty():
+			continue
+		any = true
+		t += "%s\n" % str(fd["name"])
+		for i in range(mini(3, lst.size())):
+			var e: Dictionary = lst[i]
+			t += "   %d. %s  %s  (%s)\n" % [i + 1, Records.fmt_time(float(e["t"])), str(e["name"]), str(e.get("date", ""))]
+	if not any:
+		t += "   noch keine Einträge\n"
+	t += "\nLinien (Punkte aus Zeit und Sicherheit)\n"
+	var anyl := false
+	for key in Records.top_keys("line"):
+		var ll: Array = Records.top("line", key)
+		anyl = true
+		t += "%s\n" % key
+		for i in range(mini(3, ll.size())):
+			var e2: Dictionary = ll[i]
+			t += "   %d. %d Punkte  %s  %s, Sicherheit %d %%\n" % [i + 1, int(e2.get("score", 0)), str(e2["name"]), Records.fmt_time(float(e2["t"])), int(e2.get("safe", 0))]
+	if not anyl:
+		t += "   noch keine Einträge\n"
+	board_label.text = t
 
 
 func _map_zoom(f: float, local: Vector2) -> void:
@@ -1975,10 +2058,10 @@ func _draw_big() -> void:
 		var fp: Vector2 = _map_project(fd["pos"])
 		if not box.has_point(fp):
 			continue
-		var col: Color = Color(0.2, 0.75, 1.0) if int(fd["kind"]) == 1 else Color(1.0, 0.3, 0.2)
+		var col: Color = [Color(0.2, 0.75, 1.0), Color(1.0, 0.3, 0.2), Color(0.3, 0.95, 0.35)][clampi(int(fd["kind"]) - 1, 0, 2)]
 		c.draw_circle(fp, 7.0, col)
 		c.draw_arc(fp, 10.0, 0, TAU, 24, Color(1, 1, 1), 2.0)
-		var ftxt: String = ("Rennen → " if int(fd["kind"]) == 1 else "Illegal → ") + str(fd["finish_name"])
+		var ftxt: String = ["Rennen → ", "Illegal → ", "Eigenes → "][clampi(int(fd["kind"]) - 1, 0, 2)] + str(fd["finish_name"])
 		c.draw_string_outline(f, fp + Vector2(12, 5), ftxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
 		c.draw_string(f, fp + Vector2(12, 5), ftxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.lightened(0.45))
 	var fin: Vector2 = _map_project(race.finish)
@@ -2005,6 +2088,14 @@ func _draw_big() -> void:
 	var bpp: Vector2 = _map_project(bus.global_position)
 	_draw_player_arrow(c, bpp, bus.rotation.y, Color(1.0, 0.3, 0.2))
 	c.draw_string(f, bpp + Vector2(12, -8), "Du", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+	if map_edit > 0:
+		var et: String = "Eigenes Rennen: Start anklicken (N = abbrechen)" if map_edit == 1 else "Eigenes Rennen: Ziel anklicken (N = abbrechen)"
+		c.draw_string_outline(f, Vector2(16, 30), et, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.9))
+		c.draw_string(f, Vector2(16, 30), et, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.5, 1.0, 0.55))
+		if map_edit == 2:
+			var sv2: Vector2 = _map_project(Vector3(map_edit_start.x, 0, map_edit_start.y))
+			c.draw_circle(sv2, 8.0, Color(0.3, 0.95, 0.35))
+			c.draw_string(f, sv2 + Vector2(10, 5), "Start", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1))
 	# Maßstab
 	var step := 100.0
 	var px: float = step * c.size.x / map_size
@@ -2885,6 +2976,12 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit()
 		fm_test = ""
 		return
+	if fm_test == "board_start":
+		_start_round()
+		_board_test()
+		get_tree().quit()
+		fm_test = ""
+		return
 	if fm_test == "drift_start":
 		_start_round()
 		fm_cases = [["Drift trocken", 0.0, true, true], ["Drift nass", 1.0, true, true], ["Handbremse geradeaus", 0.0, true, false], ["Kurve ohne Leertaste trocken", 0.0, false, true], ["Kurve ohne Leertaste nass", 1.0, false, true]]
@@ -3330,6 +3427,51 @@ func _lenk_setup() -> void:
 	bus.speed = float(c[1]) / 3.6
 	Input.action_press("steer_left")
 	_fm_next("lenk_go")
+
+
+## --test-bestenliste: Bestenliste speichern, laden, schützen; eigenes Rennen anlegen (Etappe 28)
+func _board_test() -> void:
+	Records.file_override = "user://bestenliste_test.dat"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.file_override))
+	Records.loaded = false
+	var r1: int = Records.add("race", "F4", {"t": 140.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	var r2: int = Records.add("race", "F4", {"t": 131.5, "name": "Ben", "veh": 1, "date": "21.12.2026"})
+	var r3: int = Records.add("race", "F4", {"t": 150.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	var r4: int = Records.add("race", "F4", {"t": 129.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	print("BESTENLISTE Plätze: Anna 140 s → %d (soll 1), Ben 131,5 s → %d (soll 1), Anna 150 s → %d (soll 0, schlechter als ihr Eintrag), Anna 129 s → %d (soll 1)" % [r1, r2, r3, r4])
+	Records.loaded = false
+	var lst: Array = Records.top("race", "F4")
+	print("BESTENLISTE nach dem Neuladen: %d Einträge, 1. %s %s, 2. %s %s (soll Anna 2:09.0, Ben 2:11.5)" % [lst.size(), str(lst[0]["name"]), Records.fmt_time(float(lst[0]["t"])), str(lst[1]["name"]), Records.fmt_time(float(lst[1]["t"]))])
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(Records.file_override)
+	print("BESTENLISTE Datei nicht lesbar: \"Anna\" darin %s (soll false)" % str(raw.get_string_from_ascii().contains("Anna")))
+	raw[raw.size() - 2] = raw[raw.size() - 2] ^ 0x33
+	var fh := FileAccess.open(Records.file_override, FileAccess.WRITE)
+	fh.store_buffer(raw)
+	fh.close()
+	Records.loaded = false
+	print("BESTENLISTE veränderte Datei: Einträge danach %d (soll 0)" % Records.top("race", "F4").size())
+	var s1: int = Records.line_score(29.0 * 60.0, 16.3, 100.0)
+	var s2: int = Records.line_score(29.0 * 60.0, 16.3, 60.0)
+	var s3: int = Records.line_score(20.0 * 60.0, 16.3, 60.0)
+	print("BESTENLISTE Linienpunkte 63 (16,3 km): 29 min sicher %d, 29 min Sicherheit 60 %% %d, 20 min Sicherheit 60 %% %d" % [s1, s2, s3])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.file_override))
+	Records.file_override = ""
+	Records.loaded = false
+	# Eigenes Rennen: Postplatz → Großer Garten (Glacisstraße liegt zu nah: Fehler), Weg und Feld
+	var n0: int = race.fields.size()
+	var bad: int = race.add_custom(Vector2(-460.0, 116.0), Vector2(-300.0, 200.0), "A", "B", true)
+	var fid: int = race.add_custom(Vector2(-300.0, 300.0), Vector2(900.0, 1300.0), "Altmarkt-Süd", "Großer Garten", true)
+	var fd: Dictionary = race.field_of(fid)
+	print("RENNEN eigenes: zu kurz abgelehnt %s, angelegt Feld %d (Art %d), Felder %d → %d, Weg %.0f m, Schlüssel %s, gleiche Strecke noch einmal → Feld %d" % [
+		str(bad == 0), fid, int(fd.get("kind", 0)), n0, race.fields.size(), race.route_length(fid), race.rkey(fid),
+		race.add_custom(Vector2(-300.0, 300.0), Vector2(900.0, 1300.0), "x", "y", true)])
+	race.ai_auto = false
+	place_bus(fd["pos"], float(fd["yaw"]))
+	race.in_field = fid
+	race.my_field = fid
+	var ok_ai: bool = race.start_ai_wanted()
+	print("RENNEN eigenes gegen KI mit K: gestartet %s, Topf %d € (soll 0), Ziel %s" % [str(ok_ai), int(race.race.get("pot", -1)), race.finish_name])
+	race._end_race()
 
 
 func _drift_setup() -> void:

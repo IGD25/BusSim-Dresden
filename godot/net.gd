@@ -21,7 +21,7 @@ const MAX_PLAYERS := 12
 const STATE_RATE := 1.0 / 15.0
 const INTERP_DELAY := 120.0      # ms: Fremde Busse werden mit dieser Verzögerung gezeigt (glatt)
 
-enum { HELLO = 1, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE }
+enum { HELLO = 1, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD }
 
 signal joined(token: int, pname: String)
 signal left(token: int, pname: String)
