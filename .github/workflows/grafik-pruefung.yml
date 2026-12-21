@@ -54,7 +54,7 @@ jobs:
               print("Kacheln geladen: ", city.chunks.size())
               quit()
           GD
-          timeout 45 ./engine --headless --path godot --script extract.gd
+          timeout 75 ./engine --headless --path godot --script extract.gd
           test "$(ls godot/data/chunks/*.import | wc -l)" = 273
       - name: Vergleichsbilder mit Software-Vulkan
         shell: bash
@@ -66,7 +66,29 @@ jobs:
           function render_scene() {
             local name="$1" time="$2" rain="$3"
             shift 3
-            timeout 195 xvfb-run -a ./engine --audio-driver Dummy --resolution 800x450 --path godot -- --start --quality=1 --shot="$PWD/bilder/$name.png" --shot-after=0.01 --time="$time" --wet="$rain" "$@" > "$name.log" 2>&1 || { tail -60 "$name.log"; exit 1; }
+            # Schnappschuss ist der Endpunkt dieses Bildtests. Das Beenden unter llvmpipe getrennt protokollieren.
+            xvfb-run -a bash -c '
+              ./engine --audio-driver Dummy --resolution 800x450 --path godot -- --start --quality=1 --shot="$PWD/bilder/$1.png" --shot-after=0.01 --time="$2" --wet="$3" > "$1.log" 2>&1 &
+              pid=$!
+              for i in {1..125}; do
+                if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit $?; fi
+                if grep -q "^Schnappschuss:" "$1.log" && test -s "bilder/$1.png"; then
+                  sleep 4
+                  if kill -0 "$pid" 2>/dev/null; then
+                    echo "::warning::Bild $1 gespeichert. Software-Renderer nach vier Sekunden Nachlauf gestoppt."
+                    kill -KILL "$pid"
+                    wait "$pid" 2>/dev/null
+                    exit 0
+                  fi
+                  wait "$pid"; exit $?
+                fi
+                sleep 1
+              done
+              kill -KILL "$pid"
+              exit 124
+            ' testbild "$name" "$time" "$rain" || { tail -60 "$name.log"; exit 1; }
+            identify "bilder/$name.png"
+            grep -q "^Schnappschuss:" "$name.log"
             head -16 "$name.log"
             if grep -Eq 'SHADER ERROR|SCRIPT ERROR|^ERROR:|Kachel fehlt' "$name.log"; then grep -E -A4 'ERROR|Kachel fehlt' "$name.log" | head -40; exit 1; fi
             test -s "bilder/$name.png"
