@@ -202,6 +202,7 @@ var drift_rec: Dictionary = {}   # --test-drift: Messwerte
 var arg_save_dir := ""       # --speicher=ORDNER: anderer Ordner für den Spielstand
 var arg_field := 1
 var arg_quit := 0.0
+var closing := false
 var stats_every := 0.0
 var stats_t := 0.0
 var run_t := 0.0
@@ -589,7 +590,7 @@ func _take_shot() -> void:
 	print("Bild: %d Draw Calls, %.2f Mio. Dreiecke, Grafikspeicher %.0f MB" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1.0e6])
 	print("Schnappschuss: Geld %d €, Haltestellen %d, Leben %d, Tempo %.1f m/s, Pos (%.0f, %.0f)" % [int(money), stops_done, int(bus.life), bus.speed, bus.position.x, bus.position.z])
-	get_tree().quit()
+	_finish_game()
 
 
 ## Konto ------------------------------------------------------------------------
@@ -1703,9 +1704,28 @@ func _close_tut() -> void:
 
 
 func _quit() -> void:
+	if closing:
+		return
 	save_now()
 	net.stop()
-	get_tree().quit()
+	_finish_game()
+
+
+## Die Audioausgabe läuft unabhängig vom Spieltakt. Erst die Wiedergabe beenden
+## und dem Mixer Zeit für die Freigabe geben, dann die Szene abbauen.
+func _finish_game(exit_code: int = 0) -> void:
+	if closing:
+		return
+	closing = true
+	set_process(false)
+	set_physics_process(false)
+	set_process_input(false)
+	snd.shutdown()
+	var tree := get_tree()
+	var deadline := Time.get_ticks_msec() + 120
+	while Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	tree.quit(exit_code)
 
 
 func _start_round() -> void:
@@ -2884,7 +2904,7 @@ func _bot_start() -> void:
 	var err: String = net.start(nm, Skins.pack(Skins.LIST[randi() % Skins.LIST.size()]))
 	if err != "":
 		print("BOT Fehler: ", err)
-		get_tree().quit()
+		_finish_game()
 		return
 	lan = true
 	state = ST_ROUND
@@ -2940,7 +2960,7 @@ func _bot_update(dt: float) -> void:
 			print("BOT %s verlässt das Spiel mitten im Rennen (Rennhost: %s)" % [net.my_name, str(am_host)])
 			_stats_print()
 			net.stop()
-			get_tree().quit()
+			_finish_game()
 			bot_drv = null
 			return
 	if race.state == race.COUNT or race.state == race.SYNC:
@@ -2958,7 +2978,7 @@ func _stats(dt: float) -> void:
 	if arg_quit > 0.0 and run_t >= arg_quit:
 		_stats_print()
 		net.stop()
-		get_tree().quit()
+		_finish_game()
 		arg_quit = 0.0
 		return
 	if stats_every <= 0.0:
@@ -2998,7 +3018,7 @@ func _physics_process(dt: float) -> void:
 	if fm_test == "traffic_start":
 		fm_test = ""
 		var test := preload("res://test_traffic.gd").new()
-		get_tree().quit(test.run(self))
+		_finish_game(test.run(self))
 		return
 	if fm_test == "dmg_start":
 		_start_round()
@@ -3059,7 +3079,7 @@ func _physics_process(dt: float) -> void:
 			var gap: float = drv.pos.distance_to(Vector2(fin.x, fin.z))
 			print("RENNFELD %d %-45s Abstand zum Wunschpunkt %4.0f m, Weg %5.0f m (Luftlinie %5.0f m), Suche %4d ms, KI %3.0f s, Abstand KI-Ziel %3.0f m, nächstes Ziel %4.0f m" % [
 				int(fd["id"]), str(fd["name"]), Vector2(fp.x, fp.z).distance_to(hint), plen, Vector2(fp.x, fp.z).distance_to(Vector2(fin.x, fin.z)), ms, float(steps) / 60.0, gap, near_fin])
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	if fm_test == "sweet_start":
@@ -3071,7 +3091,7 @@ func _physics_process(dt: float) -> void:
 	if fm_test == "slope_start":
 		_start_round()
 		_slope_test()
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	if fm_test == "komf_start":
@@ -3084,7 +3104,7 @@ func _physics_process(dt: float) -> void:
 	if fm_test == "board_start":
 		_start_round()
 		_board_test()
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	if fm_test == "drift_start":
@@ -3108,7 +3128,7 @@ func _physics_process(dt: float) -> void:
 		print("LINIEN geladen: %d Linien, %d Richtungen" % [lines.lines.size(), lines.all_dirs().size()])
 		for pr in lines.all_dirs():
 			print(_sim_line(int(pr[0]), int(pr[1])))
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	if fm_test == "rflame_start":
@@ -3131,7 +3151,7 @@ func _physics_process(dt: float) -> void:
 			net.update_remotes(1.0 / 60.0)
 		print("NETZ-FLAMMEN Mitspieler mit Nitro: Flammen sichtbar %s (Länge %.2f); 1 s nach Nitro-Ende: sichtbar %s" % [str(on1), len1, str(fm["flames"].visible)])
 		net.players.erase(tok)
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	if fm_test == "nitro_start":
@@ -3220,7 +3240,7 @@ func _physics_process(dt: float) -> void:
 			DirAccess.remove_absolute(dp)
 		Account.old_path = "user://spielstand.dat"
 		Account.path = "user://konto_test.dat"
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 		return
 	fm_t += dt
@@ -3280,7 +3300,7 @@ func _physics_process(dt: float) -> void:
 		print("LENKSPERRE Frontaufprall: Lenkwinkel nach 0,5 s %.2f (soll 0), Sperre noch %.1f s, Lenkfaktor %.2f" % [bus.steer, bus.steer_lock, bus.steer_factor()])
 		Input.action_release("steer_left")
 		bus.repair_all()
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 	elif fm_test == "geld_go" and fm_t >= 10.0:
 		var gain: float = money - fm_money0
@@ -3299,7 +3319,7 @@ func _physics_process(dt: float) -> void:
 		var m1: float = money
 		_garage_action()
 		print("SKIN Kauf ohne genug Geld (Goldstück 8000 €): Geld bleibt %.0f (vorher %.0f), aktiv %s" % [money, m1, str(acc["skin"])])
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 	elif fm_test == "sweet_go":
 		if fm_t >= 5.0:
@@ -3310,7 +3330,7 @@ func _physics_process(dt: float) -> void:
 			Input.action_release("gas")
 			fm_case += 1
 			if fm_case >= fm_cases.size():
-				get_tree().quit()
+				_finish_game()
 				fm_test = ""
 			else:
 				_sweet_setup()
@@ -3350,7 +3370,7 @@ func _physics_process(dt: float) -> void:
 				clean = false
 				var pu: float = _stop_pay(5)
 				print("FAHRGÄSTE Bezahlung mit 5 Einsteigern: Komfort 100 %% %d €, Komfort 50 %% %d €, nach Unfall %d €" % [int(p100), int(p50), int(pu)])
-				get_tree().quit()
+				_finish_game()
 				fm_test = ""
 			else:
 				_komf_setup()
@@ -3375,7 +3395,7 @@ func _physics_process(dt: float) -> void:
 			fm_case += 1
 			if fm_case >= fm_cases.size():
 				bus.wet = 0.0
-				get_tree().quit()
+				_finish_game()
 				fm_test = ""
 			else:
 				_drift_setup()
@@ -3394,7 +3414,7 @@ func _physics_process(dt: float) -> void:
 			fm_case += 1
 			if fm_case >= fm_cases.size():
 				bus.set_handling(1)
-				get_tree().quit()
+				_finish_game()
 				fm_test = ""
 			else:
 				_lenk_setup()
@@ -3426,14 +3446,14 @@ func _physics_process(dt: float) -> void:
 		if bus.speed <= 0.5:
 			print("HANDBREMSE Stillstand aus 150 km/h nach %.0f m (Rechnung 9 m/s²: ca. 97 m)" % fm_dist)
 			Input.action_release("handbrake")
-			get_tree().quit()
+			_finish_game()
 			fm_test = ""
 	elif fm_test == "curve" and fm_t >= 3.0:
 		var yaw: float = (bus.rotation.y - fm_rot0) / fm_t
 		var radius: float = absf(bus.speed) / maxf(absf(yaw), 0.0001)
 		print("FAHRMODELL Kurve links bei 50 km/h, 3 s: Tempo %.1f m/s, Radius ca. %.0f m, max. Querbeschleunigung %.2f m/s² (Grenze %.1f), Wankwinkel %.1f° (negativ = links hoch)" % [bus.speed, radius, fm_max_lat, bus.a_lat_max, rad_to_deg(bus.model_root.rotation.z)])
 		Input.action_release("steer_left")
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 	elif fm_test.begins_with("kam_"):
 		_kam_step()
@@ -3447,7 +3467,7 @@ func _physics_process(dt: float) -> void:
 		if true:
 			var gap: float = bot_drv.pos.distance_to(Vector2(race.finish.x, race.finish.z))
 			print("KI-FAHRT zum Ziel: %.0f s, Abstand zum Ziel am Ende %.0f m" % [fm_t, gap])
-			get_tree().quit()
+			_finish_game()
 			fm_test = ""
 
 
@@ -3514,7 +3534,7 @@ func _kam_step() -> void:
 	elif fm_test == "kam_pause" and fm_t >= 0.3:
 		print("KAMERA rechte Maus im Pausenmenü: Umschauen %s (soll false)" % str(look_drag))
 		_fake_mouse(MOUSE_BUTTON_RIGHT, false)
-		get_tree().quit()
+		_finish_game()
 		fm_test = ""
 
 
@@ -3675,7 +3695,7 @@ func _bench(dt: float) -> void:
 		bench_min_fps = minf(bench_min_fps, 1.0 / dt)
 	if bench_t >= bench_s:
 		print("BENCH: %.0f s, %d Frames, Ø %.1f FPS, min %.1f FPS, längste Frame-Zeit %.1f ms" % [bench_t, bench_frames, bench_frames / bench_t, bench_min_fps, bench_max_dt * 1000.0])
-		get_tree().quit()
+		_finish_game()
 		bench_s = 0.0
 
 

@@ -8,6 +8,8 @@ Stand 21.12.2026 · Version 30 · Dresdner Gebäude
 
 Plan für die Spielmechanik mit Kjell abgestimmt: Etappen 25 bis 33 (Abschnitt „Plan Spielmechanik“). Bestenlisten für Rennen und Linien kommen dazu, Verkehrsregeln mit Bonus sind gestrichen.
 
+- Beim Schließen werden laufende Töne und der Generator für das Motorgeräusch vor dem Szenenwechsel freigegeben.
+
 Version 29 · Grafik und Wetter
 
 - Der Abendhimmel hat eine warme Sonnenseite und eine kühlere Gegenseite. Bei Regen schwächt die Wolkendecke das direkte Licht ab. Wolken und Dunst folgen der Tageszeit. Bei Nacht hellt indirektes Stadtlicht den Bus und die Straßenränder auf.

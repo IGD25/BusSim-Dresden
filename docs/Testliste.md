@@ -9,6 +9,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 ## 1. Start und Menü
 
 - [ ] Das ZIP entpacken, dann die EXE starten (nicht direkt aus dem ZIP-Fenster).
+- [ ] Mehrmals mit Motorgeräusch bei trockenem Wetter und Regen starten und über das Menü oder das Fenster schließen. Der Prozess soll ohne Fehlermeldung enden.
 - [ ] Windows-Warnung „geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“.
 - [ ] Hauptmenü erscheint: Name, Allein fahren, Im LAN fahren, Garage, Einstellungen, Anleitung, Beenden.
 - [ ] Den Namen ändern, Spiel beenden, neu starten: Der Name ist noch da.
