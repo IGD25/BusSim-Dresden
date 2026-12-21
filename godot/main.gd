@@ -1036,7 +1036,7 @@ func _tutorial_text() -> String:
 		+ "Unter Einstellungen kannst du KI-Autos und Fußgänger getrennt regeln. Achte auf Zebrastreifen. Bei Kontakt mit Fußgängern bleiben Geld und Haltestellenbonus erhalten.\n"
 		+ "Das Geld wird auf deinem PC gespeichert und bleibt zwischen den Fahrten erhalten.\n\n"
 		+ "BUSLINIEN\n"
-		+ "Mit L wählst du eine echte Dresdner Linie (61, 63, 85 oder 62) und eine Richtung. Der Bus steht dann an der Endhaltestelle.\n"
+		+ "Mit L wählst du eine echte Dresdner Linie (61, 63, 85, 62 oder 66) und eine Richtung. Der Bus steht dann an der Endhaltestelle.\n"
 		+ "Fahr die Halte der Reihe nach an, die Karte zeigt den Weg. Jeder Halt bringt Geld wie oben, die ganze Linie bis zur Endhaltestelle +%d € Bonus.\n" % int(ECON.LINE_BONUS)
 		+ "Danach geht es automatisch in Gegenrichtung weiter. Ein ausgelassener Halt bringt nichts, du kannst aber einfach weiterfahren. R setzt dich an den letzten Halt zurück.\n\n"
 		+ "SCHADEN UND WERKSTATT\n"
@@ -2402,7 +2402,8 @@ func _build_lines_panel() -> Control:
 		var b := Button.new()
 		b.text = lines.label(int(pr[0]), int(pr[1]))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 34)
+		b.custom_minimum_size = Vector2(0, 30)
+		b.add_theme_font_size_override("font_size", 16)   # 5 Linien mit 10 Richtungen passen so auch bei 720 Pixeln Höhe
 		b.add_theme_color_override("font_color", lines.color(int(pr[0])).lightened(0.35))
 		b.pressed.connect(_start_line.bind(int(pr[0]), int(pr[1])))
 		vb.add_child(b)

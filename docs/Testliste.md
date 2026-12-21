@@ -126,7 +126,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 
 ## 8. Buslinien
 
-- [ ] L öffnet „Buslinie wählen“: 61, 63, 85 und 62 in beiden Richtungen, „Freie Fahrt“, „Zurück“. Alles passt auf den Bildschirm.
+- [ ] L öffnet „Buslinie wählen“: 61, 63, 85, 62 und 66 in beiden Richtungen, „Freie Fahrt“, „Zurück“. Alles passt auf den Bildschirm.
 - [ ] Linie 63 Tharandter Straße → Körnerplatz: Start an der Tharandter Straße, Anzeige „63  Körnerplatz“, oben links der nächste Halt.
 - [ ] Mini-Karte und große Karte zeigen den Linienweg. Am Halt 2 s halten: Gong, „+150 €  (Halt 2/39)“.
 - [ ] Einen Halt auslassen und am nächsten halten: Zählt trotzdem.

@@ -19,6 +19,9 @@ LINES = [
     {"ref": "63", "color": "#e0457b", "dirs": [(593666, None, "Körnerplatz"), (611113, "Körnerplatz", None)]},
     {"ref": "85", "color": "#3a9ad9", "dirs": [(356156, None, None), (4575211, None, None)]},
     {"ref": "62", "color": "#f2a33a", "dirs": [(721888, None, None), (721890, None, None)]},
+    # 66 (Etappe 32): nur der Teil auf der Karte, Mockritz – Strehlener Platz (BSZ ET) – Marie-Wittich-Straße.
+    # Weiter nach Prohlis und Nickern liegt außerhalb der Karte.
+    {"ref": "66", "color": "#9b59d0", "dirs": [(4433295, None, "Marie-Wittich-Straße"), (4433531, "Marie-Wittich-Straße", None)]},
 ]
 
 d = json.load(open(RAW))

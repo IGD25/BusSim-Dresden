@@ -3,7 +3,7 @@
 ## Projekt
 
 - Klassenprojekt von Kjell (DuBAS Dresden, Ausbildung Fachinformatiker Anwendungsentwicklung). Ziel: Spaß im Unterricht, kein Produkt.
-- Bus-Simulator im echten Dresden, gebaut aus OpenStreetMap-Daten. Freie Fahrt, echte Buslinien (61, 63, 85, 62), Rennen, LAN bis 12 Spieler.
+- Bus-Simulator im echten Dresden, gebaut aus OpenStreetMap-Daten. Freie Fahrt, echte Buslinien (61, 63, 85, 62, 66), Rennen, LAN bis 12 Spieler.
 - Engine: **Godot 4.6.2**, GDScript. Renderer Forward+, automatischer Rückfall auf OpenGL 3.
 - Die Stadtgeometrie wird mit Python aus OSM erzeugt (`tools/osm`). Die Dateien in `godot/data` nicht von Hand bearbeiten.
 - Stand und Planung: `docs/Agenda.md`. Was Kjell testen soll: `docs/Testliste.md`. Für die Schule: `docs/Anleitung_Lehrkraft.md`.

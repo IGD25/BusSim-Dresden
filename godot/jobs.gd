@@ -2,15 +2,16 @@ extends RefCounted
 ## Aufträge (Etappe 32): Schüler des Beruflichen Schulzentrums für Elektrotechnik (BSZ ET,
 ## Strehlener Platz 2) abholen und wegbringen. Taste O nimmt den nächsten Auftrag an.
 ## Abwechselnd: morgens Schüler an einem Halt abholen und zum BSZ ET bringen, nachmittags am BSZ ET
-## abholen und nach Hause bringen. Die Ziele liegen ungefähr am Weg der Linie 66 durch Strehlen und
-## die Südvorstadt (Vorschlag; der echte Linienweg der 66 fehlt noch im Kartenausschnitt).
+## abholen und nach Hause bringen. Die Ziele sind Halte der Linie 66 (Mockritz – Südhöhe – Hauptbahnhof –
+## Strehlener Platz – Marie-Wittich-Straße, der Teil auf der Karte).
 ## Bezahlung: Grundbetrag plus je Schüler, pünktlich mit Bonus nach Komfort, zu spät die Hälfte.
 
 const AI = preload("res://ai_driver.gd")
 const SCHOOL := "Strehlener Platz"
 const SCHOOL_NAME := "BSZ Elektrotechnik"
-const PLACES := ["Hauptbahnhof", "Wasaplatz", "Zellescher Weg", "S-Bahnhof Strehlen", "Mockritz", "Lennéplatz",
-	"Pirnaischer Platz", "Gret-Palucca-Straße", "Querallee", "Postplatz"]
+const PLACES := ["Mockritz", "Campingplatz Mockritz", "Südhöhe", "Mommsenstraße", "Technische Universität (Fritz-Foerster-Platz)",
+	"Reichenbachstraße (Studentenwerk)", "Hauptbahnhof", "Gret-Palucca-Straße", "Uhlandstraße", "Weberplatz",
+	"Caspar-David-Friedrich-Straße", "Corinthstraße", "Spitzwegstraße", "Marie-Wittich-Straße"]
 const BASE_PAY := 200.0
 const PER_PUPIL := 8.0
 const ON_TIME := 150.0          # Bonus bei Pünktlichkeit, mal Komfort
