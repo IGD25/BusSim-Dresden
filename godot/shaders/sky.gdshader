@@ -10,6 +10,8 @@ uniform vec3 cloud_shade : source_color = vec3(0.55, 0.6, 0.68);
 uniform float cloud_cover = 0.5;
 uniform vec2 cloud_offset = vec2(0.0);
 uniform float night = 0.0;
+uniform float overcast = 0.0;
+uniform float dusk = 0.0;
 uniform float sun_size = 0.9997;
 
 float hash12(vec2 p) {
@@ -42,30 +44,36 @@ void sky() {
 	float h = d.y;
 	vec3 col = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.5));
 	col = mix(col, ground_col, (1.0 - smoothstep(-0.08, 0.0, h)));
-	float sd = dot(d, LIGHT0_DIRECTION);
-	// Sonnenhof und Scheibe
-	col += sun_col * pow(max(sd, 0.0), 8.0) * 0.35 * (1.0 - night);
-	col += sun_col * pow(max(sd, 0.0), 200.0) * 1.2 * (1.0 - night);
+	float sd = clamp(dot(d, LIGHT0_DIRECTION), 0.0, 1.0);
+	float clear = 1.0 - overcast;
+	float sunlight = clear * (1.0 - night);
+	// Gegenüber der Abendsonne bleibt der Himmel kühl. Der Horizont glüht nur in Sonnenrichtung.
+	float band = 1.0 - smoothstep(0.0, 0.48, abs(h));
+	col = mix(col, vec3(0.27, 0.24, 0.38), dusk * band * (1.0 - sd) * clear);
+	col += sun_col * sunlight * (0.25 * pow(sd, 8.0) + 1.1 * pow(sd, 180.0));
+	col += vec3(1.0, 0.36, 0.10) * band * dusk * sunlight * pow(sd, 3.0);
 	if (!AT_CUBEMAP_PASS) {
-		col += sun_col * smoothstep(sun_size, sun_size + 0.0002, sd) * 25.0 * (1.0 - night * 0.97);
+		float disk = smoothstep(sun_size, sun_size + 0.0002, sd);
+		col += sun_col * disk * clear * mix(22.0, 0.7, night);
 	}
-	// Sterne
 	if (night > 0.01 && h > 0.0) {
 		vec2 sp = d.xz / (h + 0.3) * 220.0;
 		float st = step(0.997, hash12(floor(sp)));
-		col += vec3(0.9, 0.92, 1.0) * st * night * smoothstep(0.0, 0.3, h) * 1.5;
+		col += vec3(0.9, 0.92, 1.0) * st * night * clear * smoothstep(0.0, 0.3, h);
 	}
-	// Wolken auf einer Ebene über der Stadt
+	// Zwei Abtastungen wie bisher. Die Differenz beleuchtet die sonnenzugewandten Ränder.
 	if (h > 0.0) {
-		vec2 uv = d.xz / (h + 0.06) * 1.4 + cloud_offset;
-		float c = fbm(uv * 0.7);
-		float cov = smoothstep(1.0 - cloud_cover, 1.0 - cloud_cover + 0.25, c);
-		float c2 = fbm(uv * 0.7 + LIGHT0_DIRECTION.xz * 0.08);
-		float shade = clamp((c - c2) * 4.0 + 0.6, 0.0, 1.0);
+		vec2 uv = (d.xz / (h + 0.08) * vec2(1.65, 2.3) + cloud_offset) * 0.7;
+		float c = fbm(uv);
+		float edge = 1.0 - cloud_cover;
+		float cov = smoothstep(edge, edge + 0.19, c);
+		float c2 = fbm(uv + LIGHT0_DIRECTION.xz * 0.10);
+		float shade = clamp((c - c2) * 4.0 + 0.68 - 0.35 * c, 0.0, 1.0);
 		vec3 cc = mix(cloud_shade, cloud_lit, shade);
-		cc += sun_col * pow(max(sd, 0.0), 6.0) * 0.4;
-		float fade = smoothstep(0.0, 0.12, h);
-		col = mix(col, cc, cov * fade * 0.92);
+		cc = mix(cc, mix(zenith, horizon, shade * 0.86), overcast * 0.92);
+		float rim = cov * (1.0 - cov) * 4.0;
+		cc += sun_col * sunlight * pow(sd, 5.0) * (0.28 + 0.85 * rim);
+		col = mix(col, cc, cov * smoothstep(0.0, 0.11, h) * 0.97);
 	}
 	COLOR = col;
 }

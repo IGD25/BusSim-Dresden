@@ -53,11 +53,11 @@ func setup(parent: Node3D) -> void:
 	env.fog_aerial_perspective = 0.7
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.38
+	env.glow_bloom = 0.015
 	env.glow_hdr_threshold = 1.2
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
+	env.adjustment_saturation = 1.03
 	env.adjustment_contrast = 1.05
 	world_env.environment = env
 	parent.add_child(world_env)
@@ -127,7 +127,7 @@ func setup(parent: Node3D) -> void:
 		var l := OmniLight3D.new()
 		l.omni_range = 22.0
 		l.omni_attenuation = 1.4
-		l.light_color = Color(1.0, 0.78, 0.5)
+		l.light_color = Color(1.0, 0.79, 0.58)
 		l.light_energy = 0.0
 		l.shadow_enabled = false
 		l.visible = false
@@ -146,7 +146,7 @@ func apply_quality(q: int, vp: Viewport) -> void:
 		RenderingServer.SHADOW_QUALITY_SOFT_ULTRA][quality])
 	sun.shadow_enabled = quality >= 1
 	sun.directional_shadow_max_distance = [100.0, 160.0, 320.0, 520.0, 900.0][quality]
-	sun.directional_shadow_blend_splits = mx
+	sun.directional_shadow_blend_splits = quality >= 2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	env.ssao_enabled = quality >= 2
 	env.ssao_radius = 1.2
@@ -172,7 +172,7 @@ func apply_quality(q: int, vp: Viewport) -> void:
 	(env.sky as Sky).radiance_size = Sky.RADIANCE_SIZE_256 if mx else Sky.RADIANCE_SIZE_128
 	env.ssr_fade_out = 1.6
 	env.volumetric_fog_enabled = quality >= 3
-	env.volumetric_fog_density = 0.0015 if mx else 0.004   # Maximal: klarere Fernsicht
+	_update_haze()
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_anisotropy = 0.6
 	env.glow_enabled = quality >= 1
@@ -192,6 +192,12 @@ func apply_quality(q: int, vp: Viewport) -> void:
 
 func _light_count() -> int:
 	return STREET_LIGHTS_MAX if quality >= 4 else STREET_LIGHTS
+
+
+# Im Trockenen bleiben auch auf Ultra die Häuser in der Ferne klar.
+func _update_haze() -> void:
+	env.volumetric_fog_density = lerpf(0.0007, 0.0024, wetness)
+	env.fog_density = lerpf(0.00028, 0.00105, wetness)
 
 
 func set_time_mode(m: int) -> void:
@@ -222,23 +228,23 @@ func _apply_time(t: float) -> void:
 	var elev: float = sin((t - 0.25) * TAU) * 52.0           # Grad über dem Horizont
 	var az: float = 90.0 + t * 360.0
 	var day: float = clampf((elev + 4.0) / 14.0, 0.0, 1.0)    # 0 Nacht, 1 Tag
-	var golden: float = clampf(1.0 - absf(elev - 6.0) / 14.0, 0.0, 1.0) * day
+	var golden := (1.0 - smoothstep(0.0, 16.0, absf(elev - 6.0))) * day
 	night = 1.0 - day
 	if elev > -4.0:
 		sun.rotation_degrees = Vector3(-maxf(elev, 3.0), az, 0.0)
 		sun.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.6, 0.32), golden)
-		sun.light_energy = lerpf(0.25, 1.7, day) * (1.0 - wetness * 0.45)
+		sun.light_energy = lerpf(0.25, 1.85, day) * (1.0 - wetness * 0.72)
 	else:
 		# Mond
 		sun.rotation_degrees = Vector3(-38.0, az + 180.0, 0.0)
 		sun.light_color = Color(0.55, 0.66, 1.0)
-		sun.light_energy = 0.32
-	var zen_day := Color(0.2, 0.4, 0.78)
-	var hor_day := Color(0.66, 0.77, 0.9)
-	var zen_gold := Color(0.24, 0.32, 0.6)
-	var hor_gold := Color(0.98, 0.62, 0.38)
+		sun.light_energy = 0.32 * (1.0 - 0.55 * wetness)
+	var zen_day := Color(0.15, 0.38, 0.70)
+	var hor_day := Color(0.76, 0.85, 0.92)
+	var zen_gold := Color(0.17, 0.23, 0.49)
+	var hor_gold := Color(1.0, 0.61, 0.34)
 	var zen_night := Color(0.015, 0.025, 0.06)
-	var hor_night := Color(0.06, 0.085, 0.14)
+	var hor_night := Color(0.145, 0.17, 0.25)
 	var zen: Color = zen_night.lerp(zen_day.lerp(zen_gold, golden), day)
 	var hor: Color = hor_night.lerp(hor_day.lerp(hor_gold, golden), day)
 	if wetness > 0.0:
@@ -250,13 +256,15 @@ func _apply_time(t: float) -> void:
 	sky_mat.set_shader_parameter("ground_col", hor * 0.45)
 	sky_mat.set_shader_parameter("sun_col", sun.light_color)
 	sky_mat.set_shader_parameter("night", night)
-	sky_mat.set_shader_parameter("cloud_cover", lerpf(0.45, 0.95, wetness))
+	sky_mat.set_shader_parameter("cloud_cover", lerpf(0.51, 0.93, wetness))
+	sky_mat.set_shader_parameter("overcast", wetness)
+	sky_mat.set_shader_parameter("dusk", golden)
 	sky_mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.7, 0.5), golden) * lerpf(0.08, 1.0, day))
 	sky_mat.set_shader_parameter("cloud_shade", Color(0.55, 0.6, 0.68).lerp(Color(0.45, 0.35, 0.42), golden) * lerpf(0.05, 1.0, day))
 	env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = lerpf(0.9, 1.0, day)
-	env.fog_light_color = hor.lerp(Color(0.6, 0.62, 0.65), wetness * 0.5)
-	env.fog_density = lerpf(0.00035, 0.0012, wetness)
+	env.ambient_light_energy = lerpf(0.95, 1.0, day) + 0.18 * wetness
+	env.fog_light_color = hor
+	_update_haze()
 	env.volumetric_fog_albedo = hor
 	env_flat.ambient_light_energy = lerpf(0.35, 0.6, day)
 	map_light.light_energy = lerpf(0.15, 0.7, day)
@@ -302,7 +310,7 @@ func _update_street_lights(dt: float, cam_pos: Vector3) -> void:
 		var l: OmniLight3D = lights[i]
 		if i < best.size() and i < _light_count():
 			l.global_position = best[i][1] + Vector3(0.0, -0.4, 0.0)
-			l.light_energy = 2.2 * night
+			l.light_energy = 2.8 * night
 			l.visible = true
 		else:
 			l.visible = false

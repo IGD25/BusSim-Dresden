@@ -4,6 +4,7 @@ shader_type spatial;
 uniform float night = 0.0;
 uniform float wind = 1.0;
 varying vec3 tint;
+varying vec3 rest_pos;
 varying float wy;
 
 void vertex() {
@@ -14,11 +15,12 @@ void vertex() {
 	VERTEX.z += sway * 0.08 * k;
 	vec3 c = COLOR.rgb;
 	// Grüntöne: von Gelbgrün bis Dunkelgrün, wenige rötliche Bäume
-	vec3 a = vec3(0.07, 0.15, 0.03);
-	vec3 b = vec3(0.16, 0.22, 0.05);
+	vec3 a = vec3(0.043, 0.115, 0.055);
+	vec3 b = vec3(0.18, 0.27, 0.065);
 	tint = mix(a, b, c.r);
 	tint = mix(tint, vec3(0.28, 0.16, 0.05), step(0.94, c.g) * 0.6);
 	tint *= 0.85 + 0.3 * c.b;
+	rest_pos = wp;
 	wy = VERTEX.y;
 }
 
@@ -30,11 +32,12 @@ float hash13(vec3 p3) {
 
 void fragment() {
 	// Blattstruktur: feines Rauschen, unten in der Krone dunkler
-	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float n = hash13(floor(wp * 3.0));
-	float shade = mix(0.6, 1.05, clamp((wy - 4.0) / 6.0, 0.0, 1.0));
-	ALBEDO = tint * shade * (0.8 + 0.4 * n);
+	// Das Blattmuster bewegt sich mit den Zweigen. Kleine Flecken in der Ferne ausblenden.
+	float detail = 1.0 - smoothstep(0.10, 0.42, length(fwidth(rest_pos)));
+	float n = hash13(floor(rest_pos * 3.0));
+	float shade = mix(0.52, 1.14, smoothstep(3.0, 10.0, wy));
+	ALBEDO = tint * shade * (1.0 + 0.45 * (n - 0.5) * detail);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
-	BACKLIGHT = vec3(0.25, 0.35, 0.1);
+	BACKLIGHT = vec3(0.21, 0.29, 0.08) * (1.0 - night * 0.8);
 }
