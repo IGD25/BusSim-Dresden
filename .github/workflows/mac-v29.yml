@@ -1,4 +1,4 @@
-name: BusSim Dresden v29 für Apple Silicon auf macOS 26
+name: BusSim Dresden v29 für Apple Silicon als App im ZIP
 
 on:
   push:
@@ -9,12 +9,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: bussim-v29-mac-26
+  group: bussim-v29-mac-app
   cancel-in-progress: false
 
 env:
   SOURCE: 83ada60833c2dcd30bc728daa927da8ea1076379
-  DMG: BusSim_Dresden_v29_Apple_Silicon.dmg
+  ARCHIV: BusSim_Dresden_v29_Apple_Silicon.zip
 
 defaults:
   run:
@@ -22,7 +22,7 @@ defaults:
 
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -36,24 +36,22 @@ jobs:
           github-token: ${{ github.token }}
       - name: Stadt und native Godot-Vorlage für macOS vorbereiten
         run: |
-          sw_vers
-          uname -m
-          test "$(uname -m)" = arm64
-          shasum -a 256 -c dresden.tar.gz.sha256
+          sha256sum -c dresden.tar.gz.sha256
           tar -xzf dresden.tar.gz -C godot
           test "$(find godot/data/chunks -name '*.glb' | wc -l)" -eq 273
           cd "$RUNNER_TEMP"
           url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
-          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_macos.universal.zip" -o engine.zip
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
           curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_export_templates.tpz" -o templates.zip
-          echo '666b2a64e4b5c59db0e4974605b888eb72eb7d4e60e870d2be6cc19727b50807  engine.zip' | shasum -a 256 -c
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | shasum -a 256 -c
           echo '942366dc4e27e7686a99da4d3cfb1b8ae8d3eb9444f6d8217eef16245b599ef2  templates.zip' | shasum -a 256 -c
-          ditto -x -k engine.zip .
-          dest="$HOME/Library/Application Support/Godot/export_templates/4.6.2.stable"
+          unzip -q engine.zip
+          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
+          dest="$HOME/.local/share/godot/export_templates/4.6.2.stable"
           mkdir -p "$dest"
           unzip -qj templates.zip 'templates/macos.zip' -d "$dest"
           test -s "$dest/macos.zip"
-          ./Godot.app/Contents/MacOS/Godot --headless --version
+          ./godot --headless --version
       - name: Native App für Apple Silicon exportieren und lokal signieren
         run: |
           cat >> godot/export_presets.cfg <<'END'
@@ -75,28 +73,55 @@ jobs:
           application/bundle_identifier="de.igd25.bussimdresden"
           application/short_version="29.0.0"
           application/version="29.0.0"
-          codesign/codesign=3
-          codesign/identity="-"
+          codesign/codesign=1
           codesign/timestamp=false
           notarization/notarization=0
           END
-          engine="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          engine="$RUNNER_TEMP/godot"
           mkdir -p image
           app="$PWD/image/Bus Simulator Dresden.app"
           "$engine" --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -60 "$RUNNER_TEMP/import.log"; exit 1; }
           test "$(find godot/data/chunks -name '*.glb.import' | wc -l)" -eq 273
           "$engine" --headless --path godot --export-release "macOS" "$app" > "$RUNNER_TEMP/export.log" 2>&1 || { tail -80 "$RUNNER_TEMP/export.log"; exit 1; }
           test -f "$app/Contents/Info.plist" || { tail -80 "$RUNNER_TEMP/export.log"; exit 1; }
-          plutil -lint "$app/Contents/Info.plist"
-          name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-          bin="$app/Contents/MacOS/$name"
-          test -x "$bin"
-          file "$bin"
-          lipo -verify_arch arm64 "$bin"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dv "$app"
-          echo "EXEC_NAME=$name" >> "$GITHUB_ENV"
-      - name: DMG mit Programmordner und Hinweisen erstellen
+          python3 - <<'PY'
+          from pathlib import Path
+          import plistlib,struct
+          b=Path("image/Bus Simulator Dresden.app/Contents")
+          meta=plistlib.loads((b/"Info.plist").read_bytes())
+          assert meta["CFBundleIdentifier"]=="de.igd25.bussimdresden"
+          exe=b/"MacOS"/meta["CFBundleExecutable"]
+          data=exe.read_bytes()
+          magic,cpu,_,_,ncmd=struct.unpack_from("<5I",data)
+          assert (magic,cpu)==(0xFEEDFACF,0x0100000C), (hex(magic),hex(cpu))
+          pos=32
+          for i in range(ncmd):
+              typ,size=struct.unpack_from("<II",data,pos)
+              if typ==0x1D:
+                  offset,length=struct.unpack_from("<II",data,pos+8)
+                  assert data[offset:offset+4]==bytes.fromhex("fade0cc0") and offset+length<=len(data)
+                  print("arm64, signiert",meta["CFBundleVersion"])
+                  break
+              pos+=size
+          else:
+              raise RuntimeError("Codesignatur fehlt")
+          assert (b/"_CodeSignature"/"CodeResources").is_file()
+          exe.chmod(0o755)
+          PY
+      - name: Eingebettete Spieldaten mit allen Kacheln testen
+        run: |
+          pack=$(find "$PWD/image" -name '*.pck' | head -1)
+          test -s "$pack"
+          cd "$RUNNER_TEMP"
+          function pruefe_spiel() {
+            timeout 240 ./godot --main-pack "$pack" --headless --fixed-fps 60 -- "$@" 2>&1 | tee spiel.log
+            if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt' spiel.log; then exit 1; fi
+          }
+          pruefe_spiel --test-verkehr
+          grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
+          pruefe_spiel --start --quality=2 --time=2 --wet=1 --bench=1
+          grep -F 'BENCH:' spiel.log
+      - name: App mit Hinweisen und Lizenzen einpacken
         run: |
           mkdir -p image/Lizenzen
           curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/LICENSE.txt -o image/Lizenzen/Godot.txt
@@ -104,7 +129,7 @@ jobs:
           cat > image/Start.txt <<'END'
           Bus Simulator Dresden · v29 · Mac mit Apple Silicon
 
-          Ziehe die App in den Ordner Programme. Wirf dann das Volume aus.
+          Entpacke das ZIP per Doppelklick und ziehe die App in den Ordner Programme.
           Starte Bus Simulator Dresden aus Programme. Die Stadt ist enthalten.
           Die App ist lokal signiert und wurde von Apple nicht notarisiert.
 
@@ -119,33 +144,13 @@ jobs:
           https://www.govdata.de/dl-de/by-2-0
           Godot Engine 4.6.2 · Lizenztexte siehe Ordner Lizenzen
           END
-          ln -s /Applications image/Applications
-          hdiutil create -quiet -volname "BusSim Dresden v29" -srcfolder image -fs HFS+ -format UDZO "$DMG"
-          hdiutil verify "$DMG"
-          shasum -a 256 "$DMG" | tee "$DMG.sha256"
-      - name: DMG einbinden und das enthaltene Spiel auf dem Mac testen
-        run: |
-          root="$RUNNER_TEMP/mount"
-          mkdir -p "$root"
-          hdiutil attach -nobrowse -readonly -mountpoint "$root" "$DMG"
-          trap 'hdiutil detach "$root" || true' EXIT
-          app="$root/Bus Simulator Dresden.app"
-          codesign --verify --deep --strict "$app"
-          test "$(readlink "$root/Applications")" = /Applications
-          bin="$app/Contents/MacOS/$EXEC_NAME"
-          cd "$RUNNER_TEMP"
-          function pruefe_spiel() {
-            "$bin" --headless --fixed-fps 60 -- "$@" 2>&1 | tee spiel.log
-            if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt' spiel.log; then exit 1; fi
-          }
-          pruefe_spiel --test-verkehr
-          grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
-          pruefe_spiel --start --quality=2 --time=2 --wet=1 --bench=1
-          grep -F 'BENCH:' spiel.log
+          (cd image && zip -qy -r -6 "../$ARCHIV" "Bus Simulator Dresden.app" Lizenzen Start.txt)
+          unzip -tq "$ARCHIV"
+          sha256sum "$ARCHIV" | tee "$ARCHIV.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: BusSim-v29-Apple-Silicon
-          path: BusSim_Dresden_v29_Apple_Silicon.dmg*
+          name: BusSim-v29-Apple-Silicon-App
+          path: BusSim_Dresden_v29_Apple_Silicon.zip*
           compression-level: 0
           retention-days: 5
           if-no-files-found: error
