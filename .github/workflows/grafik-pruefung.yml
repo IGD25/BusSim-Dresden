@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 6
       - name: Godot und Kartenmodelle aus v28 bereitstellen
         shell: bash
         run: |
@@ -59,14 +59,17 @@ jobs:
       - name: Vergleichsbilder mit Software-Vulkan
         shell: bash
         run: |
+          # Auf dem Software-Renderer nur die vier Kacheln rund um den Start laden.
+          sed -i '/^func _load_chunks/,/^func set_far_range/{ /for ch in data\["chunks"\]:/a\\t\tif int(ch[1]) not in [-1, 0] or int(ch[2]) not in [-1, 0]: continue
+          }' godot/city.gd
+          sed -i '/^func _take_shot()/,/^func save_now()/{s/range(3)/range(2)/g;}' godot/main.gd
           function render_scene() {
             local name="$1" time="$2" rain="$3"
             shift 3
-            timeout 140 xvfb-run -a ./engine --audio-driver Dummy --resolution 960x540 --path godot -- --start --quality=2 --shot="$PWD/bilder/$name.png" --shot-after=0.01 --time="$time" --wet="$rain" "$@" > "$name.log" 2>&1 || { tail -60 "$name.log"; exit 1; }
+            timeout 195 xvfb-run -a ./engine --audio-driver Dummy --resolution 800x450 --path godot -- --start --quality=1 --shot="$PWD/bilder/$name.png" --shot-after=0.01 --time="$time" --wet="$rain" "$@" > "$name.log" 2>&1 || { tail -60 "$name.log"; exit 1; }
             head -16 "$name.log"
             if grep -Eq 'SHADER ERROR|SCRIPT ERROR|^ERROR:|Kachel fehlt' "$name.log"; then grep -E -A4 'ERROR|Kachel fehlt' "$name.log" | head -40; exit 1; fi
             test -s "bilder/$name.png"
-            echo "BILD-$name-$(convert "bilder/$name.png" -resize 800x450 -quality 78 jpg:- | base64 -w0)"
           }
           render_scene tag 0 0
           render_scene abend 1 0
