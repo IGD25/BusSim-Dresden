@@ -270,16 +270,19 @@ static func make(skin = null, kind: int = 0) -> Dictionary:
 	_box(root, Vector3(1.2, 0.12, 1.0), Vector3(0.0, H + 0.04, -3.4), _shared_mat("roofunit"))
 	_box(root, Vector3(1.9, 0.22, 1.3), Vector3(0.0, H + 0.08, 4.6), _shared_mat("roofunit"))
 	# Radkästen
+	var arch_id := 0
 	for wz in [AXLE_F, AXLE_R]:
 		for sx in [-1.0, 1.0]:
-			_box(root, Vector3(0.03, 0.55, 1.25), Vector3(sx * (hw + 0.004), 0.62, wz), black)
+			var arch := _box(root, Vector3(0.019, 0.727, 1.096), Vector3(sx * (hw + 0.005), 0.687, wz), black)
+			arch.name = "Radkasten%d" % arch_id
+			arch_id += 1
 	# Räder: Pivot (Lenkung) -> Rad (Drehung)
 	var pivots: Array = []
 	var wheels: Array = []
 	for wz in [AXLE_F, AXLE_R]:
 		for wx in [-1.0, 1.0]:
 			var piv := Node3D.new()
-			piv.position = Vector3(wx * 1.0, 0.5, wz)
+			piv.position = Vector3(wx * 1.15, 0.5, wz)
 			root.add_child(piv)
 			var spin := Node3D.new()
 			piv.add_child(spin)
@@ -499,11 +502,16 @@ static func _make_articulated(skin) -> Dictionary:
 	# Nachläufer: zweiter Wagenkasten ohne Front (vorne liegt der Balg)
 	var rear: Dictionary = make(skin, 0)
 	var rr: Node3D = rear["root"]
+	var sz: float = (REAR_LEN * 2.0 - 0.4) / 12.0
 	for c in rr.get_children():
-		if c is Node3D and (c as Node3D).position.z < -5.0:
+		if c is Node3D and c.name.begins_with("Radkasten"):
+			if c.position.z < 0:
+				c.queue_free()
+			else:
+				c.scale.z = 1.0 / sz
+		elif c is Node3D and (c as Node3D).position.z < -5.0:
 			c.queue_free()
 	(rear["display"] as Node3D).queue_free()
-	var sz: float = (REAR_LEN * 2.0 - 0.4) / 12.0
 	rr.position = Vector3(0.0, 0.0, REAR_LEN)
 	rr.scale = Vector3(1.0, 1.0, sz)
 	joint.add_child(rr)

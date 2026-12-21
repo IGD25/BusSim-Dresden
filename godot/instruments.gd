@@ -105,13 +105,29 @@ func _dial(x: float, val: float, col: Color, label: String, reading: String) -> 
 
 func _draw() -> void:
 	draw_rect(Rect2(0,0,SIZE.x,SIZE.y),Color("0a141f"))
-	_dial(145,kmh/160.0,accent,"km/h",str(kmh))
-	_dial(575,charge/100.0,ORANGE if sweet else BLUE,"BOOST" if boost else "NITRO",str(charge)+"%")
-	draw_rect(Rect2(272,14,176,6),accent)
-	_text(gear,312,77,96,55,RED if gear == "R" else accent)
-	_text(str(kmh),258,181,204,117,WHITE)
-	_text("km/h",280,220,160,32,SUB)
-	_text("BREMSE" if brake else ("TURBO" if sweet else str(health)+" %"),278,291,164,32,RED if brake else (ORANGE if sweet else SUB))
+	if kind in [1,2]:
+		# Im Pkw liegt der obere Kranz deutlich tiefer. Alle Ziffern in
+		# der freien Zeile zwischen Kranz und Lenkradnabe gruppieren.
+		var charge_color := ORANGE if sweet else BLUE
+		_text(gear,128,176,112,79,RED if gear == "R" else accent)
+		_text(str(kmh),244,187,232,115,WHITE)
+		_text("km/h",272,225,176,34,SUB)
+		_text(str(charge)+"%",466,160,169,56,WHITE)
+		_text("BOOST" if boost else "NITRO",465,202,170,34,charge_color)
+		for j in range(20):
+			var x := 122+24*j
+			draw_rect(Rect2(x,65,20,10),accent if kmh > j*8 else Color("273e50"))
+			draw_rect(Rect2(x,244,20,9),charge_color if charge > j*5 else Color("273e50"))
+		if brake:
+			_text("STOP",118,218,132,34,RED)
+	else:
+		_dial(145,kmh/160.0,accent,"km/h",str(kmh))
+		_dial(575,charge/100.0,ORANGE if sweet else BLUE,"BOOST" if boost else "NITRO",str(charge)+"%")
+		draw_rect(Rect2(272,14,176,6),accent)
+		_text(gear,312,77,96,55,RED if gear == "R" else accent)
+		_text(str(kmh),258,181,204,117,WHITE)
+		_text("km/h",280,220,160,32,SUB)
+		_text("BREMSE" if brake else ("TURBO" if sweet else str(health)+" %"),278,291,164,32,RED if brake else (ORANGE if sweet else SUB))
 	# Zweiter Bildschirm rechts. Der Pfeil zeigt direkt zum Ziel, wie die Minikarte.
 	draw_rect(Rect2(724,0,556,320),Color("102331"))
 	draw_rect(Rect2(742,20,7,48),accent)

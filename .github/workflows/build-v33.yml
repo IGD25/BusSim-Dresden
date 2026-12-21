@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: bussim-release-v33
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   SOURCE: ${{ github.sha }}

@@ -97,7 +97,7 @@ func _screen(pos: Vector3, b: Basis, size: Vector2, computer: bool) -> void:
 func _wheel(eye: Vector3) -> void:
 	var column := Node3D.new()
 	column.name = "Lenksäule"
-	column.position = Vector3(eye.x,1.595,-5.06) if bus else (Vector3(eye.x,0.864,-0.312) if small else Vector3(eye.x,0.905,-0.345))
+	column.position = Vector3(eye.x,1.595,-5.06) if bus else (Vector3(eye.x,0.876,-0.312) if small else Vector3(eye.x,0.912,-0.345))
 	column.rotation.x = deg_to_rad(-36.0 if bus else -24.0)
 	add_child(column)
 	column.add_child(wheel)
@@ -270,22 +270,22 @@ func _car_cabin(eye: Vector3) -> void:
 	var angled := Basis(Vector3.UP,-0.34)*Basis(Vector3.RIGHT,-0.31)
 	var trim := Color("cb7943") if small else Color("acb8c5")
 	kit.box(Vector3(0,0.265,0.15),Vector3(1.77*sx,0.11,2.23*sz),RUBBER)
-	kit.panel(Vector3(0,0.70*sy,-0.718*sz),Vector3(1.74*sx,0.38*sy,0.436*sz),0.085,GRAPHITE)
-	kit.panel(Vector3(0,0.868*sy,-0.726*sz),Vector3(1.71*sx,0.12,0.493*sz),0.058,RUBBER)
+	kit.panel(Vector3(0,0.666*sy,-0.763*sz),Vector3(1.74*sx,0.35*sy,0.345*sz),0.085,GRAPHITE)
+	kit.panel(Vector3(0,0.811*sy,-0.779*sz),Vector3(1.71*sx,0.111,0.349*sz),0.058,RUBBER)
 	kit.panel(Vector3(0.41*sx,0.781*sy,-0.49*sz),Vector3(0.78*sx,0.179,0.115),0.046,SLATE)
 	kit.box(Vector3(0.42*sx,0.874*sy,-0.458*sz),Vector3(0.75*sx,0.018,0.028),trim)
 	kit.glow = 0.75
 	kit.box(Vector3(0.42*sx,0.858*sy,-0.447*sz),Vector3(0.75*sx,0.004,0.009),accent)
 	kit.glow = 0.0
 	# Kombiinstrument im Blickfeld oberhalb der Lenksäule
-	var w := 0.35 if small else 0.409
+	var w := 0.334 if small else 0.394
 	kit.panel(Vector3(x,y,f-0.058),Vector3(w+0.071,0.215,0.141),0.062,BLACK,b)
 	kit.panel(Vector3(x,y+0.10,f-0.026),Vector3(w+0.044,0.019,0.095),0.009,GRAPHITE,b)
 	_screen(Vector3(x,y,f+0.021),b,Vector2(w,0.142 if small else 0.16),false)
 	_vent(Vector3(-0.714*sx,0.863*sy,-0.446*sz),0.056,b)
 	_vent(Vector3(0.684*sx,0.857*sy,-0.4*sz),0.054,b)
 	var cx := 0.029
-	var cz := -0.37 if small else -0.471
+	var cz := -0.349 if small else -0.471
 	var cy := y-0.032
 	kit.panel(Vector3(cx+0.012,cy-0.112,cz-0.023),Vector3(0.317,0.419,0.102),0.042,BLACK,angled)
 	_screen(Vector3(cx,cy,cz+0.04),angled,Vector2(0.272,0.151),true)
@@ -297,8 +297,8 @@ func _car_cabin(eye: Vector3) -> void:
 	kit.disc(Vector3(0,0.644,-0.108),0.079,0.034,SLATE,Basis(Vector3.RIGHT,PI*0.5))
 	kit.bar(Vector3(0,0.65,-0.108),Vector3(0,0.755,-0.086),0.036,0.05,SILVER)
 	kit.panel(Vector3(0,0.782,-0.086),Vector3(0.083,0.084,0.094),0.032,BLACK)
-	kit.box(Vector3(0,1.333*sy,0.391*sz),Vector3(1.28*sx,0.019,1.18*sz),GRAPHITE)
-	kit.box(Vector3(0,1.327*sy,-0.183*sz),Vector3(1.31*sx,0.03,0.09),RUBBER)
+	kit.box(Vector3(0,1.333*sy,0.391*sz),Vector3(1.339*sx,0.019,1.18*sz),GRAPHITE)
+	kit.box(Vector3(0,1.327*sy,-0.183*sz),Vector3(1.348*sx,0.03,0.09),RUBBER)
 	kit.bar(Vector3(0,1.32*sy,-0.19*sz),Vector3(0,1.288*sy,-0.298*sz),0.024,0.03,BLACK)
 	kit.panel(Vector3(0,1.275*sy,-0.28*sz),Vector3(0.236,0.063,0.036),0.02,BLACK,angled)
 	kit.panel(Vector3(-0.005,1.278*sy,-0.258*sz),Vector3(0.21,0.046,0.008),0.015,SLATE,angled)
@@ -308,7 +308,7 @@ func _car_cabin(eye: Vector3) -> void:
 		kit.box(Vector3(px*0.94,0.789,0.276*sz),Vector3(0.059,0.034,1.586*sz),trim)
 		kit.box(Vector3(px*0.91,0.652,0.095),Vector3(0.113,0.065,0.485),GRAPHITE)
 		kit.box(Vector3(px*0.94,0.733,-0.107),Vector3(0.062,0.026,0.151),SILVER)
-		kit.bar(Vector3(0.817*side*sx,0.837*sy,-0.917*sz),Vector3(0.635*side*sx,1.323*sy,-0.164*sz),0.076,0.063,GRAPHITE)
+		kit.bar(Vector3(0.844*side*sx,0.837*sy,-0.917*sz),Vector3(0.644*side*sx,1.329*sy,-0.169*sz),0.092,0.073,GRAPHITE)
 		kit.bar(Vector3(px,0.80,0.52*sz),Vector3(0.639*side*sx,1.323*sy,0.52*sz),0.087,0.066,RUBBER)
 		_seat(Vector3(0.408*side*sx,0.187,0.304*sz),0.488*sx,SLATE if small else RUBBER)
 		_seat(Vector3(0.422*side*sx,0.167,1.049*sz),0.531*sx,SLATE)
