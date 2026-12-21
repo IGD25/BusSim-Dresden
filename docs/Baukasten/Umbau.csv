@@ -1,0 +1,56 @@
+﻿Umbau-Regeln. Blaue Zahlen kannst du ändern, alle Werte sind Vorschläge.;;;;
+;;;;
+Regeln;;;;
+Jedes Modell kommt mit Standardteilen.;;;;
+Jedes Teil passt in jedes Fahrzeug. Gewicht, Verbrauch und Tank sorgen für den Nachteil. Karosserien nur innerhalb der Gruppe (Bus zu Bus, PKW zu PKW).;;;;
+Besitzt du ein Modell, tauschst du seine Teile ohne Kosten und Wartezeit und speicherst den Umbau als neues Modell.;;;;
+Einzelteile kannst du von jedem anderen Modell kaufen. Alle Teile einzeln kosten mehr als das ganze Modell.;;;;
+Gewicht zählt vorn und hinten: kopflastig schiebt geradeaus, hecklastig bricht aus.;;;;
+Umbauten fahren in Rennen mit. Die Werte bestimmen die Klasse D bis S.;;;;
+Der Stadtbus kostet als Startfahrzeug 0 €. Für seine Einzelteile braucht er noch einen Teilewert.;;;;
+;;;;
+Platz;Ändert;Gewicht sitzt;Anteil am Fahrzeugpreis;Einzelpreis Limousine (€)
+Motor;Beschleunigung, Tempo, Verbrauch, Gewicht;vorn oder hinten;30%;1.125
+Getriebe;Beschleunigung, Tempo;vorn;10%;375
+Tank;Reichweite, Gewicht;hinten;4%;150
+Nitro;Schub, Gewicht;hinten;3%;113
+Reifen;Grip, Nässe, Drift, Verbrauch;verteilt;6%;225
+Felgen;Gewicht, Aussehen;verteilt;4%;150
+Lenkrad;Handling (wie direkt gelenkt wird);vorn;2%;75
+Fahrwerk;Handling, Komfort;verteilt;8%;300
+Bremsen;Bremsweg, Gewicht;verteilt;8%;300
+Karosserie mit Front und Heck;Robustheit, Gewicht, Plätze, Aussehen;verteilt;20%;750
+Innenraum und Sitze;Komfort, Gewicht;Mitte;3%;113
+Spoiler;Grip bei Tempo, Höchsttempo;hinten;1%;38
+Auspuff;Klang, etwas Gewicht;hinten;1%;38
+Summe;;;100%;3.750
+Aufschlag auf Einzelteile;25%;;;
+Preis ganze Limousine (€);3.000;;;
+;;;;
+Beispiel: Busmotor in der Limousine;;;;
+;Serie;Mit Busmotor;;
+Gewicht vorn ohne Motor (kg);500;500;;
+Gewicht hinten (kg);550;550;;
+Motor vorn (kg);150;900;;
+Gesamtgewicht (kg);1200;1950;;
+Anteil vorn;54%;72%;;
+Tank (Liter);60;60;;
+Verbrauch (Liter je 100 km);7;40;;
+Reichweite (km);857;150;;
+;;;;
+Grundsatz: Das Spiel zeigt Folgen und verbietet nichts.;;;;
+1. Keine Sperren: Jedes Teil passt in jedes Fahrzeug. Die Werkstatt warnt nur, zum Beispiel bei „sehr kopflastig“.;;;;
+2. Keine Freischaltstufen: Jedes Teil ist von Anfang an kaufbar.;;;;
+3. Mehrfach einbauen ist erlaubt, zum Beispiel zwei Nitro-Tanks oder drei Spoiler. Jedes Stück wiegt und kostet.;;;;
+4. Probefahrt: Jeden Umbau kann man vor dem Kauf kostenlos testen.;;;;
+5. Nichts geht verloren: beliebig viele Baupläne, Verkauf zum vollen Preis, Weitergabe per Code.;;;;
+6. Aussehen getrennt von Werten: Farbe je Bauteil, Position und Größe von Spoiler und Rädern per Regler.;;;;
+7. Teile sind eine Liste im Code, ein neues Teil ist ein neuer Eintrag.;;;;
+Freie Werkstatt: eigener Modus, alle Teile kostenlos, eigene Bestenlisten.;;;;
+;;;;
+Grenzen;;;;
+Geld: Außerhalb der Freien Werkstatt kosten Teile etwas.;;;;
+Rennen: Die Klasse bestimmt die Gegner, sie verbietet kein Teil.;;;;
+Fahrbarkeit: Auch der schlechteste Umbau kann noch anfahren.;;;;
+Formen: Fertige Teile wählen und verschieben, keine eigenen Formen modellieren.;;;;
+LAN: Die Zahl der sichtbaren Anbauteile braucht eine Obergrenze.;;;;

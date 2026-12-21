@@ -1,0 +1,92 @@
+﻿Platz;Teil;Sitzt;Vorteil;Nachteil;Gewicht kg;Preis €;Beschleunigung;Höchsttempo;Handling;Bremsen;Verbrauch;Reichweite;Nitro;Drift;Nässe;Robustheit;Komfort
+Motor;Spar-Vierzylinder;vorn;sehr sparsam;schwach;110;900;-10;-8;+2;0;-25;+20;0;-5;+3;0;+3
+Motor;Vierzylinder;vorn;ausgewogen;nichts besonders;140;1.500;0;0;0;0;0;0;0;0;0;0;0
+Motor;Sechszylinder;vorn;kräftig, laufruhig;schwerer, durstiger;190;3.500;+10;+10;-3;0;+20;-12;0;+5;-3;0;+5
+Motor;Achtzylinder;vorn;sehr viel Leistung;schwer, sehr durstig;260;7.000;+20;+18;-8;-2;+45;-25;0;+15;-8;0;0
+Motor;Busdiesel;vorn oder hinten;riesige Zugkraft;sehr schwer, langsam drehend;900;6.000;+8;-10;-20;-8;+120;-55;0;+10;+5;+10;-10
+Motor;Sportmotor;vorn;dreht hoch, schnell;anfällig, durstig;160;6.500;+15;+15;0;0;+30;-18;+5;+8;-5;-8;-8
+Motor;Elektromotor;verteilt;sofort volle Kraft, leise;kurze Reichweite;90;6.000;+18;-6;+3;+3;0;-30;0;+5;-3;0;+10
+Motor;Hybridmodul;verteilt;spart, schiebt mit;zusätzliches Gewicht;80;3.000;+6;0;-2;0;-20;+15;0;0;0;0;+3
+Aufladung;Ohne;vorn;leicht;keine Extraleistung;0;0;0;0;0;0;0;0;0;0;0;0;0
+Aufladung;Kleiner Turbo;vorn;zieht früh;etwas durstiger;15;1.200;+8;+3;0;0;+8;-5;0;+3;0;-3;0
+Aufladung;Großer Turbo;vorn;viel Leistung oben;Turboloch, durstig;25;3.000;+10;+12;-3;0;+18;-10;0;+8;-5;-5;-5
+Aufladung;Kompressor;vorn;direkte Kraft;durstig, laut;30;2.800;+14;+4;0;0;+20;-12;0;+8;-5;-3;-6
+Getriebe;Kurz;vorn;schnell beschleunigen;wenig Höchsttempo;60;1.200;+10;-10;0;0;+8;-5;0;+5;-3;0;-3
+Getriebe;Lang;vorn;hohes Tempo, sparsam;träge;65;1.200;-8;+10;0;0;-8;+5;0;-5;+3;0;+3
+Getriebe;Sportschaltung;vorn;kurze Schaltzeit;ruckelt;50;2.500;+8;+3;+3;0;+3;0;0;+5;0;-3;-8
+Getriebe;Automatik;vorn;komfortabel;kostet etwas Leistung;90;1.500;-4;-2;0;0;+6;-3;0;-5;+3;0;+12
+Antrieb;Frontantrieb;vorn;gutmütig;kaum Drift;60;800;0;0;0;0;-3;0;0;-15;+8;0;0
+Antrieb;Heckantrieb;hinten;driftet gut;bei Nässe heikel;80;1.000;+3;0;+5;0;0;0;0;+20;-10;0;0
+Antrieb;Allrad;verteilt;viel Grip;schwer, durstiger;150;3.500;+6;-4;+6;+2;+12;-8;0;-10;+18;+5;0
+Tank;Klein;hinten;leicht;oft tanken;25;500;+4;0;+3;+2;0;-40;0;0;0;0;0
+Tank;Normal;hinten;ausgewogen;nichts besonders;55;800;0;0;0;0;0;0;0;0;0;0;0
+Tank;Groß;hinten;weit fahren;schwer;100;1.500;-4;0;-3;-2;0;+40;0;+3;0;0;0
+Tank;Zusatztank;hinten;sehr weit;sehr schwer, kostet Platz;160;2.500;-8;-3;-6;-4;0;+70;0;+5;0;-5;-3
+Nitro;Ohne;hinten;leicht;kein Schub;0;0;0;0;0;0;0;0;-100;0;0;0;0
+Nitro;Kleine Flasche;hinten;leichter Schub;kurz;10;700;0;0;0;0;0;0;-30;0;0;0;0
+Nitro;Große Flasche;hinten;langer Schub;schwer;30;1.800;-2;0;-2;0;0;0;+30;0;0;-3;0
+Nitro;Kurzschub;hinten;sehr starker Stoß;nur 1 Sekunde;20;2.000;+5;+5;-3;0;+5;-3;+15;+8;-3;-5;-8
+Kühlung;Serie;vorn;reicht meist;überhitzt bei Dauer-Nitro;10;0;0;0;0;0;0;0;0;0;0;0;0
+Kühlung;Großer Kühler;vorn;Nitro länger nutzbar;schwerer, mehr Luftwiderstand;25;900;0;-3;-1;0;0;0;+12;0;0;+3;0
+Auspuff;Leise;hinten;angenehm;etwas weniger Leistung;25;300;-2;-2;0;0;0;0;0;0;0;0;+8
+Auspuff;Sport;hinten;kerniger Klang;laut;18;900;+4;+3;0;0;+3;0;0;0;0;0;-6
+Auspuff;Doppelrohr;hinten;Optik und etwas Leistung;laut;28;1.400;+4;+4;-1;0;+5;-3;+3;0;0;0;-5
+Reifen;Sparreifen;verteilt;weniger Verbrauch;wenig Grip;36;500;0;+2;-6;-6;-10;+8;0;+8;-8;0;+3
+Reifen;Allwetter;verteilt;überall brauchbar;nirgends top;40;700;0;0;0;0;0;0;0;0;+8;0;0
+Reifen;Sport;verteilt;viel Grip;mehr Verbrauch, hart;42;1.800;+5;0;+12;+10;+8;-5;0;-8;-6;0;-6
+Reifen;Slicks;verteilt;maximaler Grip trocken;bei Regen kaum fahrbar;38;3.500;+8;+3;+20;+15;+12;-8;0;-10;-45;0;-12
+Reifen;Regen;verteilt;nass stark;trocken schwammig;42;900;-2;-3;-5;0;+3;-2;0;+5;+30;0;0
+Reifen;Gelände;verteilt;robust, abseits gut;laut, langsam;55;1.200;-4;-8;-4;-4;+15;-10;0;0;+8;+10;-8
+Reifen;Drift;verteilt;Heck rutscht leicht;wenig Grip hinten;40;1.400;+3;-5;-8;-5;+5;-3;0;+35;-15;0;-10
+Felgen;Stahl;verteilt;billig, robust;schwer;48;200;-3;0;-2;-2;0;0;0;0;0;+5;0
+Felgen;Leichtmetall;verteilt;leichter;teurer;36;900;+3;0;+3;+2;-3;+2;0;0;0;0;0
+Felgen;Carbon;verteilt;sehr leicht;teuer, empfindlich;24;4.000;+7;+2;+7;+5;-6;+4;0;0;0;-10;-3
+Felgen;Groß;verteilt;Optik, Kurvengrip;härter, träger;52;1.500;-4;0;+5;+2;+4;-2;0;-3;-4;-3;-8
+Fahrwerk;Komfort;verteilt;ruhig für Fahrgäste;wankt;70;1.000;0;0;-8;0;0;0;0;-5;+3;+3;+25
+Fahrwerk;Sport;verteilt;straff;weniger Komfort;65;1.800;0;0;+12;+3;0;0;0;+5;-3;0;-12
+Fahrwerk;Rennfahrwerk;verteilt;klebt in Kurven;hart;60;4.000;0;+3;+20;+5;0;0;0;+8;-8;-5;-25
+Fahrwerk;Höhergelegt;verteilt;gut am Bordstein;kippelig;75;1.200;-2;-5;-10;0;+4;-2;0;+5;+3;+8;+5
+Fahrwerk;Luftfederung;verteilt;Höhe einstellbar;schwer, teuer;110;4.500;-3;0;+4;0;+3;-2;0;0;+3;-5;+20
+Stabilisator;Ohne;verteilt;leicht;wankt mehr;0;0;0;0;0;0;0;0;0;0;0;0;0
+Stabilisator;Vorn;vorn;stabil;schiebt geradeaus;12;400;0;0;+5;0;0;0;0;-8;+3;0;-2
+Stabilisator;Hinten;hinten;dreht gern ein;heikel;12;400;0;0;+4;0;0;0;0;+10;-5;0;-2
+Lenkung;Weich;vorn;leicht zu fahren;ungenau;18;300;0;0;-5;0;0;0;0;-5;+3;0;+10
+Lenkung;Direkt;vorn;präzise;nervös bei Tempo;18;900;0;0;+8;0;0;0;0;+8;-3;0;-5
+Lenkung;Großer Einschlag;vorn;enge Kurven, Drift;unruhig;22;1.600;0;-2;+6;0;0;0;0;+18;-3;-3;-4
+Lenkrad;Groß;vorn;feinfühlig;langsam;4;150;0;0;-3;0;0;0;0;-3;+2;0;+5
+Lenkrad;Sport;vorn;schnelle Lenkung;anstrengend;2;600;0;0;+4;0;0;0;0;+4;0;0;-3
+Lenkrad;Holz;vorn;schön anzusehen;rutschig;3;800;0;0;0;0;0;0;0;0;-2;0;+6
+Bremsen;Trommel;verteilt;billig;schwach;50;200;0;0;0;-12;0;0;0;+5;-5;+3;-3
+Bremsen;Scheibe;verteilt;ausgewogen;nichts besonders;55;800;0;0;0;0;0;0;0;0;0;0;0
+Bremsen;Sport;verteilt;kurzer Bremsweg;schwerer;70;2.000;-2;0;+2;+15;+2;0;0;0;+3;0;-3
+Bremsen;Keramik;verteilt;stark und leicht;sehr teuer;40;6.000;+2;0;+5;+22;-2;0;0;0;+3;-5;-5
+Bremsen;Drift-Handbremse;hinten;Drift auf Knopfdruck;verschleißt Reifen;8;900;0;0;0;0;+3;0;0;+20;-5;0;-5
+Material;Stahl;verteilt;robust, billig;schwer;450;1.500;-5;-3;-3;-3;+8;-5;0;0;+3;+15;+3
+Material;Aluminium;verteilt;leichter;teurer;300;4.000;+5;+2;+4;+3;-5;+4;0;0;0;0;0
+Material;Carbon;verteilt;sehr leicht;teuer, bricht leicht;180;12.000;+12;+6;+10;+8;-12;+10;0;+3;-3;-15;-5
+Stoßfänger;Verstärkt vorn;vorn;schützt Motor;kopflastig;45;900;-2;-2;-2;-2;+2;0;0;0;0;+15;0
+Stoßfänger;Rammschutz;vorn;schiebt andere weg;schwer;90;1.500;-5;-6;-5;-4;+5;-4;0;0;0;+25;-3
+Stoßfänger;Verstärkt hinten;hinten;schützt Heck;hecklastig;45;900;-2;-1;-2;-1;+2;0;0;+5;0;+12;0
+Spoiler;Ohne;hinten;höchstes Tempo;wenig Halt hinten;0;0;0;+3;0;0;-2;+1;0;+5;-3;0;0
+Spoiler;Lippe;hinten;etwas Halt;kaum Wirkung;4;300;0;-1;+3;+1;+1;0;0;-2;+2;0;0
+Spoiler;Heckflügel;hinten;viel Halt bei Tempo;bremst, mehr Verbrauch;14;1.500;0;-6;+10;+5;+6;-4;0;-8;+6;0;0
+Spoiler;Rennflügel;hinten;klebt in schnellen Kurven;deutlich langsamer;24;3.500;-2;-10;+16;+8;+10;-7;0;-12;+8;-3;-3
+Unterboden;Frontschürze;vorn;Halt vorn;setzt auf;12;700;0;+1;+5;0;0;0;0;0;+2;-6;0
+Unterboden;Verkleidung;verteilt;windschnittig;schwerer;30;1.800;0;+6;+2;0;-6;+5;0;0;0;+3;+3
+Unterboden;Diffusor;hinten;Halt bei Tempo;empfindlich;10;1.600;0;0;+7;+2;0;0;0;-4;+3;-5;0
+Scheiben;Glas;verteilt;klar, robust;schwer;70;300;0;0;0;0;0;0;0;0;0;0;0
+Scheiben;Leichtbau;verteilt;leichter;laut;35;1.500;+2;+1;+2;+1;-2;+1;0;0;0;-8;-10
+Sitze;Serie;Mitte;bequem;kein Seitenhalt;60;0;0;0;0;0;0;0;0;0;0;0;0
+Sitze;Sport;Mitte;guter Halt;hart;35;1.200;+2;0;+4;0;-1;+1;0;0;0;0;-8
+Sitze;Luxus;Mitte;sehr bequem;schwer;90;2.500;-3;0;0;0;+3;-2;0;0;0;0;+18
+Sitze;Mehr Sitzplätze (Bus);Mitte;mehr Fahrgäste;schwer, enger;250;2.000;-6;-3;-3;-4;+8;-5;0;0;0;0;-10
+Türen (Bus);Zwei Türen;Mitte;leicht;langes Einsteigen;120;0;0;0;0;0;0;0;0;0;0;0;0
+Türen (Bus);Drei Türen;Mitte;schneller Fahrgastwechsel;weniger Sitze;180;2.500;-2;0;0;0;+2;-1;0;0;0;-3;+8
+Extras;Klimaanlage;Mitte;mehr Komfort;mehr Verbrauch;40;1.500;-3;-1;0;0;+8;-5;0;0;0;0;+20
+Extras;Musikanlage;Mitte;Stimmung;etwas Gewicht;15;600;0;0;0;0;+1;0;0;0;0;0;+10
+Extras;Überrollkäfig;verteilt;viel Schutz;schwer, unbequem;80;2.200;-4;-2;+3;0;+4;-3;0;0;0;+25;-15
+Extras;Anhängerkupplung;hinten;schneller abschleppen;hecklastig;20;500;-1;-1;-1;0;+1;0;0;+3;0;0;0
+Licht;Serie;vorn;ausreichend;wenig Sicht nachts;8;0;0;0;0;0;0;0;0;0;0;0;0
+Licht;Fernlicht;vorn;weite Sicht nachts;blendet;12;600;0;0;0;0;+1;0;0;0;0;0;+3
+Hupe;Serie;vorn;warnt;leise;1;0;0;0;0;0;0;0;0;0;0;0;0
+Hupe;Fanfare;vorn;lustig;nervt;3;300;0;0;0;0;0;0;0;0;0;0;-2

@@ -1,0 +1,26 @@
+﻿Teil;Auswahl;Aussehen;Satz;Preis € (Vorschlag);Kommentar Kjell;;Kombinationen im 1. Satz
+Karosserieform;Business-Limousine;Stufenheck, gestreckte Motorhaube;1. Satz;0;;;27
+Karosserieform;Kombi;langes Dach, steiles Heck;1. Satz;1.000;;;Nur Aussehen, keine Fahrwerte. Keine Marken, Logos oder echten Modellnamen.
+Karosserieform;Coupé;flaches Dach, zwei Türen;1. Satz;2.000;;;
+Karosserieform;Lange Oberklasse;längerer Radstand, hohe Schulterlinie;später;4.000;;;
+Karosserieform;Cabrio;offenes Dach;später;3.000;;;
+Karosserieform;SUV;hoch, große Radkästen;später;2.500;;;
+Front;Schmal;schmale Scheinwerfer, flacher Grill;1. Satz;0;;;
+Front;Breit;breiter Grill mit Chromrahmen;1. Satz;800;;;
+Front;Sportlich;große Lufteinlässe unten;1. Satz;1.200;;;
+Front;Klassisch;runde Scheinwerfer, hoher Grill;später;1.000;;;
+Heck;Lichtband;durchgehendes Rücklicht;1. Satz;800;;;
+Heck;Eckig;zwei eckige Leuchten;1. Satz;0;;;
+Heck;Doppelrohr;eckige Leuchten, zwei Auspuffrohre;1. Satz;1.200;;;
+Heck;Rund;runde Leuchten;später;600;;;
+Maße;Länge;kurz, normal, lang;später;500;;;
+Maße;Höhe;tief, normal, hoch;später;500;;;
+Felgen;Fünf Speichen;klassisch;später;400;;;
+Felgen;Vielspeichen;feine Speichen;später;600;;;
+Felgen;Scheibe;geschlossen;später;500;;;
+Lack;Glänzend;normaler Lack;später;0;;;
+Lack;Matt;ohne Glanz;später;900;;;
+Lack;Zierleisten;Chrom oder Schwarz;später;500;;;
+Innenraum;Sitzfarbe;Schwarz, Beige, Rot;später;300;;;
+Innenraum;Armaturenbrett;Schwarz, Holzoptik, Alu-Optik;später;300;;;
+Name;Eigener Name;frei wählbar, steht in Garage und Bestenliste;später;0;;;

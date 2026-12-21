@@ -1,0 +1,38 @@
+﻿Blaue Zahlen kannst du ändern. Alle Werte sind Vorschläge.;;;;;;;
+;;;;;;;
+Linienverkehr;;;;;Modell;Leistungsindex;Klasse
+Grundgeld je Halt (€);20;;;;Kompakt;67;A
+Fahrpreis je Fahrgast (€);8;;;;Limousine;65;A
+;;;;;Oberklasse;70;A
+Plätze Kleinbus;25;;;;Muscle-Car;67;A
+Plätze Gelenkbus;90;;;;Drift-Coupé;70;A
+;;;;;E-Kompakt;67;A
+Linie (leerer Bus am Halt);Wartende;Kleinbus (€);Gelenkbus (€);;Quartiersbus;55;B
+Ruhige Linie;10;100;100;;Rufbus;61;B
+Volle Linie;50;220;420;;Shuttle;53;B
+;;;;;Überlandbus;51;B
+Gewichtung im Leistungsindex;;;;;Kleinwagen;61;B
+Beschleunigung;30%;;;;Stadtflitzer;63;B
+Max. Geschwindigkeit;25%;;;;SUV;52;B
+Handling;20%;;;;Taxi;57;B
+Bremsen;15%;;;;Quad ;60;B
+Grip bei Nässe;10%;;;;Stadtbus;43;C
+Summe (soll 100 % sein);100%;;;;Hybrid-Stadtbus;45;C
+;;;;;Elektro-Stadtbus;48;C
+Klasse;ab Index;;;;Reisebus;49;C
+D;0;;;;Geländewagen;49;C
+C;40;;;;Lieferwagen;42;C
+B;50;;;;Gelenkbus;34;D
+A;65;;;;Doppelgelenkbus;26;D
+S;75;;;;Elektro-Gelenkbus;35;D
+;;;;;Stadtrundfahrt (oben offen);29;D
+Regeln;;;;;Doppeldecker geschlossen;31;D
+Linie: Nachfrage je Linie und Halt, Geld nach Fahrgästen.;;;;;Schulbus;39;D
+Große Busse: teurer in Kauf, Tanken und Reparatur, längeres Einsteigen.;;;;;Oldtimer-Bus;27;D
+Linie fahren nur Busse. PKW bekommen eigene Aufträge.;;;;;Partybus;35;D
+Rennen: gefahren und gewertet wird je Klasse.;;;;;Panzer;32;D
+Strecken belohnen Verschiedenes: Berg, Innenstadt, Gerade, Regen.;;;;;Kompakt-Sport;75;S
+Jedes Teil gleicht Plus und Minus ungefähr aus (noch nicht geprüft).;;;;;Coupé;80;S
+"Die KI fährt alle Aufbauten; wer fast immer gewinnt, wird abgeschwächt. Die KI braucht dafür erst die Fahrzeugwerte.";;;;;Roadster;80;S
+;;;;;E-Sport;82;S
+;;;;;Rennwagen F1? ;91;S

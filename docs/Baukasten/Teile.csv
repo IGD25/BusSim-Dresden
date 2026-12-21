@@ -1,0 +1,23 @@
+﻿Platz;Teil;Vorteil;Nachteil;Leistung % (Vorschlag);Verbrauch % (Vorschlag);Gewicht kg (Vorschlag);Beschleunigung ± (Vorschlag);Max. Geschwindigkeit ± (Vorschlag);Robustheit ± (Vorschlag);Handling ±;Bremsen ±;Reichweite ±;Nitro ±;Drift ±;Grip bei Nässe ±;Komfort ±;Preis (€)
+Motor;Sparmotor;sparsam;weniger Leistung;-10%;-25%;;-8;-5;0;0;0;+15;0;-5;0;+5;1.200
+Motor;Serie;;;0%;0%;0;0;0;0;0;0;0;0;0;0;0;0
+Motor;Sport;mehr Leistung;mehr Verbrauch, schwerer;+15%;+20%;40;+10;+8;0;0;0;-10;0;+5;-3;-5;2.500
+Motor;Renn;viel mehr Leistung;viel Verbrauch, schwerer;+30%;+45%;80;+20;+15;-5;-3;0;-20;+5;+10;-5;-12;6.000
+Motor;Elektro;kräftig beim Anfahren, leise;kleine Reichweite, schwerer Akku;;;;+15;-5;0;0;0;-30;0;0;0;+10;7.000
+Getriebe;Kurz;Beschleunigung;weniger Höchsttempo;;;;+10;-10;0;+3;0;-3;0;+5;-2;-3;1.500
+Getriebe;Lang;Höchsttempo;weniger Beschleunigung;;;;-8;+10;0;-2;0;+8;0;-5;0;+3;1.500
+Tank;Klein;leichter;kurze Reichweite;;;;+3;0;0;+3;+2;-20;0;0;0;0;800
+Tank;Groß;große Reichweite;schwerer;;;;-5;0;0;-5;-3;+25;0;0;0;0;1.200
+Nitro;Ohne;leichter;kein Nitro;;;;0;-5;0;+3;+2;+3;-100;0;0;0;0
+Nitro;Groß;länger;schwerer;;;;-3;0;0;-3;-2;-2;+25;0;0;0;1.500
+Nitro;Kurzschub;stärker;kürzer;;;;0;0;0;0;0;0;+15;+5;0;-5;2.000
+Reifen;Sport;mehr Grip;höherer Verbrauch;;;;+5;0;0;+15;+8;-5;0;-10;-5;-5;1.800
+Reifen;Regen;nass besser;trocken schlechter;;;;-2;-3;0;-5;0;-3;0;+5;+30;0;1.200
+Reifen;Drift;Heck rutscht leichter;hinten weniger Grip;;;;+3;-5;0;-8;-5;-3;0;+35;-15;-10;1.400
+Spoiler;Groß;Grip bei Tempo;weniger Höchsttempo, mehr Verbrauch;;;;0;-8;0;+12;+5;-8;0;-8;+5;0;2.000
+Fahrwerk;Komfort;Fahrgäste ruhiger;mehr Wanken;;;;0;0;+5;-8;0;0;0;-5;+3;+25;900
+Fahrwerk;Renn;mehr Grip;weniger Komfort;;;;0;0;-5;+18;+5;0;0;+8;-3;-20;3.000
+Bremsen;Sport;stärker;etwas schwerer;;;;0;0;0;0;+15;0;0;0;+3;0;1.200
+Bremsen;Keramik;stärker und leichter;teuer;;;;+2;0;0;+2;+25;0;0;0;+5;0;5.000
+Karosserie;Leichtbau;weniger Gewicht;mehr Schaden;;;;+8;+5;-15;+8;+5;+8;0;+5;-5;-8;3.500
+Karosserie;Verstärkt;weniger Schaden;mehr Gewicht;;;;-8;-4;+20;-6;-3;-6;0;-5;+3;+8;2.500

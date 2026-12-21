@@ -1,0 +1,9 @@
+﻿Etappe;Inhalt;Umfang;Stand
+34;Gewicht im Fahrmodell (Beschleunigung, Bremsen, Handling, Hang, Zusammenstöße);M;offen
+35;Werte-Balken mit grün/roter Vorschau, vorhandene Teile bekommen Nachteile;S;offen
+36;Kraftstoff, Tanken an echten Tankstellen und Ladesäulen;M;offen
+37;Neue Teile-Plätze: Getriebe, Tank, Reifen, Karosserie, Elektro-Motor;M;offen
+38;Werkstatt-Baukasten mit Klassenwahl links und 3 gespeicherten Bauplänen;M;offen
+39;Leistungsklassen D bis S für Rennen und Bestenlisten;M;offen
+;;;
+Reihenfolge (Vorschlag): 34, 35, 37, 38, 36, 39;;;
