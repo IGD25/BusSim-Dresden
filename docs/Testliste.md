@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 21.12.2026 · Grafiküberarbeitung nach v28. Für die neuen Grafiktests das aktuelle Projekt oder eine daraus gebaute EXE starten.
+Stand 21.12.2026 · Version 29. Für die Grafiktests die Windows-EXE aus v29 oder den zugehörigen Quellstand starten.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 
@@ -44,7 +44,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 
 - [ ] Am selben Ort Tag, Abend und Nacht vergleichen. Bei Regen sollen weder die Sonnenscheibe noch Sterne durch die dichte Wolkendecke scheinen.
 - [ ] An einer Häuserzeile vorbeifahren. Sprossen, Rollos und Licht in den Fenstern bleiben an der Fassade. Auf flimmernde Kanten in der Ferne achten.
-- [ ] Nachts im Regen über einen Zebrastreifen fahren. Die Streifen sind erkennbar, Reflexe liegen auf dem nassen Asphalt. Zurück auf „Klar“ wechseln und prüfen, ob der Nässeeffekt verschwindet.
+- [ ] Nachts im Regen über einen Zebrastreifen fahren. Bus und Bordsteine bleiben auch zwischen den Laternen sichtbar. Die Streifen sind erkennbar, Reflexe liegen auf dem nassen Asphalt. Zurück auf „Klar“ wechseln und prüfen, ob der Nässeeffekt verschwindet.
 - [ ] Bei derselben Kameraposition auf „Hoch“ die Bildrate mit F3 vergleichen. Trocken ____ FPS, Regen ____ FPS. Auf „Ultra“ zusätzlich die Fernsicht und Spiegelungen prüfen.
 
 - [ ] Häuser, Dächer, Straßen mit Markierungen, Gehwege, Bäume, Laternen, Ampeln, Haltestellenschilder.
