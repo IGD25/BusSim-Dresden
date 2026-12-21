@@ -49,6 +49,18 @@ const SWEET_LO := 18.0 / 3.6   # m/s, Fenster für die Zündung
 const SWEET_HI := 22.0 / 3.6
 const SUPER_TIME := 3.0        # s
 const SUPER_ACCEL := 2.0       # Faktor zusätzlich zum Nitro; der Tank verbraucht in dieser Zeit nichts
+# Driften (Etappe 27): Leertaste bei Tempo mit Lenkeinschlag. Das Heck bricht aus, die Fahrtrichtung
+# läuft der Ausrichtung hinterher. Im Stand oder geradeaus bleibt die Leertaste Handbremse.
+const DRIFT_MIN := 25.0 / 3.6  # m/s, darunter kein Drift
+const DRIFT_STEER := 0.25      # Mindest-Lenkeinschlag (0..1)
+const DRIFT_YAW_K := 3.0       # so viel schneller darf sich das Fahrzeug im Drift drehen
+const DRIFT_KICK := 0.7        # rad/s zusätzliche Drehung durch das ausbrechende Heck
+const DRIFT_FOLLOW := 0.35     # rad/s: so schnell folgt die Fahrtrichtung im Drift der Ausrichtung
+const DRIFT_RECOVER := 3.5     # rad/s: nach dem Loslassen fängt sich das Fahrzeug
+const DRIFT_DRAG := 1.8        # m/s² Tempoverlust im Drift (statt der vollen Handbremse)
+const DRIFT_MAX := deg_to_rad(65.0)   # größter Driftwinkel
+# Nässe: weniger Haftung, größere Kurvenradien, Drift fängt sich langsamer (Vorschlag)
+const WET_GRIP := 0.7          # Haftung bei voller Nässe (1 = trocken)
 
 var speed := 0.0               # m/s, negativ = rückwärts
 var steer := 0.0               # -1 (rechts) bis +1 (links), geglättet
@@ -78,6 +90,11 @@ var nitro := 100.0             # Tankfüllung in %
 var boost_on := false         # true, solange Nitro gerade wirkt (für HUD und Tests)
 var boost_locked := false     # nach leerem Tank: erst nach dem Loslassen von Shift wieder Nitro
 var impacts := 0              # zählt Unfälle (Auto oder Wand), für den Haltestellen-Bonus
+var wet := 0.0                 # 0 trocken .. 1 nass (vom Hauptskript aus dem Wetter)
+var travel_yaw := 0.0          # Richtung der Bewegung (im Drift anders als die Ausrichtung rotation.y)
+var drifting := false
+var slip := 0.0                # Driftwinkel in rad (Fahrtrichtung minus Ausrichtung)
+var drifts := 0                # zählt Drifts (für Anzeige und Tests)
 var model: Dictionary = {}    # Teile des Modells (für Flammen)
 var flame_k := 0.0            # Stärke der Nitro-Flammen (über 1 = Zündstoß)
 var force_fx := false         # nur für Screenshots: Flammen dauerhaft an
@@ -282,6 +299,13 @@ func _physics_process(dt: float) -> void:
 	var gas: bool = controlled and Input.is_action_pressed("gas")
 	var brk: bool = controlled and Input.is_action_pressed("brake")
 	var hb: bool = controlled and Input.is_action_pressed("handbrake")
+	var st_in: float = Input.get_axis("steer_right", "steer_left") if controlled else 0.0
+	var drift_req: bool = hb and speed > DRIFT_MIN and absf(st_in) >= DRIFT_STEER
+	if drift_req and not drifting:
+		drifting = true
+		drifts += 1
+		travel_yaw = rotation.y
+	var grip: float = lerpf(1.0, WET_GRIP, clampf(wet, 0.0, 1.0))
 	var mp: float = motor_power()
 	var st: float = 0.0
 	if controlled:
@@ -328,6 +352,8 @@ func _physics_process(dt: float) -> void:
 		var acc: float = ACCEL * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
 		if speed < top:
 			speed = minf(speed + acc * dt, top)
+	elif drifting and speed > 0.5 and not brk:
+		speed = maxf(0.0, speed - DRIFT_DRAG * dt)   # im Drift bremst die Leertaste nur wenig
 	elif brk or hb:
 		if speed > 0.5:
 			var t_b: float = clampf((speed - 13.9) / (MAX_SPEED - 13.9), 0.0, 1.0)
@@ -368,9 +394,24 @@ func _physics_process(dt: float) -> void:
 	var dir: float = -1.0 if speed < -0.05 else 1.0
 	var low: float = clampf(1.0 - absf(speed) / LOW_V, 0.0, 1.0)
 	yaw_rate += steer * LOW_TURN * low * dir * sf
-	var yaw_lim: float = a_lat_max / maxf(absf(speed), 1.0)
+	var yaw_lim: float = a_lat_max * grip / maxf(absf(speed), 1.0)
+	if drifting:
+		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3)
+		yaw_lim *= DRIFT_YAW_K
 	yaw_rate = clampf(yaw_rate, -yaw_lim, yaw_lim)
 	rotation.y += yaw_rate * dt
+	if drifting:
+		# Fahrtrichtung läuft hinterher: im Drift langsam, nach dem Loslassen schneller (bei Nässe langsamer)
+		var follow: float = (DRIFT_FOLLOW if drift_req else DRIFT_RECOVER) * grip
+		var diff: float = wrapf(rotation.y - travel_yaw, -PI, PI)
+		diff = clampf(diff, -DRIFT_MAX, DRIFT_MAX)
+		travel_yaw = rotation.y - move_toward(diff, 0.0, follow * dt)
+		slip = wrapf(travel_yaw - rotation.y, -PI, PI)
+		if not drift_req and absf(slip) < deg_to_rad(1.0):
+			drifting = false
+	if not drifting:
+		travel_yaw = rotation.y
+		slip = 0.0
 	lat_acc = speed * yaw_rate
 
 	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
@@ -393,6 +434,8 @@ func _physics_process(dt: float) -> void:
 		(lights["tail"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if braking else 0.5
 
 	var fwd: Vector3 = -global_transform.basis.z
+	if drifting:
+		fwd = Vector3(-sin(travel_yaw), 0.0, -cos(travel_yaw))
 	velocity.x = fwd.x * speed
 	velocity.z = fwd.z * speed
 	velocity.y = 0.0
@@ -426,5 +469,8 @@ func _follow_ground() -> void:
 
 ## Sofort auf den Boden setzen (nach dem Versetzen durch das Spiel)
 func snap_to_ground() -> void:
+	drifting = false
+	slip = 0.0
+	travel_yaw = rotation.y
 	last_xz = Vector2(1.0e9, 1.0e9)
 	_follow_ground()

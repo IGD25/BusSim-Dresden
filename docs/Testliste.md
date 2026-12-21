@@ -84,6 +84,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Beim Umschauen verschwindet der Mauszeiger und ist nach dem Loslassen wieder da, auch nach Alt+Tab. Maus zu schnell, zu langsam oder richtig? ____
 - [ ] Im Chat (Enter) Q und E tippen: Die Kamera dreht sich dabei nicht.
 - [ ] Leertaste: Handbremse. H: Hupe. Nachts leuchten die Scheinwerfer die Straße an.
+- [ ] Driften: bei 50 bis 70 km/h lenken und Leertaste halten: Heck bricht aus. Loslassen: fängt sich. Bei Regen rutscht es früher und dreht weniger. Fühlt sich der Drift gut an? Zu stark oder zu schwach? ____
 
 ## 5. Geld, Haltestellen, Schaden, Werkstatt
 

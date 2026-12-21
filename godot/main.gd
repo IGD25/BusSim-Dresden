@@ -177,6 +177,7 @@ var auto_lan := false
 var bot_mode := false
 var lite := false
 var arg_name := ""
+var drift_rec: Dictionary = {}   # --test-drift: Messwerte
 var arg_save_dir := ""       # --speicher=ORDNER: anderer Ordner für den Spielstand
 var arg_field := 1
 var arg_quit := 0.0
@@ -488,6 +489,9 @@ func _parse_args() -> void:
 			force_turbo_fx = true
 		elif s == "--test-linien":
 			fm_test = "lines_start"
+		elif s == "--test-drift":
+			Terrain.flat = true
+			fm_test = "drift_start"
 		elif s == "--test-lenkung":
 			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "lenk_start"
@@ -940,7 +944,7 @@ func _tutorial_text() -> String:
 		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
 		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
-		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab)\n"
+		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
 		+ "Rechte Maustaste halten: umschauen (im Fahrerplatz den Kopf drehen, sonst um das Fahrzeug kreisen). Mausrad: Abstand. Q / E: Blick nach links / rechts.\n"
 		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
@@ -2260,6 +2264,7 @@ func _update_remote_displays() -> void:
 ## Hauptschleife ------------------------------------------------------------------
 
 func _process(dt: float) -> void:
+	bus.wet = gfx.wetness
 	run_t += dt
 	if state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP:
 		if state == ST_ROUND:
@@ -2880,6 +2885,12 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit()
 		fm_test = ""
 		return
+	if fm_test == "drift_start":
+		_start_round()
+		fm_cases = [["Drift trocken", 0.0, true, true], ["Drift nass", 1.0, true, true], ["Handbremse geradeaus", 0.0, true, false], ["Kurve ohne Leertaste trocken", 0.0, false, true], ["Kurve ohne Leertaste nass", 1.0, false, true]]
+		fm_case = 0
+		_drift_setup()
+		return
 	if fm_test == "lenk_start":
 		_start_round()
 		fm_cases = []
@@ -3101,6 +3112,31 @@ func _physics_process(dt: float) -> void:
 				fm_test = ""
 			else:
 				_sweet_setup()
+	elif fm_test == "drift_go":
+		var dc: Array = fm_cases[fm_case]   # [Name, Nässe, Leertaste, Lenken]
+		bus.wet = float(dc[1])
+		if fm_t < 1.5:
+			drift_rec["slip"] = maxf(float(drift_rec["slip"]), absf(rad_to_deg(bus.slip)))
+		elif not drift_rec.has("rot"):
+			drift_rec["rot"] = rad_to_deg(bus.rotation.y)
+			drift_rec["v"] = bus.speed * 3.6
+			Input.action_release("handbrake")
+			Input.action_release("steer_left")
+		if fm_t >= 4.0:
+			if bool(dc[2]) and bool(dc[3]):
+				print("DRIFT %-26s 60 km/h, 1,5 s Leertaste und links: Driftwinkel max %.0f°, gedreht %.0f°, Tempo danach %.0f km/h; 2,5 s nach dem Loslassen: Driftwinkel %.1f°, Drift vorbei %s" % [
+					str(dc[0]), float(drift_rec["slip"]), float(drift_rec["rot"]), float(drift_rec["v"]), rad_to_deg(bus.slip), str(not bus.drifting)])
+			elif bool(dc[2]):
+				print("DRIFT %-26s 60 km/h, 1,5 s Leertaste: Tempo danach %.0f km/h (Handbremse 9 m/s² ergibt ca. 11 km/h), Drifts %d" % [str(dc[0]), float(drift_rec["v"]), bus.drifts])
+			else:
+				print("DRIFT %-26s 60 km/h, 1,5 s links: gedreht %.0f°, Driftwinkel %.0f°" % [str(dc[0]), float(drift_rec["rot"]), float(drift_rec["slip"])])
+			fm_case += 1
+			if fm_case >= fm_cases.size():
+				bus.wet = 0.0
+				get_tree().quit()
+				fm_test = ""
+			else:
+				_drift_setup()
 	elif fm_test == "lenk_go":
 		var c2: Array = fm_cases[fm_case]
 		bus.speed = float(c2[1]) / 3.6   # Tempo halten
@@ -3294,6 +3330,23 @@ func _lenk_setup() -> void:
 	bus.speed = float(c[1]) / 3.6
 	Input.action_press("steer_left")
 	_fm_next("lenk_go")
+
+
+func _drift_setup() -> void:
+	var c: Array = fm_cases[fm_case]
+	bus.set_handling(1)
+	bus.global_position = Vector3(-4200.0 - 400.0 * float(fm_case), 0.5, 2000.0)
+	bus.rotation.y = 0.0
+	bus.snap_to_ground()
+	bus.steer = 0.0
+	bus.speed = 60.0 / 3.6
+	bus.drifts = 0
+	drift_rec = {"slip": 0.0}
+	if bool(c[2]):
+		Input.action_press("handbrake")
+	if bool(c[3]):
+		Input.action_press("steer_left")
+	_fm_next("drift_go")
 
 
 func _flame_len() -> float:
