@@ -1,0 +1,212 @@
+name: BusSim Dresden v29 als DMG für Apple Silicon
+
+on:
+  push:
+    branches: [build/v29-apple-silicon]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bussim-v29-mac
+  cancel-in-progress: false
+
+env:
+  SOURCE: 83ada60833c2dcd30bc728daa927da8ea1076379
+  DMG: BusSim_Dresden_v29_Apple_Silicon.dmg
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  karte:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+
+      - name: Godot 4.6.2 installieren
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
+          unzip -q engine.zip
+          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ./godot --headless --version
+
+      - name: Simulation und Menü testen
+        run: |
+          cat > "$RUNNER_TEMP/test.sh" <<'SH'
+          set -euo pipefail
+          timeout 240 godot --headless --fixed-fps 60 "$@" 2>&1 | tee "$RUNNER_TEMP/spiel.log"
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt|^VERKEHR .* [1-9][0-9]* Fehler' "$RUNNER_TEMP/spiel.log"; then
+            exit 1
+          fi
+          SH
+          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera; do
+            bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
+          done
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr --auto
+
+      - name: Dresdner Stadt und Linien aus den mitgelieferten Daten bauen
+        run: |
+          python3 -m venv "$RUNNER_TEMP/osm"
+          source "$RUNNER_TEMP/osm/bin/activate"
+          python -m pip install --only-binary=:all: -r tools/osm/requirements.txt
+          python -u tools/osm/build_city.py
+          python tools/osm/lines_build.py
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          data = Path("godot/data")
+          chunks = json.loads((data / "city.json").read_text())["chunks"]
+          assert len(chunks) == 273, len(chunks)
+          assert all((data / "chunks" / c[0]).stat().st_size > 0 for c in chunks)
+          assert len(json.loads((data / "lines.json").read_text())["lines"]) == 4
+          assert len(json.loads((data / "zebras.json").read_text())) == 196
+          PY
+
+          tar -czf dresden.tar.gz -C godot data
+          sha256sum dresden.tar.gz > dresden.tar.gz.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Karte-v29
+          path: dresden.tar.gz*
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  mac:
+    needs: karte
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Karte-v29
+      - name: Stadt und native Godot-Vorlage für macOS vorbereiten
+        run: |
+          sw_vers
+          uname -m
+          test "$(uname -m)" = arm64
+          shasum -a 256 -c dresden.tar.gz.sha256
+          tar -xzf dresden.tar.gz -C godot
+          test "$(find godot/data/chunks -name '*.glb' | wc -l)" -eq 273
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_macos.universal.zip" -o engine.zip
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_export_templates.tpz" -o templates.zip
+          echo '666b2a64e4b5c59db0e4974605b888eb72eb7d4e60e870d2be6cc19727b50807  engine.zip' | shasum -a 256 -c
+          echo '942366dc4e27e7686a99da4d3cfb1b8ae8d3eb9444f6d8217eef16245b599ef2  templates.zip' | shasum -a 256 -c
+          ditto -x -k engine.zip .
+          dest="$HOME/Library/Application Support/Godot/export_templates/4.6.2.stable"
+          mkdir -p "$dest"
+          unzip -qj templates.zip 'templates/macos.zip' -d "$dest"
+          test -s "$dest/macos.zip"
+          ./Godot.app/Contents/MacOS/Godot --headless --version
+      - name: Native App für Apple Silicon exportieren und lokal signieren
+        run: |
+          cat >> godot/export_presets.cfg <<'END'
+
+          [preset.1]
+          name="macOS"
+          platform="macOS"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter="data/*.bin,data/*.json"
+          exclude_filter=""
+          export_path="../image/Bus Simulator Dresden.app"
+
+          [preset.1.options]
+          binary_format/architecture="arm64"
+          debug/export_console_wrapper=0
+          application/bundle_identifier="de.igd25.bussimdresden"
+          application/short_version="29.0.0"
+          application/version="29.0.0"
+          codesign/codesign=3
+          codesign/identity="-"
+          codesign/timestamp=false
+          notarization/notarization=0
+          END
+          engine="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          mkdir -p image
+          app="$PWD/image/Bus Simulator Dresden.app"
+          "$engine" --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -60 "$RUNNER_TEMP/import.log"; exit 1; }
+          test "$(find godot/data/chunks -name '*.glb.import' | wc -l)" -eq 273
+          "$engine" --headless --path godot --export-release "macOS" "$app" > "$RUNNER_TEMP/export.log" 2>&1 || { tail -80 "$RUNNER_TEMP/export.log"; exit 1; }
+          test -f "$app/Contents/Info.plist" || { tail -80 "$RUNNER_TEMP/export.log"; exit 1; }
+          plutil -lint "$app/Contents/Info.plist"
+          name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          bin="$app/Contents/MacOS/$name"
+          test -x "$bin"
+          file "$bin"
+          lipo -verify_arch arm64 "$bin"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app"
+          echo "EXEC_NAME=$name" >> "$GITHUB_ENV"
+      - name: DMG mit Programmordner und Hinweisen erstellen
+        run: |
+          mkdir -p image/Lizenzen
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/LICENSE.txt -o image/Lizenzen/Godot.txt
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/COPYRIGHT.txt -o image/Lizenzen/Drittanbieter.txt
+          cat > image/Start.txt <<'END'
+          Bus Simulator Dresden · v29 · Mac mit Apple Silicon
+
+          Ziehe die App in den Ordner Programme. Wirf dann das Volume aus.
+          Starte Bus Simulator Dresden aus Programme. Die Stadt ist enthalten.
+          Die App ist lokal signiert und wurde von Apple nicht notarisiert.
+
+          W und S zum Beschleunigen und Bremsen, A und D zum Lenken.
+          L öffnet die Linienwahl, M die Karte, C wechselt die Kamera.
+          Mit Esc erreichst du die Einstellungen für Grafik, Wetter und Verkehr.
+          Für eine gemeinsame LAN-Fahrt brauchen alle dieselbe Spielversion.
+
+          Kartendaten © OpenStreetMap-Mitwirkende, ODbL
+          https://www.openstreetmap.org/copyright
+          Höhenmodell DGM1 © Geodaten Sachsen, dl-de/by-2-0
+          https://www.govdata.de/dl-de/by-2-0
+          Godot Engine 4.6.2 · Lizenztexte siehe Ordner Lizenzen
+          END
+          ln -s /Applications image/Applications
+          hdiutil create -quiet -volname "BusSim Dresden v29" -srcfolder image -fs HFS+ -format UDZO "$DMG"
+          hdiutil verify "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+      - name: DMG einbinden und das enthaltene Spiel auf dem Mac testen
+        run: |
+          root="$RUNNER_TEMP/mount"
+          mkdir -p "$root"
+          hdiutil attach -nobrowse -readonly -mountpoint "$root" "$DMG"
+          trap 'hdiutil detach "$root" || true' EXIT
+          app="$root/Bus Simulator Dresden.app"
+          codesign --verify --deep --strict "$app"
+          test "$(readlink "$root/Applications")" = /Applications
+          bin="$app/Contents/MacOS/$EXEC_NAME"
+          cd "$RUNNER_TEMP"
+          function pruefe_spiel() {
+            "$bin" --headless --fixed-fps 60 -- "$@" 2>&1 | tee spiel.log
+            if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt' spiel.log; then exit 1; fi
+          }
+          pruefe_spiel --test-verkehr
+          grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
+          pruefe_spiel --start --quality=2 --time=2 --wet=1 --bench=1
+          grep -F 'BENCH:' spiel.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: BusSim-v29-Apple-Silicon
+          path: BusSim_Dresden_v29_Apple_Silicon.dmg*
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
