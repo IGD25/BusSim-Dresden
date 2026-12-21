@@ -1,6 +1,12 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 28
+Stand 21.12.2026 · Grafiküberarbeitung nach v28
+
+- Der Abendhimmel hat eine warme Sonnenseite und eine kühlere Gegenseite. Bei Regen schwächt die Wolkendecke das direkte Licht ab. Wolken und Dunst folgen der Tageszeit.
+- Fenster haben Sprossen, abgedunkelte Laibungen und unterschiedlich hohe Rollos. Das Licht in den Räumen variiert. Gehwegplatten sind versetzt verlegt. Pfützen und Lichtreflexe laufen über Fahrbahnmarkierungen hinweg.
+- Feine Strukturen auf Blättern, Fenstern und Straßen blenden in der Entfernung aus. Ab „Hoch“ überblendet Godot die Schattenbereiche. Die bisherigen Grafikstufen bleiben erhalten.
+
+Version 28
 
 Etappe 20 ist im Quellcode umgesetzt. Die Einstellungen regeln KI-Autos und Fußgänger getrennt. Die Messung der Bildrate auf dem Schul-PC und der Klassenraumtest stehen aus.
 
@@ -72,6 +78,7 @@ Version 27. Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird
 Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar ist. Geldwerte stehen in `godot/economy.gd`, Lenkstufen und Extra-Turbo in `godot/bus.gd`, Rennfelder in `godot/race.gd` (FIELD_DEFS), Lackierungen in `godot/skins.gd`.
 
 - **Renderer:** Forward+, bei Problemen automatisch der einfachere Modus (OpenGL).
+- **Grafik** – Die neuen Werte für Licht, Dunst und Reflexe sind Vorschläge. Die Bildrate im Regen und die Übergänge der Schatten auf dem Schul-PC prüfen.
 - **Verkehr** – Jeweils 0 bis 300. Die Vorgaben „Ruhig“, „Standard“ und „Voll“ setzen beide Regler auf 40, 120 oder 300. Neue Konten und alte Konten ohne diese Felder starten mit 120 pro Gruppe. Die Sichtweiten betragen 400 m für Autos und 200 m für Fußgänger.
 - **Geld:** Startgeld 500 €, Haltestelle 100 €, Bonus 50 € ohne Unfall, Fahrgeld 1 € je 100 m, Reparatur 1,5 € je Prozent. Seit Etappe 20 entfällt die bisherige Strafe von 100 € für Fußgängerkontakt.
 - **Linien:** Jeder Linienhalt bringt 100 € plus 50 € ohne Unfall, die ganze Linie 500 € Bonus. Die 63 bringt damit 6.200 € in etwa einer halben Stunde.
