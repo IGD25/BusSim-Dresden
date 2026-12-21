@@ -20,6 +20,8 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Nach einem Rennen: Meldung mit Platz in der Bestenliste. B zeigt die Bestenlisten. Im Ring steht die Bestzeit.
 - [ ] Eigenes Rennen: M, dann N, Start und Ziel anklicken. Grüner Ring erscheint. Dort anhalten, I drücken: Die anderen bekommen die Einladung und den Ring, J bringt sie hin. Rennen startet, kein Geld.
 - [ ] LAN: Nach einem Rennen stehen die Zeiten auch auf den anderen PCs in der Bestenliste (B).
+- [ ] Komfort: oben im HUD. Handbremse oder scharfe Kurve: Komfort fällt. Ruhig fahren: steigt wieder. Am Halt: Meldung mit Aus- und Einsteigern und Komfort, Bonus passt dazu.
+- [ ] Linie bis zum Ende fahren: Meldung „Linienwertung … Punkte“, Eintrag unter B.
 - [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung

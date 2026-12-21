@@ -95,6 +95,7 @@ var travel_yaw := 0.0          # Richtung der Bewegung (im Drift anders als die 
 var drifting := false
 var slip := 0.0                # Driftwinkel in rad (Fahrtrichtung minus Ausrichtung)
 var drifts := 0                # zählt Drifts (für Anzeige und Tests)
+var long_acc := 0.0            # m/s² Längsbeschleunigung im letzten Schritt (+ schneller, - Bremsen), für den Komfort
 var model: Dictionary = {}    # Teile des Modells (für Flammen)
 var flame_k := 0.0            # Stärke der Nitro-Flammen (über 1 = Zündstoß)
 var force_fx := false         # nur für Screenshots: Flammen dauerhaft an
@@ -413,6 +414,7 @@ func _physics_process(dt: float) -> void:
 		travel_yaw = rotation.y
 		slip = 0.0
 	lat_acc = speed * yaw_rate
+	long_acc = (speed - prev_speed) / dt if dt > 0.0 else 0.0
 
 	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
 	if model_root:
