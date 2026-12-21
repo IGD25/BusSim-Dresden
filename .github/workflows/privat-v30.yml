@@ -1,0 +1,90 @@
+name: Vorhandene v30-App für die private Übergabe verpacken
+on:
+  push:
+    branches: [build/v30-private-transfer]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v30-private-transfer
+  cancel-in-progress: true
+jobs:
+  verpacken:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Desktop-v30
+          run-id: 50808623310
+          github-token: ${{ github.token }}
+      - name: ARM64 aus dem geprüften Paket entnehmen
+        shell: bash
+        run: |
+          zip=BusSim_Dresden_v30_macOS_Universal.zip
+          echo "cc7f2953c237b82a5dccf90561ecf9f028180ef1370aa23efa24fd1eb4e86aaa  $zip" | shasum -a 256 -c
+          mkdir volume
+          ditto -x -k "$zip" volume
+          app="volume/Bus Simulator Dresden.app"
+          bin="$app/Contents/MacOS/Bus Simulator Dresden"
+          lipo "$bin" -thin arm64 -output "$RUNNER_TEMP/arm"
+          install -m 755 "$RUNNER_TEMP/arm" "$bin"
+          test "$(lipo -archs "$bin")" = arm64
+          codesign --verify --deep --strict --verbose=2 "$app" || codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = "30.0.0"
+          sed -i '' -e 's/macOS Universal (Apple Silicon und Intel)/Mac mit Apple Silicon (ARM64)/' -e 's/Entpacke das ZIP per Doppelklick und ziehe die App in den Ordner Programme./Ziehe die App in den Ordner Programme. Wirf dann das Volume aus./' volume/Start.txt
+          ln -s /Applications volume/Applications
+          hdiutil create -quiet -volname "BusSim Dresden v30" -srcfolder volume -format UDZO -fs HFS+ privat.dmg
+          hdiutil verify privat.dmg
+          mount="$RUNNER_TEMP/Probe"
+          mkdir "$mount"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" privat.dmg
+          bundle="$mount/Bus Simulator Dresden.app"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          file "$bundle/Contents/MacOS/Bus Simulator Dresden"
+          test -x "$bundle/Contents/MacOS/Bus Simulator Dresden"
+          test "$(readlink "$mount/Applications")" = "/Applications"
+          cmp "$app/Contents/Resources/Bus Simulator Dresden.pck" "$bundle/Contents/Resources/Bus Simulator Dresden.pck"
+          hdiutil detach "$mount"
+          shasum -a 256 privat.dmg
+      - name: Nur verschlüsselte Übertragung, keine Veröffentlichung
+        shell: bash
+        run: |
+          umask 077
+          cat > recipient.pem <<'END'
+          -----BEGIN CERTIFICATE-----
+          MIIEHTCCAoWgAwIBAgIUUm/ZCDCvBCLXUMbRjj5LLSdi5fEwDQYJKoZIhvcNAQEL
+          BQAwHjEcMBoGA1UEAwwTQnVzU2ltIEFyYmVpdHNrb3BpZTAeFw0yNjEyMjExMzIz
+          NTlaFw0yNjEyMjMxMzIzNTlaMB4xHDAaBgNVBAMME0J1c1NpbSBBcmJlaXRza29w
+          aWUwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCl8+R8HRyt/NedXVaY
+          6dkR6Z0DnUFbOFy0etourfPyWZv3XhnE+VcKfD+X3mvtQCeYbEhiAEYc6zogU6NP
+          YFXUheXHk2FbaOr9pbhm2w11W60Vqxyc/9LMz4DE29zafUvdAAiKdGFdAkuE0apk
+          BfYi+eCnbAPsA5NdQNkFGV3DQ5ouRtsoEmnN7glOV2GK/498N33ua2aEuhLx9zDk
+          l4+a635LO3a53CKm7rU5THtZfX4y0lj2Ommgl637/0j+n7rfSh0buQtk1oiBi398
+          HJU2vUH+3KpFMR2ZqQaS3tAXAFuOAfk+E2r09WqPoXCLGNTMZLJtuVB9yY4mcQhT
+          zwO+WXK905755xEODnTwdbb4pssmh0GVmBTuMkFXeWjBW7Fqxt2NRg+GfrwGre8f
+          j5FLBPcJeLitBAIsudtlMlkBOGWBEg9lNRVr6kVr4KB0uenY1hjdCj6RHpYQ1lI+
+          Q/7Y2o7gf55M/qcXDh16lG0V7Sa8GOQbwnsDKEn9E7tvtx0CAwEAAaNTMFEwHQYD
+          VR0OBBYEFDG0zFuTHqPBSs6JcEpJMKLhJu8hMB8GA1UdIwQYMBaAFDG0zFuTHqPB
+          Ss6JcEpJMKLhJu8hMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGB
+          AIgfyQ5cTNhto/g6f5YKkzkO9ZwaBVfwj7gFYBQEcgrN7K3/DE43gleafDKdmZrs
+          H+A0Tlvi9R6D2mpleMo+Nwj0QnOuW5fr0ZGYC+xJU2k1f8rHmWL+IdRJiUh6TzNJ
+          2II4dK4D4n8gfO4YaM2x5KTKJo51yMP6Ofyc1b5rokYtz9o4k9A+NwiWFZbH3lA2
+          uDsu2mX4d3kwO860P+XC9QtexJUlmXKunLyuFsSJoCiRaHya0FZOKxyEjykKrX6K
+          ctvMqDyuZ+Lbb22ymmpibBYx3MtEDuYkc1kWk5nibA+BYVzYJV5Rgdh3dL85oSU/
+          PNYZ6blZCX638f4rFtlRkEHb4gEL0T3D3D+H2JED5P7EOzoUPFQOxYJpXeZUutu9
+          iHBE2JfY0HJGA5x32m2KVNO/EdPknTuQnfC4z1Ib3y1L+wrfi/pCw1htWtJnRxmk
+          4Bz6AvrGaFw2XKreEkerD8Gcx9zccrTTSzyzMBp/yY/+73f/FqsVuri3U0mG3HIn
+          ww==
+          -----END CERTIFICATE-----
+          END
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -stream -aes-256-cbc -in privat.dmg -outform DER -out transfer.cms recipient.pem
+          shasum -a 256 transfer.cms
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Transport
+          path: transfer.cms
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
