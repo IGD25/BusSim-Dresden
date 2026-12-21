@@ -9,8 +9,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: bussim-v29-mac-app
-  cancel-in-progress: false
+  group: bussim-v29-mac
+  cancel-in-progress: true
 
 env:
   SOURCE: 83ada60833c2dcd30bc728daa927da8ea1076379
@@ -22,6 +22,9 @@ defaults:
 
 jobs:
   mac:
+    concurrency:
+      group: bussim-v29-mac-26
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -70,7 +73,7 @@ jobs:
           export_path="../image/Bus Simulator Dresden.app"
 
           [preset.1.options]
-          binary_format/architecture="arm64"
+          binary_format/architecture="universal"
           debug/export_console_wrapper=0
           application/bundle_identifier="de.igd25.bussimdresden"
           application/short_version="29.0.0"
@@ -94,6 +97,12 @@ jobs:
           assert meta["CFBundleIdentifier"]=="de.igd25.bussimdresden"
           exe=b/"MacOS"/meta["CFBundleExecutable"]
           data=exe.read_bytes()
+          header,n=struct.unpack_from(">II",data)
+          assert header==0xcafebabe
+          slices=[struct.unpack_from(">5I",data,8+20*i) for i in range(n)]
+          print("Architekturen", [hex(s[0]) for s in slices])
+          _,_,offset,length,_=next(s for s in slices if s[0]==0x0100000c)
+          data=data[offset:offset+length]
           magic,cpu,_,_,ncmd=struct.unpack_from("<5I",data)
           assert (magic,cpu)==(0xFEEDFACF,0x0100000C), (hex(magic),hex(cpu))
           pos=32
