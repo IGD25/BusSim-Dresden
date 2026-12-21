@@ -249,18 +249,21 @@ func _ready() -> void:
 	_bind("line_menu", [KEY_L])
 	_bind("race_invite", [KEY_I])
 	_bind("race_accept", [KEY_J])
+	_bind("race_ai", [KEY_K])
 	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
 	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 
 	var testing: bool = fm_test != "" or bot_mode or shot_path != "" or bench_s > 0.0 or test_shop or test_near_stop
 	if testing:
 		no_save = true
-		Account.path = "user://konto_test.json"
+		Account.path = "user://konto_test.dat"
 		acc = Account.fresh(_pc_name())
 	else:
 		Account.choose_path(arg_save_dir)
 		print("Spielstand: %s%s" % [Account.where(), "  (H:\\BusSim nicht erreichbar, alter Ort)" if Account.fallback else ""])
 		acc = Account.load_account(_pc_name())
+		if Account.notice != "":
+			call_deferred("toast", Account.notice)
 	if arg_name != "":
 		acc["name"] = arg_name
 	money = float(acc["money"])
@@ -318,6 +321,7 @@ func _ready() -> void:
 	race = RaceScript.new()
 	add_child(race)
 	race.setup(self, net, traffic, city)
+	race.ai_auto = bot_mode or fm_test != ""
 	net.message.connect(race.on_message)
 
 	snd = Sound.new()
@@ -934,7 +938,7 @@ func _tutorial_text() -> String:
 		+ "W / S oder Pfeile: Gas und Bremse (S im Stand: rückwärts)\n"
 		+ "A / D oder Pfeile: lenken. Im Schritttempo dreht der Bus auf der Stelle.\n"
 		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
-		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen\n"
+		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab)\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
@@ -962,7 +966,7 @@ func _tutorial_text() -> String:
 		+ "Im Feld anhalten. Sobald mindestens zwei Spieler bereit sind, startet ein Countdown. Das Ziel steht am Ring und auf der Karte.\n"
 		+ "Zum Countdown stehen alle am selben Startpunkt mit derselben Richtung. Bis ihr euch getrennt habt, fahrt ihr durcheinander durch.\n"
 		+ "Im LAN lädt I alle zum Rennen ein (Feld, in dem du stehst, sonst das nächste). Wer J drückt, steht sofort mit im Ring.\n"
-		+ "Bist du allein im Feld, startet nach einigen Sekunden ein KI-Gegner (organisiert: %d € Preis).\n" % int(ECON.AI_RACE_PRIZE)
+		+ "Bist du allein im Feld, wartest du auf Mitspieler. Mit K fährst du stattdessen gegen einen KI-Gegner (organisiert: %d € Preis).\n" % int(ECON.AI_RACE_PRIZE)
 		+ "Wer das Rennen aufgibt oder die Verbindung trennt, bekommt seinen Einsatz nicht zurück. Verlässt der Rennhost das Spiel, gibt es alles zurück.\n\n"
 		+ "LAN\n"
 		+ "„Im LAN fahren“ sucht automatisch andere Spieler im selben Netz. Windows fragt beim ersten Start nach der Firewall: bitte „Zulassen“ (UDP 7788 und 7789).")
@@ -1784,6 +1788,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("race_accept") and state == ST_ROUND:
 		if not race.accept_invite():
 			toast("Keine Einladung offen.")
+	elif event.is_action_pressed("race_ai") and state == ST_ROUND:
+		if not race.start_ai_wanted():
+			toast("K geht nur, wenn du allein und bereit in einem Rennfeld stehst.")
 	elif event.is_action_pressed("line_menu") and state == ST_SHOP and line_panel.visible:
 		_close_lines()
 	elif event.is_action_pressed("line_menu") and state == ST_ROUND:
@@ -2951,40 +2958,55 @@ func _physics_process(dt: float) -> void:
 		a1["money"] = 1234.5
 		a1["skins"].append("gold")
 		a1["skin"] = "gold"
-		Account.path = "user://konto_test.json"
+		Account.path = "user://konto_test.dat"
 		Account.save_account(a1)
 		var a2: Dictionary = Account.load_account("X")
 		print("KONTO gespeichert und geladen: Geld %.1f (soll 1234.5), Skins %s, aktiv %s, Name %s" % [float(a2["money"]), str(a2["skins"]), str(a2["skin"]), str(a2["name"])])
+		var raw: PackedByteArray = FileAccess.get_file_as_bytes(Account.path)
+		print("KONTO Datei nicht lesbar: Text \"1234\" darin %s, \"gold\" darin %s (soll beide false)" % [str(raw.get_string_from_ascii().contains("1234")), str(raw.get_string_from_ascii().contains("gold"))])
+		# Ein Byte ändern (wie beim Bearbeiten von Hand): Prüfsumme passt nicht mehr
+		raw[raw.size() - 3] = raw[raw.size() - 3] ^ 0x55
 		var fh := FileAccess.open(Account.path, FileAccess.WRITE)
+		fh.store_buffer(raw)
+		fh.close()
+		Account.notice = ""
+		var a3: Dictionary = Account.load_account("Neu")
+		var bad_kept: bool = FileAccess.file_exists("user://konto_ungueltig.dat")
+		print("KONTO veränderte Datei: neues Konto mit %.0f € (soll %.0f), Name %s, alte Datei als konto_ungueltig.dat %s, Meldung %s" % [float(a3["money"]), ECON.START_MONEY, str(a3["name"]), str(bad_kept), str(Account.notice != "")])
+		fh = FileAccess.open(Account.path, FileAccess.WRITE)
 		fh.store_string("{kaputt")
 		fh.close()
-		var a3: Dictionary = Account.load_account("Neu")
-		print("KONTO kaputte Datei: neues Konto mit %.0f € (soll %.0f), Name %s" % [float(a3["money"]), ECON.START_MONEY, str(a3["name"])])
-		# Speicherort: Ordner wird angelegt, altes Konto übernommen, danach dort gespeichert und geladen
+		var a3b: Dictionary = Account.load_account("Neu")
+		print("KONTO kaputte Datei: neues Konto mit %.0f € (soll %.0f)" % [float(a3b["money"]), ECON.START_MONEY])
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://konto_ungueltig.dat"))
+		# Speicherort: Ordner wird angelegt, altes konto.json übernommen und gelöscht, danach dort gespeichert und geladen
 		var tdir: String = ProjectSettings.globalize_path("user://speicher_test")
 		var tdir2: String = tdir.path_join("BusSim")
-		for fp in [tdir2.path_join("konto.json"), tdir2.path_join("konto.json.tmp")]:
+		var told: String = ProjectSettings.globalize_path("user://speicher_alt")
+		for fp in [tdir2.path_join("spielstand.dat"), tdir2.path_join("spielstand.dat.tmp"), tdir2.path_join("konto.json"), told.path_join("konto.json"), told.path_join("spielstand.dat")]:
 			if FileAccess.file_exists(fp):
 				DirAccess.remove_absolute(fp)
-		DirAccess.remove_absolute(tdir2)
-		DirAccess.remove_absolute(tdir)
+		for dp in [tdir2, tdir, told]:
+			DirAccess.remove_absolute(dp)
+		DirAccess.make_dir_recursive_absolute(told)
 		var a4: Dictionary = Account.fresh("Alt")
 		a4["money"] = 777.0
-		Account.path = "user://konto_alt_test.json"
-		Account.save_account(a4)
-		Account.old_path = "user://konto_alt_test.json"
+		fh = FileAccess.open(told.path_join("konto.json"), FileAccess.WRITE)
+		fh.store_string(JSON.stringify(a4))
+		fh.close()
+		Account.old_path = told.path_join("spielstand.dat")
+		Account.notice = ""
 		Account.choose_path(tdir2)
 		var a5: Dictionary = Account.load_account("X")
-		print("KONTO Speicherort: Ordner angelegt %s, Datei %s, altes Konto übernommen: Geld %.0f (soll 777), Name %s" % [str(DirAccess.dir_exists_absolute(tdir2)), Account.path.get_file(), float(a5["money"]), str(a5["name"])])
+		print("KONTO Speicherort: Ordner angelegt %s, Datei %s, altes konto.json übernommen: Geld %.0f (soll 777), Name %s, konto.json gelöscht %s" % [str(DirAccess.dir_exists_absolute(tdir2)), Account.path.get_file(), float(a5["money"]), str(a5["name"]), str(not FileAccess.file_exists(told.path_join("konto.json")))])
 		a5["money"] = 888.0
 		var ok_save: bool = Account.save_account(a5)
 		print("KONTO im neuen Ordner gespeichert %s, wieder geladen: Geld %.0f (soll 888), keine Reste .tmp: %s" % [str(ok_save), float(Account.load_account("X")["money"]), str(not FileAccess.file_exists(Account.path + ".tmp"))])
 		DirAccess.remove_absolute(Account.path)
-		DirAccess.remove_absolute(tdir2)
-		DirAccess.remove_absolute(tdir)
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://konto_alt_test.json"))
-		Account.old_path = "user://konto.json"
-		Account.path = "user://konto_test.json"
+		for dp in [tdir2, tdir, told]:
+			DirAccess.remove_absolute(dp)
+		Account.old_path = "user://spielstand.dat"
+		Account.path = "user://konto_test.dat"
 		get_tree().quit()
 		fm_test = ""
 		return

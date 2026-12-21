@@ -14,7 +14,9 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Den Namen ändern, Spiel beenden, neu starten: Der Name ist noch da.
 - [ ] Anleitung lässt sich scrollen. Sie erklärt Buslinien, Extra-Turbo, Rennfelder und Einladung (I/J).
 - [ ] Ladezeit bis zum Menü notieren: ____ Sekunden.
-- [ ] Nach dem ersten Start gibt es den Ordner `H:\BusSim` mit `konto.json`. Einstellungen zeigen „Spielstand: H:\BusSim\konto.json“. Geld verdienen, beenden, neu starten: Das Geld ist noch da.
+- [ ] Nach dem ersten Start gibt es den Ordner `H:\BusSim` mit `spielstand.dat`. Einstellungen zeigen „Spielstand: H:\BusSim\spielstand.dat“. Geld verdienen, beenden, neu starten: Das Geld ist noch da.
+- [ ] `spielstand.dat` mit dem Editor öffnen, etwas ändern, speichern, Spiel starten: Meldung „Spielstand war verändert“, neues Konto mit 500 €, daneben liegt `konto_ungueltig.dat`.
+- [ ] Im Rennfeld allein: Es startet keine KI von selbst. K drücken: Rennen gegen die KI startet.
 - [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung

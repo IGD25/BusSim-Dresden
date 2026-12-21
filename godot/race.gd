@@ -19,7 +19,7 @@ const NetScript = preload("res://net.gd")
 const FIELD_R := 14.0
 const READY_TIME := 2.0
 const START_WAIT := 2.0
-const AI_WAIT := 6.0
+const AI_WAIT := 6.0          # nur für Test-Bots: so lange allein, dann KI-Gegner von selbst
 const COUNTDOWN_MS := 7000
 const FINISH_R := 22.0
 const MAX_TIME := 600.0
@@ -54,6 +54,7 @@ var in_field := 0
 var field_t := 0.0
 var stable_t := 0.0
 var alone_t := 0.0
+var ai_auto := false        # Etappe 26: KI nur auf Wunsch (Taste K). true nur für Bots und Tests
 var race: Dictionary = {}   # aktives Rennen, an dem ich teilnehme
 var hosting: Dictionary = {}  # Rennen, die ich als Rennhost führe: id -> Daten
 var state := NONE
@@ -380,7 +381,9 @@ func hud_text() -> String:
 			var others: int = _ready_count(in_field) - 1
 			if others > 0:
 				return "%s: %d Fahrer bereit, Start gleich" % [nm, others + 1]
-			return "%s: warte auf Mitspieler. KI-Gegner in %.0f s" % [nm, ceilf(maxf(0.0, AI_WAIT - alone_t))]
+			if ai_auto:
+				return "%s: warte auf Mitspieler. KI-Gegner in %.0f s" % [nm, ceilf(maxf(0.0, AI_WAIT - alone_t))]
+			return "%s: warte auf Mitspieler (%d s).  K = gegen die KI fahren   I = alle einladen" % [nm, int(alone_t)]
 		SYNC:
 			return "Rennen wird vorbereitet (Zeitabgleich) ..."
 		COUNT:
@@ -480,9 +483,18 @@ func _try_start(dt: float) -> void:
 	else:
 		stable_t = 0.0
 		alone_t += dt
-		if alone_t >= AI_WAIT:
+		if ai_auto and alone_t >= AI_WAIT:
 			alone_t = 0.0
 			_start_ai_race(my_field)
+
+
+## Taste K im Ring: Rennen gegen die KI bestätigen (Etappe 26). false, wenn es gerade nicht geht
+func start_ai_wanted() -> bool:
+	if state != NONE or my_field == 0 or _ready_count(my_field) > 1:
+		return false
+	alone_t = 0.0
+	_start_ai_race(my_field)
+	return state != NONE
 
 
 ## Nachrichten aus dem Netz (und lokal ausgelöste)
