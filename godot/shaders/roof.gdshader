@@ -44,13 +44,16 @@ void fragment() {
 		vec3 t = normalize(cross(wnrm, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
 		float along = dot(wpos, t);
 		float slope_y = wpos.y;
+		// In der Ferne die Ziegelreihe ausblenden, bevor einzelne Fugen flimmern.
+		float detail = 1.0 - smoothstep(0.16, 0.9, max(fwidth(along) * 2.4, fwidth(slope_y) * 3.2));
 		float row = floor(slope_y * 3.2);
 		float cx = fract(along * 2.4 + row * 0.5);
 		float ry = fract(slope_y * 3.2);
 		float tile = smoothstep(0.0, 0.08, cx) * (1.0 - smoothstep(0.92, 1.0, cx)) * smoothstep(0.0, 0.15, ry);
 		float var = hash12(vec2(floor(along * 2.4 + row * 0.5), row) + seed * 17.0);
 		float grime = vnoise(vec2(along * 0.2, slope_y * 0.5) + seed * 9.0);
-		alb = base * (0.7 + 0.3 * tile) * (0.88 + 0.24 * var) * (0.8 + 0.25 * grime);
+		float clay = (0.69 + 0.31 * tile) * (0.88 + 0.24 * var) * (0.9 + 0.1 * ry);
+		alb = base * mix(0.87, clay, detail) * (0.85 + 0.28 * grime);
 		rough = 0.7;
 		if (wnrm.y > 0.98) {
 			alb = base * 0.8;

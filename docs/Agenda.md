@@ -1,12 +1,22 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 31 · Spielmechanik (Etappen 25 bis 33)
+Stand 21.12.2026 · Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
+
+Release v31 für Windows und Mac (Universal) entsteht über den GitHub-Job `.github/workflows/build-v31.yml` (Zweig `release/v31-windows`): Er baut die Stadt aus den mitgelieferten Daten, lässt alle Tests laufen, exportiert beide Fassungen, prüft das Spielpaket und veröffentlicht das Release. Auf dem Mac liegt der Spielstand im Benutzerordner (kein Laufwerk H:).
 
 Umgesetzt: geschützter Spielstand (25), KI nur auf Wunsch mit K (26), Driften mit der Leertaste und Nässe (27), Bestenlisten und eigene Rennen (28), Fahrgäste und Komfort (29), Linien-Bestenliste (30), Kleinwagen, Gelenkbus und Tuning (31), Aufträge BSZ ET (32), Takt und Abschleppen im LAN (33). Alle Tests laufen, LAN-Teile mit Bots auf einem Rechner geprüft. Nicht auf echter Hardware getestet. Linie 66 auf dem Kartenteil Mockritz – Marie-Wittich-Straße. Offen: 66 bis Nickern (Karte zu klein), Kollision des Gelenkbus-Nachläufers, Türen.
+
+Version 30 · Dresdner Gebäude (aus der zweiten Kopie, Zweig release/v30-desktop, in Version 31 zusammengeführt)
+
+- Das Stadtmodell bestimmt die Eingangsseite aus dem Grundriss und der Straße. Auf geeigneten Fronten befinden sich Vordächer, Läden und Markisen. Die Türen sind Teil der Fassade und lassen sich nicht öffnen.
+- Rechteckige Häuser mit Satteldach erhalten zwei Giebelflächen und einen echten First. Bei verwinkelten Grundrissen bleibt die bisherige Dachberechnung erhalten. Die Kollisionsflächen bleiben unverändert.
+- Neu gebaute Kacheln übertragen Wandlänge und Traufhöhe an den Shader. Für die neuen Details die Stadt aus den mitgelieferten Daten neu bauen. Windows und Mac verwenden dieselben Kacheln.
 
 Version 30 · Plan Spielmechanik
 
 Plan für die Spielmechanik mit Kjell abgestimmt: Etappen 25 bis 33 (Abschnitt „Plan Spielmechanik“). Bestenlisten für Rennen und Linien kommen dazu, Verkehrsregeln mit Bonus sind gestrichen.
+
+- Beim Schließen werden laufende Töne und der Generator für das Motorgeräusch vor dem Szenenwechsel freigegeben.
 
 Version 29 · Grafik und Wetter
 
@@ -88,6 +98,7 @@ Version 27. Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird
 Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar ist. Geldwerte stehen in `godot/economy.gd`, Lenkstufen und Extra-Turbo in `godot/bus.gd`, Rennfelder in `godot/race.gd` (FIELD_DEFS), Lackierungen in `godot/skins.gd`.
 
 - **Renderer:** Forward+, bei Problemen automatisch der einfachere Modus (OpenGL).
+- **Vorschlag für die Straßenansicht** – Positionen von Türen sowie ergänzende Läden und Farben sind Näherungen. Die Auswahl der zur Straße gerichteten Hausseite verwendet den nächsten oberirdischen Straßenverlauf.
 - **Grafik** – Die neuen Werte für Licht, Dunst und Reflexe sind Vorschläge. Die Bildrate im Regen und die Übergänge der Schatten auf dem Schul-PC prüfen.
 - **Verkehr** – Jeweils 0 bis 300. Die Vorgaben „Ruhig“, „Standard“ und „Voll“ setzen beide Regler auf 40, 120 oder 300. Neue Konten und alte Konten ohne diese Felder starten mit 120 pro Gruppe. Die Sichtweiten betragen 400 m für Autos und 200 m für Fußgänger.
 - **Geld:** Startgeld 500 €, Haltestelle 100 €, Bonus 50 € ohne Unfall, Fahrgeld 1 € je 100 m, Reparatur 1,5 € je Prozent. Seit Etappe 20 entfällt die bisherige Strafe von 100 € für Fußgängerkontakt.

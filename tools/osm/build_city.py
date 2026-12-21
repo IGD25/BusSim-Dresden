@@ -13,12 +13,13 @@ import osmium
 import mapbox_earcut as earcut
 import shapely
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point, box, GeometryCollection
-from shapely.ops import unary_union, substring
+from shapely.ops import unary_union, substring, nearest_points
 from shapely.strtree import STRtree
 from shapely.geometry.polygon import orient
 
 sys.path.insert(0, os.path.dirname(__file__))
 from glbw import write_glb
+from architecture import canopy, facade_data, frontage, gable
 from terrain import Terrain, Decks, drape, shift_y, HREF
 
 TER = Terrain(flat=os.environ.get("FLACH") == "1")   # FLACH=1: alte, flache Stadt
@@ -725,6 +726,8 @@ def chunk_key(x, z):
     return (math.floor(x / CHUNK), math.floor(z / CHUNK))
 
 
+street_index = STRtree([r["ls"] for r in ground_roads])
+details = collections.Counter()
 for pg, tg, is_part in buildings:
     try:
         pg = orient(pg.simplify(0.15), 1.0)
@@ -851,6 +854,30 @@ for pg, tg, is_part in buildings:
     rings = [r for r in rings if len(r) >= 3]
     if not rings:
         continue
+    entrance = None
+    retail = False
+    if base < 0.01 and style in (0, 1, 3) and wall >= 3.1 and pg.area >= 32 and ground_roads:
+        street = ground_roads[street_index.nearest(pg)]
+        point = nearest_points(pg.centroid, street["ls"])[1]
+        entrance = frontage(rings[0], (point.x, point.y))
+        if entrance is not None:
+            a, b = rings[0][entrance], rings[0][(entrance+1) % len(rings[0])]
+            length = math.dist(a, b)
+            shop = (tg.get("shop") not in (None, "no", "vacant") or btype in ("retail", "commercial")
+                    or amenity in ("cafe", "restaurant", "bar", "pharmacy", "fast_food"))
+            # Ergänzende Läden nur auf breiten innerstädtischen Straßenfronten.
+            retail = length >= 6.5 and wall >= 3.5 and (shop or (
+                style in (0, 1, 3) and pg.area > 150 and abs(cx) < 1450 and abs(cz) < 1500
+                and street["t"] >= 2 and seed > 0.44 and wall >= 9))
+            details["Eingänge"] += 1
+            if retail:
+                details["Läden"] += 1
+            # Keine Markise in die Fahrbahn oder unter eine niedrige Brüstung setzen.
+            if wall >= 4 and (retail or (not is_part and style != 3 and length >= 7.2)):
+                edge = LineString([a, b])
+                if edge.distance(street["ls"]) > street["hw"] + 1.35:
+                    canopy(L["walls"], a, b, style, retail, seed)
+                    details["Markisen" if retail else "Vordächer"] += 1
     for ri, ring in enumerate(rings):
         n = len(ring)
         for i in range(n):
@@ -863,9 +890,12 @@ for pg, tg, is_part in buildings:
             # Innenseite links -> Außennormale rechts
             nrm = (dz / ln, 0.0, -dx / ln)
             top = wall + parapet
-            uv2 = (seed, style + min(0.999, ln / 1000.0))
+            front = ri == 0 and i == entrance
+            uv2, height_code = facade_data(style, seed, ln, wall, front, front and retail)
+            # Der Sockel wird unten ins Gelände verlängert. UV und Wand müssen dabei gleich lang bleiben.
+            bottom = -1.5 if base <= 0.001 else base
             L["walls"].quad((x0, base, z0), (x1, base, z1), (x1, top, z1), (x0, top, z0), nrm,
-                            [(0.0, base), (ln, base), (ln, top), (0.0, top)], uv2, col)
+                            [(0.0, bottom), (ln, bottom), (ln, top), (0.0, top)], uv2, (*wc, height_code))
             if base < 1.0 and btype != "roof":
                 ch = min(top, 6.0)
                 L["col"].quad((x0, 0.0, z0), (x1, 0.0, z1), (x1, ch, z1), (x0, ch, z0), nrm,
@@ -968,7 +998,11 @@ for pg, tg, is_part in buildings:
     # Dach
     rcol = (rc[0], rc[1], rc[2], 1.0)
     done_roof = False
-    if pitched and d_in > 0.3:
+    if pitched and rs == "gabled" and len(rings) == 1:
+        done_roof = gable(L, rings[0], wall, rise, tg.get("roof:orientation") == "across", seed, col, rcol)
+        if done_roof:
+            details["Satteldächer"] += 1
+    if not done_roof and pitched and d_in > 0.3:
         for attempt in range(3):
             ins = []
             ok = True
@@ -1035,6 +1069,7 @@ for pg, tg, is_part in buildings:
     if landmark and name and not is_part and pg.area > 400:
         landmark_names.append([name, round(cx, 1), round(cz, 1), round(wall + rise, 1)])
 
+print("Architektur:", dict(details))
 print("Gebäude-Meshes: %.0f s" % (time.time() - t2))
 
 # ---------------------------------------------------------------------------- Bodenschichten je Kachel

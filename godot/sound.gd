@@ -55,6 +55,16 @@ func setup(m) -> void:
 	add_child(super_player)
 
 
+## Vor dem Szenenabbau alle laufenden Tonquellen anhalten. Der Audiothread
+## darf danach keine neuen Motor-Samples mehr aus dem Generator beziehen.
+func shutdown() -> void:
+	gen = null
+	for player in [engine, fx, horn_player, whoosh_player, super_player]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+
+
 func set_volume(v: float) -> void:
 	volume = clampf(v, 0.0, 1.0)
 	var db: float = linear_to_db(maxf(volume, 0.001))
