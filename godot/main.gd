@@ -2776,13 +2776,16 @@ func _update_camera(dt: float) -> void:
 	bus.set_cockpit(cam_mode == 2)
 	var kick2: float = nitro_kick * nitro_kick
 	if cam_mode == 2:
-		# Fahrerplatz: Kopf wird beim Nitro leicht in den Sitz gedrückt, Umschauen dreht den Kopf
+		# Auge und Cockpit teilen den Aufbau. Auch beim Wanken, bei Steigung
+		# und Tieferlegung bleibt der Blick mittig hinter der Lenksäule.
+		var cab: Transform3D = bus.model_root.global_transform
 		var eye: Vector3 = bus.model["cam_eye"]
-		cam.global_position = bt * (eye + Vector3(0.0, 0.0, 0.12 * nitro_fx + 0.18 * kick2))
-		var gaze: Vector3 = Vector3(eye.x - bus.steer * 1.5, float(bus.model["cam_look_y"]), -30.0) - eye
-		cam.look_at(bt * (eye + _look_turn(gaze)), bt.basis.y)
-		cam.fov = 72.0 + 12.0 * nitro_fx + 6.0 * kick2 + 5.0 * super_k
-		cam.near = 0.1
+		var gaze := Vector3.FORWARD.rotated(Vector3.RIGHT,-deg_to_rad(float(bus.model["cam_pitch"])))
+		cam.global_position = cab * (eye + Vector3.BACK*(0.022*nitro_fx + 0.024*kick2))
+		cam.look_at(cam.global_position + cab.basis*_look_turn(gaze), cab.basis.y)
+		cam.fov = 69.0 + 9.0 * nitro_fx + 5.0 * kick2 + 4.0 * super_k
+		cam.near = 0.045
+		bus.cockpit.update(self,dt,state == ST_PAUSE and not lan)
 		_cam_shake(dt, kmh, 0.6)
 		return
 	cam.near = 0.25
@@ -3116,6 +3119,11 @@ func _update_hud(dt: float) -> void:
 	var playing: bool = state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP
 	for n in [top_box, speedo, dmg_icon, life_bar, mini_rect, mini_over, lbl_street, lbl_hint]:
 		(n as CanvasItem).visible = playing
+	# Die Anzeigen im Fahrzeug ersetzen in der Frontansicht den großen HUD-Tacho.
+	if cam_mode == 2:
+		speedo.visible = playing and (absf(look_yaw) > 0.52 or absf(look_pitch) > 0.28)
+		lbl_hint.visible = false
+		lbl_street.visible = false
 	beacon.visible = playing and (next_stop >= 0 or lines.active) and not race.is_racing()
 	toast_t = maxf(0.0, toast_t - dt)
 	lbl_toast.modulate.a = clampf(toast_t, 0.0, 1.0)
@@ -3151,7 +3159,8 @@ func _update_hud(dt: float) -> void:
 	life_bar.value = bus.life
 	var fill: StyleBoxFlat = life_bar.get_theme_stylebox("fill")
 	fill.bg_color = Color(0.3, 0.85, 0.4).lerp(Color(0.9, 0.25, 0.2), clampf((100.0 - bus.life) / 70.0, 0.0, 1.0))
-	speedo.queue_redraw()
+	if speedo.visible:
+		speedo.queue_redraw()
 	street_t -= dt
 	if street_t <= 0.0:
 		street_t = 0.4

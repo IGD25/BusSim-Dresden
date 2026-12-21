@@ -51,9 +51,10 @@ static func _quad4(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vecto
 
 
 ## Unterbau: Querschnitt entlang der Länge gezogen (Stationen: z, Oberkante, Halbbreite)
-static func _body_mesh() -> ArrayMesh:
-	if _cache.has("body"):
-		return _cache["body"]
+static func _body_mesh(open_cabin := false) -> ArrayMesh:
+	var key := "open" if open_cabin else "body"
+	if _cache.has(key):
+		return _cache[key]
 	var stations := [
 		[-2.4, 0.5, 0.8], [-2.27, 0.66, 0.88], [-1.9, 0.76, 0.93], [-1.0, 0.84, 0.95],
 		[1.3, 0.86, 0.95], [2.15, 0.92, 0.93], [2.4, 0.84, 0.86],
@@ -75,6 +76,8 @@ static func _body_mesh() -> ArrayMesh:
 		var r0: Array = rings[i]
 		var r1: Array = rings[i + 1]
 		for k in range(n):
+			if open_cabin and i == 3 and k == 3:
+				continue # Durchgehendes Blech im Fahrgastraum auslassen, Motorhaube behalten.
 			var k2: int = (k + 1) % n
 			_quad4(st, r0[k], r1[k], r1[k2], r0[k2], ctr)
 	for ring in [rings[0], rings[rings.size() - 1]]:
@@ -82,7 +85,7 @@ static func _body_mesh() -> ArrayMesh:
 		for k in range(n):
 			_tri(st, rc, ring[k], ring[(k + 1) % n], ctr)
 	var mesh := st.commit()
-	_cache["body"] = mesh
+	_cache[key] = mesh
 	return mesh
 
 
@@ -225,40 +228,6 @@ static func make(skin = null) -> Dictionary:
 	var disp := MeshInstance3D.new()
 	disp.visible = false
 	root.add_child(disp)
-	# Fahrerplatz (Armaturenbrett, Lenkrad, Dachrahmen), nur in der Fahrerkamera sichtbar
-	var cockpit := Node3D.new()
-	cockpit.visible = false
-	root.add_child(cockpit)
-	var dash_mat := BusModel._std(Color(0.09, 0.09, 0.1), 0.7)
-	var trim_mat := BusModel._std(Color(0.2, 0.21, 0.23), 0.6)
-	BusModel._box(cockpit, Vector3(1.7, 0.22, 0.5), Vector3(0.0, 0.88, -0.78), dash_mat)
-	BusModel._box(cockpit, Vector3(0.55, 0.12, 0.2), Vector3(-0.38, 1.0, -0.62), dash_mat)
-	var instr := BusModel._std(Color(0.02, 0.02, 0.03), 0.3)
-	instr.emission_enabled = true
-	instr.emission = Color(0.25, 0.55, 1.0)
-	instr.emission_energy_multiplier = 0.8
-	BusModel._box(cockpit, Vector3(0.4, 0.08, 0.02), Vector3(-0.38, 1.03, -0.52), instr, Vector3(-0.6, 0.0, 0.0))
-	BusModel._box(cockpit, Vector3(1.7, 0.05, 1.0), Vector3(0.0, 1.34, 0.4), trim_mat)         # Dachhimmel
-	BusModel._box(cockpit, Vector3(0.1, 0.5, 1.6), Vector3(-0.8, 0.62, 0.7), trim_mat)         # Türbrüstung links
-	BusModel._box(cockpit, Vector3(0.1, 0.5, 1.6), Vector3(0.8, 0.62, 0.7), trim_mat)
-	var wheel_root := Node3D.new()
-	wheel_root.position = Vector3(-0.38, 1.0, -0.36)
-	wheel_root.rotation = Vector3(deg_to_rad(-62.0), 0.0, 0.0)
-	cockpit.add_child(wheel_root)
-	var steer_wheel := Node3D.new()
-	wheel_root.add_child(steer_wheel)
-	var tor := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.125
-	tm.outer_radius = 0.16
-	tm.rings = 24
-	tm.ring_segments = 8
-	tor.mesh = tm
-	tor.material_override = dash_mat
-	steer_wheel.add_child(tor)
-	for k in range(3):
-		var sp := BusModel._box(steer_wheel, Vector3(0.13, 0.02, 0.03), Vector3.ZERO, dash_mat, Vector3(0.0, float(k) * TAU / 3.0, 0.0))
-		sp.position = Vector3(cos(float(k) * TAU / 3.0) * 0.065, 0.0, -sin(float(k) * TAU / 3.0) * 0.065)
 	var visuals := {
 		"body": body, "paint": paint, "glass_front": glass_front, "dent_front": dent_front,
 		"dent_rear": dent_rear, "dent_side_l": dent_l, "dent_side_r": dent_r, "smoke": smoke,
@@ -266,9 +235,9 @@ static func make(skin = null) -> Dictionary:
 	var lights := {"head": head_mat, "tail": tail_mat, "display": disp}
 	var fl: Dictionary = BusModel._flames(root, ZR, 0.5, 0.3, 0.55)
 	return {"root": root, "pivots": pivots, "wheels": wheels, "visuals": visuals, "lights": lights, "display": label,
-		"cockpit": cockpit, "steer_wheel": steer_wheel, "flames": fl["node"], "flame_groups": fl["groups"],
+		"flames": fl["node"], "flame_groups": fl["groups"],
 		"flame_light": fl["light"],
 		# Kamera und Maße für dieses Fahrzeug
-		"kind": 1, "cam_eye": Vector3(-0.38, 1.2, 0.1), "cam_look_y": 1.0, "chase": 0.55,
+		"kind": 1, "cam_eye": Vector3(-0.38, 1.215, 0.245), "cam_pitch": 8.5, "chase": 0.55,
 		"box": Vector3(1.95, 1.45, 4.9), "box_y": 0.73, "spot": Vector3(0.62, 0.62, -2.42),
 		"hit": Vector4(1.6, 3.2, 1.5, 3.0), "half": Vector2(1.0, 2.5), "hit_zone": 1.2}

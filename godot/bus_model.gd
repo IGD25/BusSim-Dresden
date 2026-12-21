@@ -295,43 +295,6 @@ static func make(skin = null, kind: int = 0) -> Dictionary:
 	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.visible = false
-	# Fahrerplatz (nur in der Fahrerkamera sichtbar): Armaturenbrett, Lenkrad, Säulen, Rahmen
-	var cockpit := Node3D.new()
-	cockpit.visible = false
-	root.add_child(cockpit)
-	var dash_mat := _std(Color(0.09, 0.09, 0.1), 0.7)
-	var trim_mat := _std(Color(0.22, 0.23, 0.25), 0.6)
-	_box(cockpit, Vector3(2.36, 0.4, 0.7), Vector3(0.0, 1.12, -5.55), dash_mat)
-	_box(cockpit, Vector3(0.85, 0.2, 0.4), Vector3(-0.72, 1.36, -5.45), dash_mat, Vector3(-0.5, 0.0, 0.0))
-	var instr := _std(Color(0.02, 0.02, 0.03), 0.3)
-	instr.emission_enabled = true
-	instr.emission = Color(0.25, 0.55, 1.0)
-	instr.emission_energy_multiplier = 0.8
-	_box(cockpit, Vector3(0.7, 0.16, 0.02), Vector3(-0.72, 1.44, -5.3), instr, Vector3(-0.9, 0.0, 0.0))
-	for sx in [-1.24, 1.24]:
-		_box(cockpit, Vector3(0.08, 1.7, 0.1), Vector3(sx, 1.98, -5.9), trim_mat, Vector3(0.08, 0.0, 0.0))
-	_box(cockpit, Vector3(2.4, 0.22, 0.2), Vector3(0.0, 2.9, -5.82), trim_mat)
-	_box(cockpit, Vector3(0.05, 0.6, 2.0), Vector3(-1.24, 0.75, -4.8), trim_mat)
-	_box(cockpit, Vector3(2.3, 0.05, 1.2), Vector3(0.0, 3.0, -5.2), trim_mat)
-	var wheel_root := Node3D.new()
-	wheel_root.position = Vector3(-0.72, 1.5, -5.02)
-	wheel_root.rotation = Vector3(deg_to_rad(-62.0), 0.0, 0.0)
-	cockpit.add_child(wheel_root)
-	var steer_wheel := Node3D.new()
-	wheel_root.add_child(steer_wheel)
-	var tor := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.2
-	tm.outer_radius = 0.245
-	tm.rings = 24
-	tm.ring_segments = 8
-	tor.mesh = tm
-	tor.material_override = dash_mat
-	steer_wheel.add_child(tor)
-	for k in range(3):
-		var sp := _box(steer_wheel, Vector3(0.2, 0.025, 0.04), Vector3.ZERO, dash_mat, Vector3(0.0, float(k) * TAU / 3.0, 0.0))
-		sp.position = Vector3(cos(float(k) * TAU / 3.0) * 0.1, 0.0, -sin(float(k) * TAU / 3.0) * 0.1)
-	_box(cockpit, Vector3(0.07, 0.45, 0.07), Vector3(-0.72, 1.3, -5.2), dash_mat, Vector3(-0.5, 0.0, 0.0))
 	var visuals := {
 		"body": body, "paint": paint, "glass_front": glass_front, "dent_front": dent_front,
 		"dent_rear": dent_rear, "dent_side_l": dent_l, "dent_side_r": dent_r, "smoke": smoke,
@@ -339,9 +302,9 @@ static func make(skin = null, kind: int = 0) -> Dictionary:
 	var lights := {"head": head_mat, "tail": tail_mat, "display": disp}
 	var fl: Dictionary = _flames(root)
 	return {"root": root, "pivots": pivots, "wheels": wheels, "visuals": visuals, "lights": lights, "display": label,
-		"cockpit": cockpit, "steer_wheel": steer_wheel, "flames": fl["node"], "flame_groups": fl["groups"],
+		"flames": fl["node"], "flame_groups": fl["groups"],
 		"flame_light": fl["light"],
-		"kind": 0, "cam_eye": Vector3(-0.72, 2.08, -4.55), "cam_look_y": 1.45, "chase": 1.0,
+		"kind": 0, "cam_eye": Vector3(-0.69, 2.035, -4.25), "cam_pitch": 9.5, "chase": 1.0,
 		"box": Vector3(2.5, 3.0, 11.0), "box_y": 1.5, "spot": Vector3(0.9, 0.85, -6.1),
 		"hit": Vector4(2.4, 6.0, 2.2, 5.5), "half": Vector2(1.3, 5.9), "hit_zone": 3.0}
 
@@ -502,7 +465,8 @@ static func _make_small(skin) -> Dictionary:
 	m["rear_z"] = 2.4 * 0.77
 	m["wing_y"] = 0.92 * 0.97
 	m["half_w"] = 0.9 * 0.92
-	m["cam_eye"] = Vector3(-0.35, 1.17, 0.08)
+	m["cam_eye"] = Vector3(-0.35, 1.177, 0.211)
+	m["cam_pitch"] = 10.0
 	m["chase"] = 0.5
 	return m
 
@@ -528,7 +492,6 @@ static func _make_articulated(skin) -> Dictionary:
 	for c in rr.get_children():
 		if c is Node3D and (c as Node3D).position.z < -5.0:
 			c.queue_free()
-	(rear["cockpit"] as Node3D).queue_free()
 	(rear["display"] as Node3D).queue_free()
 	var sz: float = (REAR_LEN * 2.0 - 0.4) / 12.0
 	rr.position = Vector3(0.0, 0.0, REAR_LEN)
