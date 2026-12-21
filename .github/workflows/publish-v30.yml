@@ -1,0 +1,102 @@
+name: BusSim Dresden v30 veröffentlichen
+
+on:
+  push:
+    branches: [publish/v30-desktop]
+
+concurrency:
+  group: publish-bussim-v30
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SOURCE: 841d2af938c562ef01c73bc8137e3f979d7a21d2
+  WIN: BusSim_Dresden_v30_Windows_x64.zip
+  MAC: BusSim_Dresden_v30_macOS_Universal.zip
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Desktop-v30
+          run-id: 50806040793
+          github-token: ${{ github.token }}
+      - name: EXE in Windows mit der vollständigen Stadt starten
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash $env:WIN -Algorithm SHA256).Hash -ne 'e0f2ef54ec2d9890c4400c92cae8d4c9f30e28eb95cc11bbea4ccf8da1931248') { throw 'Falsche Prüfsumme' }
+          Expand-Archive -Path $env:WIN -DestinationPath spiel
+          $exe = (Resolve-Path .\spiel\BusSim_Dresden.exe).Path
+          function Test-BusSim([string]$Modus, [string]$Optionen) {
+            $log = Join-Path $env:RUNNER_TEMP "$Modus.log"
+            $params = "--headless --fixed-fps 60 --log-file `"$log`" -- $Optionen"
+            $process = Start-Process -FilePath $exe -ArgumentList $params -PassThru
+            if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Zeitüberschreitung $Modus" }
+            if (Test-Path $log) {
+              Get-Content $log | Select-Object -Last 25
+              if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|^ERROR:|Kachel fehlt') { throw "Fehler $Modus" }
+            }
+            if ($process.ExitCode -ne 0) { throw "Abbruch $Modus ($($process.ExitCode))" }
+            Write-Host "$Modus erfolgreich"
+          }
+          Test-BusSim 'Verkehr' '--test-verkehr'
+          Test-BusSim 'Nachtfahrt' '--start --quality=2 --time=2 --wet=1 --bench=2'
+
+  release:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Desktop-v30
+          run-id: 50806040793
+          github-token: ${{ github.token }}
+      - name: Beide Pakete prüfen und gemeinsam veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          test "$(gh api "repos/$GH_REPO/actions/runs/50806040793" --jq .head_sha)" = "$SOURCE"
+          test "$(gh api "repos/$GH_REPO/actions/runs/50806040793" --jq .conclusion)" = success
+          echo "e0f2ef54ec2d9890c4400c92cae8d4c9f30e28eb95cc11bbea4ccf8da1931248  $WIN" | sha256sum -c
+          echo "16d524506e2e558f2bbd21ac0ac5e7eb453b09d14cee7211f48b4feda6f1c8f3  $MAC" | sha256sum -c
+          sha256sum -c "$WIN.sha256" "$MAC.sha256"
+          unzip -tq "$WIN"
+          unzip -tq "$MAC"
+          if gh release view v30 >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/v30" >/dev/null 2>&1; then
+            echo "v30 existiert bereits."
+            exit 1
+          fi
+          cat > notes.md <<'END'
+          ## Dresden aus der Fahrerperspektive
+
+          - Die Stadt hat 24.301 sichtbare Hauseingänge, 4.673 Vordächer und 330 farbige Markisen. Die Türen sind Fassadendetails. Die Lage der Eingänge und eines Teils der Geschäfte ist aus der Straßengeometrie abgeleitet.
+          - Altbauten, Wohnblöcke und Büros unterscheiden sich durch Sandsteinsockel, Fensterrahmen und Treppenhäuser. Abends leuchten die Eingänge und Schaufenster.
+          - 3.042 Satteldächer haben jetzt zwei Dachflächen mit einem durchgängigen First und dreieckige Giebel.
+          - Mit der Leertaste kannst du driften. Im Rennring startest du mit K das Rennen gegen die KI. Mit B öffnest du die Bestenlisten. Eigene Rennen lassen sich über die Karte anlegen.
+          - An Haltestellen steigen Fahrgäste ein und aus. Dein Fahrstil beeinflusst den Komfort und den Bonus. Am Ende der Linie zählen Zeit und Sicherheit.
+
+          ## Spielen
+
+          **Vor dem Update** bei Bedarf die bisherige Datei **konto.json** sichern. Beim Umstieg übernimmt das Spiel die Daten in **spielstand.dat** und entfernt die alte JSON-Datei nach erfolgreicher Übernahme.
+
+          - **Windows x64** · **BusSim_Dresden_v30_Windows_x64.zip** ganz entpacken und **BusSim_Dresden.exe** starten. Die EXE ist nicht digital signiert.
+          - **Mac mit Apple Silicon oder Intel** · **BusSim_Dresden_v30_macOS_Universal.zip** im Finder entpacken, **Bus Simulator Dresden.app** nach Programme ziehen und starten. Die App ist lokal signiert und nicht von Apple notarisiert. [Apple-Hinweise zum ersten Öffnen](https://support.apple.com/de-de/guide/mac-help/mh40616/mac)
+
+          Die vollständige Stadt mit 273 Kartenkacheln und vier Linien ist in beiden Spielpaketen enthalten. Für LAN-Fahrten bitte überall v30 verwenden. Die automatisch erzeugten Quellcodearchive enthalten keine fertigen Stadtmodelle.
+
+          Der Windows-Start wurde ohne grafische Ausgabe geprüft. Das Mac-Spielpaket wurde mit Godot 4.6.2 unter Linux getestet. Ein Start unter macOS steht noch aus.
+          END
+          gh release create v30 "$WIN" "$MAC" "$WIN.sha256" "$MAC.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v30 – Neue Häuser und Ladenfronten" --notes-file notes.md
