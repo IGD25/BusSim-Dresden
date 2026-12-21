@@ -1,6 +1,10 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
+Stand 21.12.2026 · Version 32 · Plan Baukasten
+
+Neu geplant: Fahrzeug zusammenbauen mit Kompromissen wie bei einem Waffenbaukasten (Gewicht, Tank und Verbrauch, Nitro, Handling, Leistungsklassen). Etappen 34 bis 39, Abschnitt „Plan Baukasten“. Noch nichts davon gebaut.
+
+Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
 
 Release v31 für Windows und Mac (Universal) entsteht über den GitHub-Job `.github/workflows/build-v31.yml` (Zweig `release/v31-windows`): Er baut die Stadt aus den mitgelieferten Daten, lässt alle Tests laufen, exportiert beide Fassungen, prüft das Spielpaket und veröffentlicht das Release. Auf dem Mac liegt der Spielstand im Benutzerordner (kein Laufwerk H:).
 
@@ -167,6 +171,78 @@ Mit Kjell abgestimmt. Grafik ist hier ausdrücklich nicht gemeint, nur die Spiel
 3. Manipulierte Spielstand-Datei: Vorschlag neues Konto, die alte Datei bleibt als `konto_ungueltig.dat` liegen.
 4. Linie 66: Der Linienweg steht nicht im Kartenausschnitt. Er muss aus dem Sachsen-Auszug (Geofabrik) gelesen werden; eventuell muss die Karte dafür wachsen.
 5. Noch nicht entschieden aus dem ersten Plan: Fahrplan auf Linien, allgemeine Aufträge, Reparatur mit Zeit.
+
+## Plan Baukasten: Fahrzeug zusammenbauen mit Kompromissen (Stand 21.12.2026, Version 32)
+
+Idee von Kjell: wie der Waffenbaukasten in Shootern (größeres Magazin, Feuerrate, Zielgenauigkeit). Jedes Teil verbessert etwas und verschlechtert etwas anderes. Es gibt kein „bestes“ Auto, nur eins, das zum eigenen Fahrstil passt. Werte in diesem Abschnitt sind Vorschläge.
+
+**Unterschied zu heute (Etappe 31):** Die Teile in `tuning.gd` machen das Fahrzeug nur besser (Motor +12 % je Stufe, ohne Nachteil). Gewicht, Tank und Verbrauch gibt es im Fahrmodell noch nicht.
+
+### Werte, die jedes Teil verschiebt
+
+Sieben Balken in der Werkstatt, beim Auswählen eines Teils grün (besser) oder rot (schlechter) als Vorschau:
+
+| Wert | Was er im Spiel bewirkt |
+|---|---|
+| Beschleunigung | Leistung geteilt durch Gewicht |
+| Höchsttempo | Leistung gegen Luftwiderstand (Spoiler bremst) |
+| Handling | Kurvenhaftung (Reifen, Spoiler bei Tempo, Fahrwerk), schwer = träger |
+| Bremsen | Bremskraft geteilt durch Gewicht |
+| Gewicht | wirkt auf alles oben, dazu am Hang und bei Zusammenstößen (schwer schiebt leichte weg) |
+| Reichweite | Tankgröße geteilt durch Verbrauch |
+| Nitro | Dauer und Stärke des Nitro-Schubs |
+
+Beim Bus zusätzlich **Komfort** (Fahrgäste): Sportteile machen den Bus schneller, aber unruhiger.
+
+### Teile mit Kompromiss (Beispiele)
+
+| Platz | Auswahl und Kompromiss |
+|---|---|
+| Motor | Sparmotor (Verbrauch −25 %, Leistung −10 %) · Serie · Sport (Leistung +15 %, Verbrauch +20 %, +40 kg) · Renn (Leistung +30 %, Verbrauch +45 %, +80 kg) · Elektro (kräftig beim Anfahren, leise, kleine Reichweite, schwerer Akku) |
+| Getriebe | Kurz (Beschleunigung +, Höchsttempo −) · Serie · Lang (umgekehrt) |
+| Tank | Klein (leichter, kurze Reichweite) · Serie · Groß (weit, schwerer) |
+| Nitro | Ohne (leichter) · Klein · Groß (länger, schwerer) · Kurzschub (stärker, kürzer) |
+| Reifen | Straße · Sport (mehr Grip, höherer Verbrauch) · Regen (nass besser, trocken schlechter) · Drift (Heck rutscht leichter, Grip hinten weniger) |
+| Spoiler | Ohne (Höchsttempo +) · Klein · Groß (Grip bei Tempo +, Höchsttempo −, Verbrauch +) |
+| Fahrwerk | Komfort (Fahrgäste ruhiger, mehr Wanken) · Serie · Sport · Renn (Grip +, Komfort −) |
+| Bremsen | Serie · Sport (stärker, etwas schwerer) · Keramik (stärker und leichter, teuer) |
+| Karosserie | Serie · Leichtbau (−Gewicht, mehr Schaden) · Verstärkt (weniger Schaden, +Gewicht) |
+| Optik | Felgen, Lackierung (ohne Wirkung auf die Werte) |
+
+### Neue Mechanik: Kraftstoff und Tanken
+
+- Tank in Litern (Bus und Auto verschieden), Verbrauch je km aus Motor, Gewicht, Gasstellung und Nitro.
+- Leerer Tank: nur noch Schritttempo bis zur nächsten Tankstelle (kein Abschleppen nötig, im LAN geht aber auch Z).
+- Tanken an echten Dresdner Tankstellen: Im Kartenausschnitt sind 37 Tankstellen und 186 Ladesäulen (für Elektro) in OpenStreetMap. Anhalten, Taste, Geld wird abgebucht.
+- Rennen und Linien beginnen mit vollem Tank, damit niemand mitten im Rennen liegen bleibt.
+
+### Fairness: Leistungsklassen statt „Serie für alle“
+
+- Aus den Werten wird eine **Klasse** berechnet (D, C, B, A, S), ähnlich einem Leistungsindex.
+- Rennfelder bekommen eine Klassengrenze (z. B. organisiert „bis Klasse B“), illegale Felder ohne Grenze.
+- Bestenlisten werden je Klasse geführt. Damit lohnt sich auch ein langsames, gut beherrschbares Auto.
+- Ersetzt die heutige Regel „organisierte Rennen mit Serienwerten“ (Etappe 31).
+
+### Etappen
+
+| # | Etappe | Ergebnis, das man prüfen kann | Umfang |
+|---|---|---|---|
+| 34 | Gewicht im Fahrmodell | Masse je Fahrzeug und Teil; Beschleunigung, Bremsen, Handling, Hang und Zusammenstöße hängen davon ab. Serienfahrzeuge fahren wie bisher (gleiche Testwerte). Test `--test-baukasten`: schwer gegen leicht | M |
+| 35 | Werte-Balken und Kompromisse | Die vorhandenen Teile bekommen Nachteile, sieben Balken in der Garage mit grün/roter Vorschau | S |
+| 36 | Kraftstoff und Tanken | Tank, Verbrauch, Tankstellen und Ladesäulen aus OSM (kleine Zusatzdatei, ohne Stadt-Neubau), Tanken kostet Geld, Anzeige im Tacho | M |
+| 37 | Neue Teile-Plätze | Getriebe, Tank, Reifen, Karosserie, Motor-Varianten mit Elektro | M |
+| 38 | Werkstatt-Baukasten | Plätze links, Fahrzeug Mitte, Balken rechts; 3 gespeicherte Baupläne zum schnellen Wechseln; Bauplan-Code zum Weitergeben | M |
+| 39 | Klassen für Rennen und Bestenlisten | Klasse D bis S aus den Werten, Klassengrenzen an Rennfeldern, Bestenliste je Klasse, Klasse am Namen im LAN | M |
+
+**Reihenfolge (Vorschlag):** 34 zuerst (ohne Gewicht gibt es keine echten Kompromisse), dann 35, 37, 38, danach 36 und 39. Jede Etappe einzeln testbar.
+
+**Offene Fragen**
+
+1. Kraftstoff: ja für alle Fahrzeuge, oder nur fürs Auto (Busfahren soll nicht nerven)? Vorschlag: für alle, aber großer Bustank.
+2. Klassen statt „organisiert = Serienwerte“: einverstanden?
+3. Gekaufte Teile wie bisher jederzeit frei tauschen, oder Einbau kostet etwas? Vorschlag: frei tauschen, damit man ausprobiert.
+4. Elektro-Motor mit Ladesäulen: gewünscht?
+5. Soll Gewicht auch Zusammenstöße im LAN beeinflussen (schwer schiebt leicht weg)?
 
 ## Etappen im Detail
 
