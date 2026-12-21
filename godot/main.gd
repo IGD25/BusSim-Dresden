@@ -1862,6 +1862,11 @@ func _finish_game(exit_code: int = 0) -> void:
 	if closing:
 		return
 	closing = true
+	if DisplayServer.get_name() == "headless":
+		# Tests und Bots ohne Grafik: sofort beenden wie vor v30. Mit dem Warten auf Bilder
+		# blieb der Prozess nach quit() manchmal hängen (lokal und im CI beobachtet).
+		get_tree().quit(exit_code)
+		return
 	set_process(false)
 	set_physics_process(false)
 	set_process_input(false)
