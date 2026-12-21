@@ -1,0 +1,35 @@
+name: Dresdner Straßen und Plätze für v32 vorbereiten
+on:
+  push:
+    branches: [build/v32-map]
+permissions:
+  contents: read
+jobs:
+  stadt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Straßen, Häuser und Ausstattung aus OSM berechnen
+        run: |
+          python3 -m venv "$RUNNER_TEMP/osm"
+          source "$RUNNER_TEMP/osm/bin/activate"
+          python -m pip install -q --only-binary=:all: -r tools/osm/requirements.txt
+          python -u tools/osm/build_city.py
+          python tools/osm/lines_build.py
+          python tools/osm/check_facades.py
+          tar -C godot -czf dresden.tar.gz data
+          sha256sum dresden.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Dresden-v32
+          path: dresden.tar.gz
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Standorte-v32
+          path: godot/data/streetlife.json
+          retention-days: 2
