@@ -1,6 +1,10 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 30 · Plan Spielmechanik
+Stand 21.12.2026 · Version 31 · Spielmechanik (Etappen 25 bis 33)
+
+Umgesetzt: geschützter Spielstand (25), KI nur auf Wunsch mit K (26), Driften mit der Leertaste und Nässe (27), Bestenlisten und eigene Rennen (28), Fahrgäste und Komfort (29), Linien-Bestenliste (30), Kleinwagen, Gelenkbus und Tuning (31), Aufträge BSZ ET (32), Takt und Abschleppen im LAN (33). Alle Tests laufen, LAN-Teile mit Bots auf einem Rechner geprüft. Nicht auf echter Hardware getestet. Offen: echter Weg der Linie 66 (Sachsen-Auszug nicht erreichbar), Kollision des Gelenkbus-Nachläufers, Türen.
+
+Version 30 · Plan Spielmechanik
 
 Plan für die Spielmechanik mit Kjell abgestimmt: Etappen 25 bis 33 (Abschnitt „Plan Spielmechanik“). Bestenlisten für Rennen und Linien kommen dazu, Verkehrsregeln mit Bonus sind gestrichen.
 

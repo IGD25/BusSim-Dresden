@@ -52,9 +52,14 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 | W / S oder Pfeiltasten | Gas, Bremse, im Stand rückwärts |
 | A / D oder Pfeiltasten | Lenken |
 | Shift | Nitro (bei etwa 20 km/h gezündet: Extra-Turbo) |
-| Leertaste | Handbremse |
+| Leertaste | Handbremse; bei Tempo mit Lenkeinschlag: Driften |
 | L | Buslinie wählen (61, 63, 85, 62 oder freie Fahrt) |
 | I / J | Im LAN alle zum Rennen einladen / Einladung annehmen |
+| K | Im Rennfeld gegen die KI fahren (sonst wartet man auf Mitspieler) |
+| B | Bestenlisten (Rennen und Linien) |
+| N (auf der großen Karte) | Eigenes Rennen: Start und Ziel anklicken |
+| O | Auftrag vom BSZ Elektrotechnik (Schüler abholen und wegbringen) |
+| Z | Im LAN einen Mitspieler mit kaputtem Motor abschleppen |
 | T | Werkstatt (nur im Stand) |
 | M | Große Karte |
 | C | Kamera wechseln (hinter dem Bus, weit, Fahrerplatz) |
