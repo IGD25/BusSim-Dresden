@@ -9,6 +9,7 @@ extends Node
 ## - Bus gegen Bus: den Schaden für beide berechnet der Spieler mit der kleineren Nummer (Regel 2).
 
 const Skins = preload("res://skins.gd")
+const Tuning = preload("res://tuning.gd")
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
 
@@ -37,7 +38,8 @@ var disc: PacketPeerUDP
 var my_token := 0
 var my_name := "Spieler"
 var my_skin: Array = []
-var my_vehicle := 0              # 0 Bus, 1 Auto (wird im Zustand als Bit 5 gesendet)
+var my_vehicle := 0              # 0 Bus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus (im Zustand Bits 5 und 6)
+var my_tuning: Array = []        # Etappe 31: Tuning-Stufen (Optik für die Mitspieler), im HELLO
 var my_number := 0
 var game_port := GAME_PORT
 var disc_port := DISC_PORT
@@ -229,7 +231,7 @@ func _service(c: ENetConnection) -> void:
 		match et:
 			ENetConnection.EVENT_CONNECT:
 				peer.set_timeout(32, 10000, 30000)
-				_send(peer, [HELLO, my_token, my_name, my_skin, my_number], true)
+				_send(peer, [HELLO, my_token, my_name, my_skin, my_number, my_tuning], true)
 			ENetConnection.EVENT_DISCONNECT:
 				_on_disconnect(peer)
 			ENetConnection.EVENT_RECEIVE:
@@ -303,8 +305,7 @@ func _send_state(bus) -> void:
 	flags |= (int(bus.get_meta("field", 0)) & 255) << 8   # Nummer des Rennfeldes
 	if bus.super_t > 0.0:
 		flags |= 16          # Extra-Turbo
-	if bus.vehicle == 1:
-		flags |= 32          # Fahrzeug ist ein Auto
+	flags |= (int(bus.vehicle) & 3) << 5   # Fahrzeug: 0 Bus, 1 Auto (wie früher Bit 5), 2 Kleinwagen, 3 Gelenkbus
 	_broadcast([STATE, my_number, p.x, p.y, p.z, bus.rotation.y, bus.speed, bus.steer,
 		parts["front"], parts["seite"], parts["heck"], parts["motor"], flags, now_ms(), int(bus.get_meta("money", 0)),
 		int(bus.get_meta("line", 0))], false)
@@ -334,9 +335,9 @@ func _on_msg(peer: ENetPacketPeer, d: Array) -> void:
 		pending.erase(tok)
 		var is_new := not players.has(tok)
 		if is_new:
-			players[tok] = {"peer": peer, "name": str(d[2]).substr(0, 20), "skin": d[3], "number": int(d[4]),
+			players[tok] = {"peer": peer, "name": str(d[2]).substr(0, 20), "skin": d[3], "number": int(d[4]), "tune": d[5] if d.size() > 5 else [],
 				"buf": [], "node": null, "field": 0, "money": 0, "last_ms": now_ms()}
-			_send(peer, [HELLO, my_token, my_name, my_skin, my_number], true)
+			_send(peer, [HELLO, my_token, my_name, my_skin, my_number, my_tuning], true)
 			_make_remote(tok)
 			joined.emit(tok, players[tok]["name"])
 		else:
@@ -400,13 +401,14 @@ func _make_remote(tok: int) -> void:
 	var skin: Dictionary = Skins.unpack(pl["skin"]) if pl["skin"] is Array else Skins.LIST[0]
 	var veh: int = int(pl.get("veh", 0))
 	var m: Dictionary = BusModel.make(skin, veh)
+	Tuning.decorate(m, Tuning.unpack(pl.get("tune", [])))
 	var root: Node3D = m["root"]
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	var bx: Vector3 = m["box"]
-	box.size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 else 0.0))
+	box.size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 or veh == 3 else 0.0))
 	cs.shape = box
 	cs.position = Vector3(0, float(m["box_y"]), 0)
 	cs.name = "Box"
@@ -419,7 +421,7 @@ func _make_remote(tok: int) -> void:
 	tag.outline_size = 12
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
-	tag.position = Vector3(0.0, 4.8 if veh == 0 else 2.6, 0.0)
+	tag.position = Vector3(0.0, 4.8 if veh == 0 or veh == 3 else 2.6, 0.0)
 	tag.modulate = Color(1, 1, 1)
 	body.add_child(tag)
 	body.visible = false
@@ -439,12 +441,13 @@ func _swap_remote_vehicle(tok: int, veh: int) -> void:
 	body.remove_child(old["root"])
 	(old["root"] as Node).queue_free()
 	var m: Dictionary = BusModel.make(skin, veh)
+	Tuning.decorate(m, Tuning.unpack(pl.get("tune", [])))
 	body.add_child(m["root"])
 	var cs: CollisionShape3D = body.get_node("Box")
 	var bx: Vector3 = m["box"]
-	(cs.shape as BoxShape3D).size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 else 0.0))
+	(cs.shape as BoxShape3D).size = Vector3(bx.x, bx.y, bx.z + (0.6 if veh == 0 or veh == 3 else 0.0))
 	cs.position = Vector3(0, float(m["box_y"]), 0)
-	(pl["tag"] as Label3D).position = Vector3(0.0, 4.8 if veh == 0 else 2.6, 0.0)
+	(pl["tag"] as Label3D).position = Vector3(0.0, 4.8 if veh == 0 or veh == 3 else 2.6, 0.0)
 	pl["model"] = m
 	pl["flame"] = 0.0
 
@@ -505,9 +508,9 @@ func update_remotes(dt: float) -> void:
 		if pose.is_empty():
 			continue
 		node.visible = true
-		var tl: Vector2 = Terrain.tilt(pose[0], float(pose[1]), 6.2 if int(pl.get("veh", 0)) == 0 else 2.9, 2.2)
+		var tl: Vector2 = Terrain.tilt(pose[0], float(pose[1]), 6.2 if int(pl.get("veh", 0)) in [0, 3] else 2.9, 2.2)
 		node.global_transform = Transform3D(Basis.from_euler(Vector3(tl.x, float(pose[1]), tl.y)), pose[0])
-		var veh_now: int = 1 if (int(pose[5]) & 32) != 0 else 0
+		var veh_now: int = (int(pose[5]) >> 5) & 3
 		if veh_now != int(pl.get("veh", 0)):
 			_swap_remote_vehicle(tok, veh_now)
 		var m: Dictionary = pl["model"]
@@ -555,7 +558,7 @@ func check_bus_hits(bus, dt: float) -> Array:
 		var other: Transform3D = node.global_transform
 		if my_xf.origin.distance_to(other.origin) > 14.0:
 			continue
-		var their_half := Vector2(1.3, 5.9) if int(pl.get("veh", 0)) == 0 else Vector2(1.0, 2.5)
+		var their_half: Vector2 = [Vector2(1.3, 5.9), Vector2(1.0, 2.5), Vector2(0.92, 1.95), Vector2(1.3, 5.9)][clampi(int(pl.get("veh", 0)), 0, 3)]
 		if not _obb_overlap(my_xf, other, bus.half_ext, 0.15, their_half):
 			continue
 		hit_cd[tok] = 2.0

@@ -7,6 +7,7 @@ extends CharacterBody3D
 
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
+const Tuning = preload("res://tuning.gd")
 # Gelände (Etappe 23): Anteil der Hangabtriebskraft. 1,0 wäre echt; ein voller Bus käme dann
 # an 10 % Steigung kaum über 30 km/h. 0,6 fühlt sich wie ein kräftiger Bus an.
 const SLOPE_K := 0.6
@@ -109,7 +110,11 @@ var last_xz := Vector2(1.0e9, 1.0e9)
 var bridge_at: Callable       # vom Hauptskript: liegt (x, z) auf einer Brückenstraße? (nach Versetzen)
 
 
-var vehicle := 0               # 0 = Stadtbus, 1 = Auto. Fahrwerte (Lenkung, Beschleunigung) sind für beide gleich.
+var vehicle := 0               # 0 Stadtbus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus. Grund-Fahrwerte sind für alle gleich.
+var tuning: Dictionary = {}    # Etappe 31: eingebaute Teile (tuning.gd)
+var tune_perf := true          # false: Serienwerte (organisierte Rennen)
+var fx: Dictionary = {"accel": 1.0, "top": 0.0, "brake": 1.0, "drain": 1.0, "grip": 1.0, "roll": 1.0}
+var art := 0.0                 # Knickwinkel des Gelenkbusses (rad)
 var col_shape: CollisionShape3D
 var hit_x := 2.4               # Trefferfläche gegen Verkehr (halbe Breite, halbe Länge) und Fußgänger
 var hit_z := 6.0
@@ -141,6 +146,9 @@ func _build_model() -> void:
 	hit_zone = float(m["hit_zone"])
 	model_root = m["root"]
 	add_child(model_root)
+	Tuning.decorate(m, tuning)
+	model_root.position.y = -float(m.get("tune_low", 0.0))
+	art = 0.0
 	front_pivots = m["pivots"]
 	wheels = m["wheels"]
 	visuals = m["visuals"]
@@ -166,7 +174,7 @@ func _build_model() -> void:
 
 ## Fahrzeug wechseln (0 Bus, 1 Auto): Modell neu bauen, Fahrwerte bleiben.
 func set_vehicle(k: int) -> void:
-	k = clampi(k, 0, 1)
+	k = clampi(k, 0, 3)
 	if k == vehicle and model_root != null:
 		return
 	vehicle = k
@@ -175,6 +183,21 @@ func set_vehicle(k: int) -> void:
 		model_root.queue_free()
 	flame_k = 0.0
 	_build_model()
+
+
+## Tuning setzen (Optik sofort, Wirkung nach tune_perf)
+func set_tuning(t: Dictionary) -> void:
+	tuning = t.duplicate()
+	fx = Tuning.effects(tuning, tune_perf)
+	if not model.is_empty():
+		Tuning.decorate(model, tuning)
+		model_root.position.y = -float(model.get("tune_low", 0.0))
+
+
+## Organisierte Rennen: alle mit Serienwerten (false); sonst wirkt das Tuning (true)
+func set_tune_perf(on: bool) -> void:
+	tune_perf = on
+	fx = Tuning.effects(tuning, tune_perf)
 
 
 func set_handling(i: int) -> void:
@@ -187,6 +210,8 @@ func set_skin(s) -> void:
 	skin = s
 	if visuals.has("paint"):
 		BusModel.apply_skin(visuals["paint"], s if s is Dictionary else BusModel.DEFAULT_SKIN)
+	if model.has("rear_paint"):
+		BusModel.apply_skin(model["rear_paint"], s if s is Dictionary else BusModel.DEFAULT_SKIN)
 
 
 func set_cockpit(on: bool) -> void:
@@ -337,20 +362,20 @@ func _physics_process(dt: float) -> void:
 	var f_goal: float = (1.5 if super_t > 0.0 else 1.0) if (boost_on or force_fx) else 0.0
 	flame_k = move_toward(flame_k, f_goal, dt * (2.0 if flame_k > f_goal else 8.0))
 	BusModel.set_flames(model, flame_k)
-	var top: float = (NITRO_TOP if boost_on else MAX_SPEED) * mp
+	var top: float = ((NITRO_TOP if boost_on else MAX_SPEED) + float(fx["top"])) * mp
 	var prev_speed: float = speed
 	if boost_on:
 		if super_t > 0.0:
 			super_t = maxf(0.0, super_t - dt)   # Extra-Turbo: Tank verbraucht nichts
 		else:
-			nitro = maxf(0.0, nitro - NITRO_DRAIN * dt)
+			nitro = maxf(0.0, nitro - NITRO_DRAIN * float(fx["drain"]) * dt)
 		if nitro <= 0.0:
 			boost_locked = true
 	elif speed > 3.0:
 		nitro = minf(100.0, nitro + NITRO_FILL * dt)
 	if gas and mp > 0.0:
 		var r: float = clampf(speed / top, 0.0, 1.0)
-		var acc: float = ACCEL * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
+		var acc: float = ACCEL * float(fx["accel"]) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
 		if speed < top:
 			speed = minf(speed + acc * dt, top)
 	elif drifting and speed > 0.5 and not brk:
@@ -358,7 +383,7 @@ func _physics_process(dt: float) -> void:
 	elif brk or hb:
 		if speed > 0.5:
 			var t_b: float = clampf((speed - 13.9) / (MAX_SPEED - 13.9), 0.0, 1.0)
-			var dec: float = lerpf(BRAKE, BRAKE_HI, t_b) * brake_factor()
+			var dec: float = lerpf(BRAKE, BRAKE_HI, t_b) * brake_factor() * float(fx["brake"])
 			if hb:
 				dec = maxf(dec, HANDBRAKE)
 			speed = maxf(0.0, speed - dec * dt)
@@ -395,7 +420,7 @@ func _physics_process(dt: float) -> void:
 	var dir: float = -1.0 if speed < -0.05 else 1.0
 	var low: float = clampf(1.0 - absf(speed) / LOW_V, 0.0, 1.0)
 	yaw_rate += steer * LOW_TURN * low * dir * sf
-	var yaw_lim: float = a_lat_max * grip / maxf(absf(speed), 1.0)
+	var yaw_lim: float = a_lat_max * grip * float(fx["grip"]) / maxf(absf(speed), 1.0)
 	if drifting:
 		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3)
 		yaw_lim *= DRIFT_YAW_K
@@ -418,13 +443,17 @@ func _physics_process(dt: float) -> void:
 
 	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
 	if model_root:
-		var roll: float = clampf(-deg_to_rad(ROLL_DEG_PER_G) * lat_acc / GRAVITY, -deg_to_rad(ROLL_MAX_DEG), deg_to_rad(ROLL_MAX_DEG))
+		var roll: float = clampf(-deg_to_rad(ROLL_DEG_PER_G * float(fx["roll"])) * lat_acc / GRAVITY, -deg_to_rad(ROLL_MAX_DEG), deg_to_rad(ROLL_MAX_DEG))
 		model_root.rotation.z = lerpf(model_root.rotation.z, roll + bank, minf(1.0, dt * 5.0))
 		model_root.rotation.x = lerpf(model_root.rotation.x, pitch, minf(1.0, dt * 8.0))
 
 	for p in front_pivots:
 		var pv: Node3D = p
 		pv.rotation.y = a
+	# Gelenkbus: Nachläufer folgt dem Vorderwagen (Knickwinkel aus der Fahrt, höchstens 50°)
+	if model.has("joint"):
+		art = clampf(art + (-yaw_rate - speed / (2.0 * BusModel.REAR_LEN) * sin(art)) * dt, -deg_to_rad(50.0), deg_to_rad(50.0))
+		(model["joint"] as Node3D).rotation.y = art
 	if steer_wheel:
 		steer_wheel.rotation.y = steer * 2.4
 	wheel_angle = fmod(wheel_angle - speed * dt / 0.5, TAU)
@@ -472,6 +501,7 @@ func _follow_ground() -> void:
 ## Sofort auf den Boden setzen (nach dem Versetzen durch das Spiel)
 func snap_to_ground() -> void:
 	drifting = false
+	art = 0.0
 	slip = 0.0
 	travel_yaw = rotation.y
 	last_xz = Vector2(1.0e9, 1.0e9)

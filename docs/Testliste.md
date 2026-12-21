@@ -22,6 +22,10 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] LAN: Nach einem Rennen stehen die Zeiten auch auf den anderen PCs in der Bestenliste (B).
 - [ ] Komfort: oben im HUD. Handbremse oder scharfe Kurve: Komfort fällt. Ruhig fahren: steigt wieder. Am Halt: Meldung mit Aus- und Einsteigern und Komfort, Bonus passt dazu.
 - [ ] Linie bis zum Ende fahren: Meldung „Linienwertung … Punkte“, Eintrag unter B.
+- [ ] Garage: Kleinwagen und Gelenkbus auswählen. Gelenkbus knickt in Kurven am Gelenk. Sieht das gut aus? ____
+- [ ] Tuning: Motor, Spoiler, Felgen kaufen. Geld sinkt, Spoiler und Felgen sind am Fahrzeug zu sehen, Beschleunigung spürbar stärker. Bei organisierten Rennen wieder Serie (Meldung „Serienwerte“).
+- [ ] LAN: Mitspieler sehen Fahrzeug, Spoiler und Felgen. In der Garage steht, ob jemand dasselbe fährt.
+- [ ] O drücken: Auftrag vom BSZ ET. Lila Ziel auf der Karte, oben Zeit. Abholen (2 s halten), hinbringen: Geld und Meldung. Zu spät: halbe Bezahlung. Passen Ziele und Zeit? ____
 - [ ] Wer schon mit einer älteren EXE gespielt hat: Geld und Lackierungen sind nach dem Start mit der neuen EXE noch da (aus dem alten Ort übernommen).
 
 ## 2. Einstellungen und Leistung

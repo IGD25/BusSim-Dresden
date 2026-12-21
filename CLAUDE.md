@@ -54,12 +54,12 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`
 - LAN mit Bots auf einem Rechner: `GODOT --headless --path godot -- --bot --lan --name=A --field=4 --at-field --quit-after=60`. Weitere Schalter: `--stats=10`, `--leave-if-host=20`, `--leave-in-race=20`, `--park=x,z`, `--no-jitter`, `--linie=85`, `--einladen-nach=10`, `--einladung-annehmen`
-- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad)
+- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad), `--fahrzeug=0..3`, `--tuning=M,B,N,S,F,R`
 - Stadt neu bauen (etwa 8 Minuten, etwa 7 GB Arbeitsspeicher): `python tools/osm/build_city.py`, danach `python tools/osm/lines_build.py`, danach importieren
 - Linien neu aus OSM lesen (braucht den Sachsen-Auszug): `python tools/osm/lines_extract.py`
 - Größeren Kartenausschnitt schneiden (braucht den Sachsen-Auszug): Grenzen in `tools/osm/cut.py` anpassen, `python tools/osm/cut.py`
@@ -68,6 +68,8 @@
 
 - Geld: `economy.gd`. Fahrmodell, Nitro, Extra-Turbo, Lenkstufen: Konstanten oben in `bus.gd`.
 - Freie Kamera (Empfindlichkeit, Grenzen, Mausrad): `LOOK_*` und `ZOOM_*` oben in `main.gd`. Mausbewegung über `screen_relative`, sonst hängt die Empfindlichkeit an der Fenstergröße.
+- Fahrzeuge: `BusModel.KIND_NAMES` (0 Bus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus), im Zustand Bits 5 und 6. Tuning: `tuning.gd` (`PARTS`, `effects`, `decorate`), im HELLO als Liste der Stufen.
+- Aufträge BSZ ET: `jobs.gd` (`PLACES`, Bezahlung, Zeitvorgabe).
 - Bestenlisten: `records.gd` (`bestenliste.dat`), eigene Strecken: `custom_defs` in `race.gd` (`strecken.dat`, Feldnummern ab 100, Art 3).
 - Rennfelder: `FIELD_DEFS` in `race.gd`. Die Feldnummer ist die Position in der Liste plus 1 und geht so ins Netz. Neue Felder nur hinten anhängen.
 - Lackierungen: `LIST` in `skins.gd` (nach Preis sortiert), Muster in `shaders/bus_paint.gdshader`.
@@ -85,7 +87,7 @@
 
 - Broadcast-Suche auf UDP 7789, Spiel über ENet auf UDP 7788. Für mehrere Instanzen auf einem PC Ausweichports 7790 bis 7812.
 - Vollvernetzt: Von zwei Rechnern verbindet sich der mit der kleineren Kennung. Godot verweigert `connect_to_host` auf einem ENetConnection, der schon Peers hat, deshalb gibt es je ausgehender Verbindung einen eigenen Host.
-- Zustand 15-mal pro Sekunde: `[STATE, nr, x, y, z, yaw, tempo, lenkung, front, seite, heck, motor, flags, ms, geld, linie]`. flags: Bit 0 Nitro, Bit 1 Bremse, Bit 4 Extra-Turbo, Bits 8 bis 15 Rennfeld.
+- Zustand 15-mal pro Sekunde: `[STATE, nr, x, y, z, yaw, tempo, lenkung, front, seite, heck, motor, flags, ms, geld, linie]`. flags: Bit 0 Nitro, Bit 1 Bremse, Bit 4 Extra-Turbo, Bits 5 und 6 Fahrzeug, Bits 8 bis 15 Rennfeld.
 - Nachrichtentypen (enum in `net.gd`): HELLO, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD. Neue Typen nur hinten anhängen.
 - Bus gegen Bus rechnet der Spieler mit der kleineren Nummer. Unter 1,5 m/s gibt es keinen Schaden, durchlässige Busse (Geisterstart) zählen nicht.
 - Alle Spieler brauchen dieselbe Version.

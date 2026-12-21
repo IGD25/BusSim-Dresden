@@ -166,9 +166,17 @@ static func _quad(parent: Node3D, size: Vector2, pos: Vector3, rot_y: float, mat
 
 
 ## kind 0 = Stadtbus, 1 = Auto (Limousine, siehe car_model.gd)
+## Fahrzeugarten (Etappe 24 und 31): 0 Stadtbus, 1 Auto (Limousine), 2 Kleinwagen, 3 Gelenkbus
+const KIND_NAMES := ["Stadtbus", "Auto (Limousine)", "Kleinwagen", "Gelenkbus"]
+
+
 static func make(skin = null, kind: int = 0) -> Dictionary:
 	if kind == 1:
 		return load("res://car_model.gd").make(skin)
+	if kind == 2:
+		return _make_small(skin)
+	if kind == 3:
+		return _make_articulated(skin)
 	var root := Node3D.new()
 	var paint := paint_material(skin)
 	var body := MeshInstance3D.new()
@@ -474,3 +482,73 @@ static func _wheel(parent: Node3D, side: float) -> void:
 		s.rotation = Vector3(float(k) * PI / 3.0, 0.0, PI * 0.5)
 		s.material_override = _shared_mat("black")
 		parent.add_child(s)
+
+
+## Kleinwagen (Etappe 31): die Limousine kürzer und etwas schmaler (3,7 m statt 4,8 m)
+static func _make_small(skin) -> Dictionary:
+	var m: Dictionary = load("res://car_model.gd").make(skin)
+	var root: Node3D = m["root"]
+	var inner := Node3D.new()
+	for c in root.get_children():
+		root.remove_child(c)
+		inner.add_child(c)
+	inner.scale = Vector3(0.92, 0.97, 0.77)
+	root.add_child(inner)
+	m["kind"] = 2
+	m["box"] = Vector3(1.8, 1.4, 3.8)
+	m["hit"] = Vector4(1.5, 2.6, 1.4, 2.4)
+	m["half"] = Vector2(0.92, 1.95)
+	m["hit_zone"] = 0.9
+	m["rear_z"] = 2.4 * 0.77
+	m["roof_y"] = 1.38 * 0.97
+	m["half_w"] = 0.9 * 0.92
+	m["cam_eye"] = Vector3(-0.35, 1.17, 0.08)
+	m["chase"] = 0.5
+	return m
+
+
+## Gelenkbus (Etappe 31): Vorderwagen wie der Stadtbus, Faltenbalg, Nachläufer am Gelenk.
+## Der Nachläufer dreht sich um das Gelenk (bus.gd: articulate), die Kollision bleibt am Vorderwagen.
+const JOINT_Z := 6.4
+const REAR_LEN := 3.4         # halbe Länge des Nachläufers (gesamt etwa 19 m)
+static func _make_articulated(skin) -> Dictionary:
+	var m: Dictionary = make(skin, 0)
+	var root: Node3D = m["root"]
+	# Gelenk mit Faltenbalg
+	var joint := Node3D.new()
+	joint.name = "Gelenk"
+	joint.position = Vector3(0.0, 0.0, JOINT_Z)
+	root.add_child(joint)
+	var bellow := _std(Color(0.08, 0.08, 0.09), 0.9)
+	for i in range(5):
+		_box(joint, Vector3(2.42, 2.7, 0.14), Vector3(0.0, 1.66, -0.32 + i * 0.16), bellow)
+	# Nachläufer: zweiter Wagenkasten ohne Front (vorne liegt der Balg)
+	var rear: Dictionary = make(skin, 0)
+	var rr: Node3D = rear["root"]
+	for c in rr.get_children():
+		if c is Node3D and (c as Node3D).position.z < -5.0:
+			c.queue_free()
+	(rear["cockpit"] as Node3D).queue_free()
+	(rear["display"] as Node3D).queue_free()
+	var sz: float = (REAR_LEN * 2.0 - 0.4) / 12.0
+	rr.position = Vector3(0.0, 0.0, REAR_LEN)
+	rr.scale = Vector3(1.0, 1.0, sz)
+	joint.add_child(rr)
+	# Nachläufer hat nur die hintere Achse; die Räder bekommen ihre runde Form zurück
+	for w in rear["wheels"]:
+		var piv: Node3D = (w as Node3D).get_parent()
+		if piv.position.z < 0.0:
+			piv.queue_free()
+			continue
+		piv.scale = Vector3(1.0, 1.0, 1.0 / sz)
+		(m["wheels"] as Array).append(w)
+	(m["flames"] as Node3D).queue_free()
+	m["flames"] = rear["flames"]
+	m["flame_groups"] = rear["flame_groups"]
+	m["flame_light"] = rear["flame_light"]
+	m["rear_paint"] = rear["visuals"]["paint"]
+	m["joint"] = joint
+	m["kind"] = 3
+	m["rear_z"] = JOINT_Z + REAR_LEN * 2.0
+	m["chase"] = 1.25
+	return m

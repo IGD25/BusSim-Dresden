@@ -13,6 +13,7 @@ extends RefCounted
 ## Gespeichert wird beim Kauf, nach Rennen, alle 20 Sekunden und beim Beenden.
 
 const ECON = preload("res://economy.gd")
+const Tuning = preload("res://tuning.gd")
 const VERSION := 1
 const TRAFFIC_DEFAULT := 120
 const TRAFFIC_MAX := 300
@@ -136,7 +137,9 @@ static func fresh(default_name: String) -> Dictionary:
 		"skins": ["dresden"],
 		"skin": "dresden",
 		"vehicle": 0,
-		"stats": {"stops": 0, "lines": 0, "races": 0, "wins": 0, "km": 0.0, "earned": 0.0},
+		"tuning": Tuning.fresh(),     # Etappe 31: eingebaute Stufe je Teil
+		"parts": [],                  # gekaufte Teile "motor:2"
+		"stats": {"stops": 0, "lines": 0, "races": 0, "wins": 0, "jobs": 0, "km": 0.0, "earned": 0.0},
 		"settings": {"quality": 2, "time": 0, "weather": 0, "volume": 0.8, "cam": 0, "cam_zoom": 1.0, "steer": 1,
 				"cars": TRAFFIC_DEFAULT, "peds": TRAFFIC_DEFAULT},
 	}

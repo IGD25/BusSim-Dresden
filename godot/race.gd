@@ -533,6 +533,7 @@ func on_message(typ: int, from: int, d: Array) -> void:
 			print("RENNEN %s: Vorschlag %d, Feld %d, %d Teilnehmer, Rennhost %s" % [net.my_name, id, int(d[2]), parts.size(), "ich" if host_tok == net.my_token else str(host_tok)])
 			state = SYNC
 			main.bus.controlled = false
+			main.bus.set_tune_perf(kind_of(int(d[2])) != 1)   # Etappe 31: organisiert = Serienwerte
 			if host_tok != net.my_token:
 				for i in range(5):
 					get_tree().create_timer(0.12 * i).timeout.connect(func(): net.send_to(host_tok, [NetScript.PING, net.now_ms()]))
@@ -713,6 +714,7 @@ func _end_race() -> void:
 	field_block = FIELD_BLOCK
 	race = {}
 	state = NONE
+	main.bus.set_tune_perf(true)
 	route = PackedVector2Array()
 	finish_node.visible = false
 	main.bus.controlled = main.state == main.ST_ROUND
@@ -785,8 +787,9 @@ func _start_ai_race(fid: int) -> void:
 		"paid": false, "pot": pot}
 	state = COUNT
 	bus.controlled = false
+	bus.set_tune_perf(kind != 1)   # Etappe 31: organisiert = Serienwerte
 	finish_node.visible = true
-	main.toast("Rennen gegen die KI! Ziel: %s" % finish_name)
+	main.toast("Rennen gegen die KI! Ziel: %s%s" % [finish_name, "  (Serienwerte)" if kind == 1 else ""])
 
 
 func _update_ai(dt: float) -> void:
