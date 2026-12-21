@@ -10,3 +10,4 @@ godot/data/chunks/
 tools/osm/data/sachsen-*.osm.pbf
 __pycache__/
 *.log
+tools/osm/data/dgm/

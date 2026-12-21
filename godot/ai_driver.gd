@@ -2,6 +2,10 @@ extends RefCounted
 ## KI-Fahrer: sucht einen Weg über den Straßengraph (A*) und fährt ihn ab.
 ## Wird für KI-Gegner bei Rennen und für Test-Bots (--bot) genutzt.
 ## Fahrverhalten ähnlich wie der Spieler-Bus: Beschleunigung, Bremse, Kurventempo über Querbeschleunigung.
+## Am Hang wirkt dieselbe Hangabtriebskraft wie beim Spieler (Etappe 23).
+
+const Terrain = preload("res://terrain.gd")
+const SLOPE_K := 0.6
 
 var pts := PackedVector2Array()   # Wegpunkte
 var idx := 0
@@ -14,6 +18,8 @@ var brake := 3.5
 var a_lat := 3.2
 var done := false
 var steer := 0.0
+var y := 0.0                  # Höhe auf Gelände oder Brücke
+var pitch := 0.0
 var stuck_t := 0.0
 var best_d := 1.0e9
 # Halte (Linienfahrt): an jedem Punkt anhalten und kurz warten
@@ -145,6 +151,8 @@ func setup(path: PackedVector2Array, start_pos: Vector2, start_yaw: float, top: 
 	pos = start_pos
 	yaw = start_yaw
 	speed = 0.0
+	y = Terrain.at(start_pos.x, start_pos.y)
+	pitch = 0.0
 	vmax = top
 	done = pts.is_empty()
 	halts = PackedVector2Array()
@@ -222,12 +230,15 @@ func step(dt: float) -> void:
 		speed = minf(v_want, speed + accel * dt)
 	else:
 		speed = maxf(v_want, speed - brake * dt)
+	speed = maxf(0.0, speed - 9.81 * SLOPE_K * sin(pitch) * dt)
 	# Drehen, begrenzt durch Querbeschleunigung (wie beim Spieler-Bus) und eine Drehrate im Stand
 	var max_rate: float = minf(1.1, a_lat / maxf(speed, 1.0))
 	var rate: float = clampf(diff * 2.5, -max_rate, max_rate)
 	yaw = wrapf(yaw + rate * dt, -PI, PI)
 	steer = clampf(rate / 0.6, -1.0, 1.0)
 	pos += Vector2(-sin(yaw), -cos(yaw)) * speed * dt
+	y = Terrain.surface(pos.x, pos.y, y)
+	pitch = Terrain.tilt(Vector3(pos.x, y, pos.y), yaw, 6.2, 2.2).x
 
 
 ## Punkt auf dem Weg, dist Meter voraus

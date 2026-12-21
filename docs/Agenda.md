@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand: 16.12.2026, Version 25. Neu: Grafikstufe „Maximal“ über Ultra, für starke Grafikkarten (echte Lichtverteilung, schärfere und weitere Schatten, volle Detailstufe, doppelt so viele beleuchtete Laternen). Davor, Version 24: freie Kamera (Etappe 19): rechte Maustaste zum Umschauen, Mausrad für den Abstand, Q und E für den Blick zur Seite. Das Repository liegt jetzt privat auf GitHub (`IGD25/BusSim-Dresden`). Davor, Version 23: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 19, 21, 22b, 22, 22c und 24, die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen sind noch 20 und 23.
+Stand: 21.12.2026, Version 26. Neu: Zwei getrennt entstandene Stände sind zusammengeführt: Gelände mit echten Höhen (Etappe 23, aus der zweiten Kopie) und freie Kamera (Etappe 19) mit Grafikstufe „Maximal“ (aus dem Repository). Davor, Version 25: Grafikstufe „Maximal“ über Ultra, für starke Grafikkarten (echte Lichtverteilung, schärfere und weitere Schatten, volle Detailstufe, doppelt so viele beleuchtete Laternen). Davor, Version 24: freie Kamera (Etappe 19): rechte Maustaste zum Umschauen, Mausrad für den Abstand, Q und E für den Blick zur Seite. Das Repository liegt jetzt privat auf GitHub (`IGD25/BusSim-Dresden`). Davor, Version 23: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 19, 21 bis 24 (mit 22b und 22c), die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen ist noch 20.
 
 ## Entschieden
 
@@ -31,7 +31,7 @@ Stand: 16.12.2026, Version 25. Neu: Grafikstufe „Maximal“ über Ultra, für 
 - **Werkstatt:** T im Stand. Reparatur kostet Geld nach Schadenshöhe. Von dort geht es auch in die Lackiererei.
 - **Speicherstand:** Das Konto liegt als Datei auf dem eigenen PC (konto.json), auch mit der gewählten Lenkung.
 - **Verkehr:** Anzahl der KI-Autos und Fußgänger wird einstellbar (Etappe 20).
-- **Gelände:** Die Stadt bekommt echte Höhen, also Berg und Tal (Etappe 23).
+- **Gelände (umgesetzt, Etappe 23):** echte Höhen aus dem DGM1 von Geodaten Sachsen, im Spiel als 20-m-Raster. Vom Elbufer (etwa 9 m unter dem Altmarkt) bis Bühlau (etwa 175 m darüber).
 - **Basis:** das Repository `BusSim-Dresden`, privat auf GitHub (`IGD25/BusSim-Dresden`): Godot-Projekt in `godot/`, Python-Werkzeuge in `tools/osm/`, Doku in `docs/`, Hinweise für Claude Code in `CLAUDE.md`. Die Kartenkacheln liegen nicht im Git (eigenes ZIP oder neu bauen, siehe README).
 - **Arbeitsweise:** Je Befehl eine oder mehrere Etappen, Schritte so klein, dass sie in eine Unterrichtsstunde passen.
 
@@ -57,7 +57,7 @@ Stand: 16.12.2026, Version 25. Neu: Grafikstufe „Maximal“ über Ultra, für 
 5. **Entwicklungsrechner:** Welcher Rechner ist dein privater? Dort Godot 4.6.2 (mit Export-Vorlagen) und Python einrichten (README).
 6. **Bestätigung der Standardwerte** (siehe Vorschläge): Renderer, Rennpreise, Einsatz, Abbruchregeln, Reparatur ohne Zeit, Linien-Bonus, Preise der Lackierungen.
 7. **Buslinien:** Fahrplan und Pünktlichkeit oder ohne (jetzt: ohne)?
-8. **Höhendaten:** siehe „Höhendaten besorgen“.
+8. **Gelände:** Passt die Stärke am Hang (60 % der echten Hangabtriebskraft)? Passen die Brücken (lichte Höhe 4,8 m über Straßen und Gleisen)?
 9. **Verkehr:** Wie viele Autos und Fußgänger sollen höchstens möglich sein?
 10. **Nitro-Effekt:** Stärke im Test prüfen, eventuell Schalter „Kamerawackeln aus“.
 11. **Leistung der größeren Karte:** Bildrate auf den Schul-PCs messen (Testliste).
@@ -103,11 +103,11 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 | 22 | Buslinien (erledigt) | 63, 85, 62 in beiden Richtungen. Test `--test-linien` | L |
 | 22c | Karte nach Osten, Linie 61 (erledigt) | Bis Bühlau, Gönnsdorf, Pappritz, Fernsehturm. Linie 61 | M |
 | – | Repository (erledigt) | Alles als Ordner mit Git, README und CLAUDE.md. Auf einem frischen Stand geprüft: Import, Tests, Stadt-Neubau | S |
-| 23 | Gelände mit Höhen | Boden, Straßen, Gebäude, Bäume und Verkehr folgen dem Gelände. Bus bergauf langsamer, bergab schneller | L |
+| 23 | Gelände mit Höhen (erledigt) | Boden, Straßen, Gebäude, Bäume und Verkehr folgen dem Gelände. Brücken als eigene Decks. Bus bergauf langsamer, bergab schneller. Test `--test-steigung` | L |
 
 Umfang: S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
 
-**Reihenfolge:** Als Nächstes 20 (Verkehr, Fußgänger). Zum Schluss 23, sobald die Höhendaten da sind. Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet.
+**Reihenfolge:** Als Nächstes 20 (Verkehr, Fußgänger). Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet. Mit Gelände und „Maximal“ ist die Bildrate auf echten PCs wichtiger als vorher.
 
 ## Etappen im Detail
 
@@ -137,33 +137,32 @@ Körnerplatz → Fernsehturm wäre wegen der Straßenführung 7,5 km lang geword
 
 **20 Verkehr und Fußgänger (Vorschlag).** Autos 0 bis 300 (Standard 120 statt 60), Fußgänger 0 bis 300 (Standard 120 statt 40). Fußgänger gehen auch über Zebrastreifen. Beim Anfahren kippen sie um und bleiben liegen, mit rotem Kreis, ohne Geldabzug. Umgefallene Fußgänger verschwinden etwa 150 m hinter dem Bus.
 
-**23 Gelände mit Höhen.** Größte Etappe: Bodenflächen, Straßen, Gehwege, Gebäude, Bäume, Laternen, Straßenbahnen, Autos, Fußgänger, Physik und Kamera müssen die Höhe kennen. Die 63 fährt hinauf zur Südhöhe, die 61 vom Körnerplatz hinauf nach Bühlau, das Rennen 7 ist dann ein Bergrennen.
+**23 Gelände mit Höhen (umgesetzt, Version 24).**
 
-## Höhendaten besorgen
+- **Daten:** 29 Kacheln DGM1 (1 m, GeoTIFF) von Geodaten Sachsen. `tools/osm/terrain_prep.py` rechnet sie auf ein 20-m-Raster in Spielkoordinaten um (`tools/osm/data/hoehe_basis.npz`, 1,8 MB, im Git). Die Kacheln selbst (rund 400 MB) liegen nicht im Git. Außerhalb der Kacheln wird das Gelände glatt fortgesetzt.
+- **Bezug:** y = Höhe über NN − 113 m. Der Altmarkt liegt damit bei etwa 0, die Elbe bei etwa −9, Bühlau bei etwa +175.
+- **Stadtbau:** Boden, Straßen, Gehwege, Wasser, Markierungen und Gleise werden an den Linien des 20-m-Rasters zerschnitten und aufs Gelände gelegt (`tools/osm/terrain.py`). Gebäude stehen auf dem tiefsten Punkt ihres Grundrisses, die Wände reichen 1,5 m in den Boden.
+- **Brücken:** 298 Brückenketten. Das Deck liegt zwischen den Höhen an beiden Enden, nie unter dem Gelände und über Straßen und Gleisen mindestens 4,8 m hoch (Rampe höchstens 8 %). Pfeiler im Wasser und an Land, wo genug Platz ist. Unter Brücken liegen Wiese, Wasser oder die untere Straße. Auch Eisenbahnbrücken haben ein Deck.
+- **Spiel:** `godot/terrain.gd` liest das Raster (`data/terrain.bin`) und die Brückendecks (`city.json`). Fahrzeuge fahren auf der höchsten Fläche, die höchstens 1,6 m über ihnen liegt: wer von der Brücke kommt, bleibt oben, wer unten fährt, fährt drunter durch.
+- **Fahrphysik:** Hangabtrieb mit 60 % der echten Kraft (Vorschlag). Bus, Auto und KI-Gegner gleich. Unter 0,35 m/s ohne Gas hält der Bus am Hang (Berganfahrhilfe). Bus, Verkehr, Straßenbahnen und Mitspieler neigen sich mit dem Gelände. Die Kamera bleibt über dem Hang.
+- **Gemessen (`--test-steigung`, Radeberger Landstraße, 5,8 %):** bergauf mit Vollgas nach 10 s 26 km/h, nach 20 s 51 km/h. Bergab nach 10 s 54 km/h, nach 20 s 95 km/h (eben: 50 km/h nach 14 s). Ohne Gas bergab von 30 auf 23 km/h in 20 s (die Motorbremse ist stärker als der Hang). Im Stand am Hang: bleibt stehen.
+- **Tests ohne Gelände:** Die Fahrtests auf dem Testfeld (Fahrmodell, Schaden, Nitro, Lenkung, Extra-Turbo) laufen eben wie vorher. Mit `--flach` lässt sich das ganze Spiel eben starten (die Grafik bleibt mit Höhen).
+- **Größe:** 8,1 Mio. Dreiecke (vorher 5,0), Kacheln 707 MB (vorher 570), EXE 389 MB.
+- **Nicht gemacht:** Straßen sind nicht quer eingeebnet (an Hängen leichte Querneigung wie im Gelände). Tunnel gibt es weiterhin nicht. Die Brückenhöhen sind geschätzt, nicht gemessen.
 
-**Stand 16.12.2026:** Statt DGM20 (XYZ) wird DGM1 als GeoTIFF genutzt (ZIP je 2-km-Kachel, LZW-komprimiert, `dgm1_33<Rechtswert>_<Hochwert>_2_sn_tiff.zip`, Batch-Download). Für das Spiel auf 20 m herunterrechnen. Die Testkachel 410/5656 ist geladen und lesbar (2000 × 2000 Werte, 103,6 bis 130,7 m). Die übrigen 28 Kacheln fehlen noch.
+## Höhendaten (erledigt)
 
-Die Höhendaten gibt das Landesamt für Geobasisinformation Sachsen (GeoSN) kostenlos als offene Daten heraus, im Portal „Offene Geodaten“ unter www.geodaten.sachsen.de, Bereich Höhenmodelle:
+DGM1 als GeoTIFF von Geodaten Sachsen (Portal „Offene Geodaten“, Liste der Links: `dgm1_33<Rechtswert>_<Hochwert>_2_sn_tiff.zip`). Gebiet: Rechtswert 408 bis 418 km, Hochwert 5650 bis 5660 km (25 Kacheln), dazu 418/5654, 418/5656, 420/5654, 420/5656. Ablage: `tools/osm/data/dgm/` (nicht im Git). Neu rechnen: `python tools/osm/terrain_prep.py`, danach `build_city.py` und `lines_build.py`.
 
-- **DGM20:** ein Höhenpunkt alle 20 m, Textdatei (XYZ), Kacheln 2 × 2 km. Klein und für das Spiel ausreichend. Damit beginnen.
-- **DGM1:** ein Punkt pro Meter, XYZ oder GeoTIFF, Kacheln 1 × 1 km oder 2 × 2 km. Viel genauer, aber deutlich größere Dateien.
-
-Gebiet in Koordinaten (ETRS89 UTM 33), bei 2-km-Kacheln:
-
-- Hauptteil: Rechtswert 408 bis 418 km, Hochwert 5650 bis 5660 km, also 25 Kacheln.
-- Erweiterung im Osten: Rechtswert 418 bis 422 km, Hochwert 5654 bis 5658 km, also 4 weitere Kacheln (418/5654, 418/5656, 420/5654, 420/5656).
-
-Der Kachelname enthält die linke untere Ecke in Kilometern. Der Altmarkt liegt bei etwa 411,7 / 5656,2 (Kachel 410/5656), der Fernsehturm bei etwa 418,9 / 5654,9 (Kachel 418/5654). Im Repository gehören die Dateien nach `tools/osm/data/dgm/` (Ordner bei Bedarf anlegen).
-
-Quellenangabe im Spiel: „Geodaten Sachsen“ (Datenlizenz Deutschland – Namensnennung – Version 2.0).
+Quellenangabe: „Geodaten Sachsen“ (Datenlizenz Deutschland – Namensnennung – Version 2.0). Sie steht im Hauptmenü und in der Anleitung im Spiel.
 
 ## Tests
 
 Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <Schalter>`):
 
-- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder), `--test-kamera` (freie Kamera). Neu geplant: Fußgänger-Umfallen (20), Steigung (23).
+- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder), `--test-steigung` (Hang und Brücke), `--test-kamera` (freie Kamera). Neu geplant: Fußgänger-Umfallen (20). `--flach` startet ohne Höhen.
 - Netz mit Bots: `--bot --name=X --field=1..9 --at-field`, dazu `--stats`, `--quit-after`, `--leave-if-host`, `--leave-in-race`, `--park`, `--no-jitter`, `--linie=85`, `--einladen-nach=10` (Bot lädt alle ein), `--einladung-annehmen` (Bot nimmt jede Einladung an).
-- Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie --look=drehung,neigung` (freie Kamera fest verdreht, in Grad, + = links bzw. oben). Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
+- Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie --bus-at=x,z,Grad --start --look=drehung,neigung` (freie Kamera fest verdreht, in Grad, + = links bzw. oben). Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
 
 ## Werkzeuge
 
@@ -174,8 +173,7 @@ Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <S
 ## Risiken
 
 - **Noch kein Test auf echter Hardware und mit vielen echten Spielern:** Rennfelder, Einladung und Geisterstart sind nur mit Bots auf einem Rechner getestet.
-- **Größe und Leistung:** 5,0 Mio. Dreiecke, EXE 277 MB, ZIP 200 MB. Die Bildrate auf den Schul-PCs ist unbekannt.
-- **Höhendaten (23):** Ohne die Daten keine Etappe 23.
+- **Größe und Leistung:** 8,1 Mio. Dreiecke (mit Gelände), EXE 389 MB, ZIP 312 MB. Die Bildrate auf den Schul-PCs ist unbekannt und nach Etappe 23 wichtiger als vorher.
 - **EXE-Download:** Die Claude-App lässt .exe-Dateien nicht herunterladen. EXE als ZIP verschicken oder direkt in den Downloads-Ordner legen, wenn der PC mit der Claude-Desktop-App verbunden ist.
 - **Gemischte Versionen im LAN:** Alle brauchen dieselbe EXE.
 - **Zwei Arbeitsorte:** Wird in Claude Code weitergearbeitet, ist das Repository auf GitHub der aktuelle Stand. Änderungen nicht parallel in einer anderen Kopie machen, sonst laufen die Stände auseinander.

@@ -18,6 +18,10 @@ from shapely.geometry.polygon import orient
 
 sys.path.insert(0, os.path.dirname(__file__))
 from glbw import write_glb
+from terrain import Terrain, Decks, drape, shift_y, HREF
+
+TER = Terrain(flat=os.environ.get("FLACH") == "1")   # FLACH=1: alte, flache Stadt
+GRID = TER.g
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -40,7 +44,7 @@ CLIP = unary_union([box(*a) for a in AREAS])
 rnd = random.Random(20261210)
 
 Y_BASE, Y_GREEN, Y_ROAD, Y_PARK, Y_PAVE, Y_WATER = 0.0, 0.01, 0.03, 0.04, 0.15, -0.75
-Y_MARK = Y_ROAD + 0.012
+Y_MARK = Y_ROAD + 0.03
 
 TYPES = ["service", "residential", "living_street", "unclassified", "tertiary", "tertiary_link",
          "secondary", "secondary_link", "primary", "primary_link", "trunk", "trunk_link",
@@ -102,6 +106,7 @@ INDUSTRIAL = [(0.62, 0.62, 0.60), (0.58, 0.55, 0.50), (0.70, 0.68, 0.64)]
 # ---------------------------------------------------------------------------- OSM lesen
 
 roads, footways, trams, rails, waterlines, tree_rows = [], [], [], [], [], []
+tram_br, rail_br = [], []   # True je Gleis-Weg, der eine Brücke ist
 trees, lamps, signals, benches, stops, crossings = [], [], [], [], [], {}
 bld, areas = [], []
 node_ways = collections.defaultdict(list)
@@ -193,8 +198,10 @@ class H(osmium.SimpleHandler):
                 footways.append((pts, fw))
         elif rw == "tram" and not tunnel:
             trams.append((pts, ids))
+            tram_br.append(t.get("bridge") not in (None, "no"))
         elif rw in ("rail", "light_rail") and not tunnel and t.get("service") not in ("yard", "siding", "spur"):
             rails.append(pts)
+            rail_br.append(t.get("bridge") not in (None, "no"))
         elif ww in ("river", "canal", "stream") and not tunnel:
             waterlines.append((ww, pts))
         elif nat == "tree_row":
@@ -314,7 +321,17 @@ def road_poly(r, extra=0.0, cap="round"):
 ground_roads = [r for r in drive if not r["bridge"]]
 bridge_roads = [r for r in drive if r["bridge"]]
 t1 = time.time()
-roads_poly = unary_union([road_poly(r) for r in drive]).intersection(CLIP.buffer(20))
+roads_poly_all = unary_union([road_poly(r) for r in drive]).intersection(CLIP.buffer(20))
+# Brücken liegen über dem Gelände: unter ihnen gibt es Wiese, Wasser oder die untere Straße
+roads_poly = unary_union([road_poly(r) for r in ground_roads]).intersection(CLIP.buffer(20))
+_road_br = unary_union([road_poly(r, 1.4) for r in bridge_roads]) if bridge_roads else Polygon()
+_own_br = [LineString(p) for (p, _), b in zip(trams, tram_br) if b] + [LineString(p) for p, b in zip(rails, rail_br) if b]
+_under = unary_union([roads_poly.buffer(-0.5)] + [LineString(p).buffer(2.5) for p, b in zip(rails, rail_br) if not b]
+                     + [LineString(p).buffer(1.5) for (p, _), b in zip(trams, tram_br) if not b])
+DECKS = Decks(TER, [(r["ls"], r["hw"] + 1.4, "road") for r in bridge_roads]
+              + [(ls, 3.0, "rail") for ls in _own_br if not _road_br.contains(ls.interpolate(0.5, normalized=True))],
+              under=_under)
+print("Brückenketten:", len(DECKS.chains))
 side_poly = unary_union([road_poly(r, SIDEWALK[r["t"]]) for r in ground_roads if SIDEWALK[r["t"]] > 0])
 foot_poly = unary_union([LineString(p).buffer(fw, quad_segs=2) for p, fw in footways])
 print("Straßenflächen: %.0f s" % (time.time() - t1))
@@ -554,12 +571,45 @@ def triangulate(pg):
     return verts, tris
 
 
+def _cell_pieces(pg):
+    """Zerlegt ein Polygon an den Linien des Höhenrasters (GRID) in Stücke je Rasterzelle.
+    Jede Zelle wird danach für sich trianguliert: wenige Dreiecke, alle Ecken auf Rasterlinien."""
+    x0, z0, x1, z1 = pg.bounds
+    i0, i1 = math.floor(x0 / GRID), math.ceil(x1 / GRID)
+    j0, j1 = math.floor(z0 / GRID), math.ceil(z1 / GRID)
+    if (i1 - i0) <= 1 and (j1 - j0) <= 1:
+        return [pg]
+    ii, jj = np.meshgrid(np.arange(i0, i1), np.arange(j0, j1))
+    ii = ii.ravel()
+    jj = jj.ravel()
+    boxes = shapely.box(ii * GRID, jj * GRID, (ii + 1) * GRID, (jj + 1) * GRID)
+    shapely.prepare(pg)
+    hit = shapely.intersects(pg, boxes)
+    boxes = boxes[hit]
+    if len(boxes) == 0:
+        return []
+    full = shapely.contains_properly(pg, boxes)
+    out = list(boxes[full])
+    rest = boxes[~full]
+    if len(rest):
+        try:
+            pieces = shapely.intersection(pg, rest)
+        except Exception:
+            pieces = shapely.intersection(pg.buffer(0), rest)
+        for pc in pieces:
+            out.extend(polys_of(pc))
+    return out
+
+
 def add_area(layer, geom, y, uv2=(0.0, 0.0), col=(1, 1, 1, 1)):
     for pg in polys_of(geom):
         if pg.area < 0.5:
             continue
-        v, t = triangulate(pg)
-        layer.add_flat(v, t, y, uv2, col)
+        for pc in _cell_pieces(pg):
+            if pc.area < 0.01:
+                continue
+            v, t = triangulate(pc)
+            layer.add_flat(v, t, y, uv2, col)
 
 
 def ring_walls(layer, ring_coords, y0, y1, outward_left, uv2=(0.0, 0.0), col=(1, 1, 1, 1), uv_mode="height"):
@@ -667,6 +717,7 @@ def simplify_ring(coords):
 
 bld_layers = collections.defaultdict(lambda: {"walls": Layer(), "roofs": Layer(), "col": Layer()})
 landmark_names = []
+bld_marks = []   # (Kachel, Start Wände, Start Dächer, Start Kollision, Fußhöhe, Sockel bis in den Boden)
 
 
 def chunk_key(x, z):
@@ -790,6 +841,9 @@ for pg, tg, is_part in buildings:
             rc = rnd.choice([(0.42, 0.41, 0.39), (0.36, 0.36, 0.36), (0.48, 0.46, 0.43)])
     key = chunk_key(cx, cz)
     L = bld_layers[key]
+    ex = np.asarray(pg.exterior.coords)
+    bld_marks.append((key, len(L["walls"].pos), len(L["roofs"].pos), len(L["col"].pos),
+                      float(TER.at(ex[:, 0], ex[:, 1]).min()), base < 0.01))
     col = (wc[0], wc[1], wc[2], 1.0)
     parapet = 0.6 if (not pitched and not dome and wall > 7.0 and style in (0, 1, 3)) else 0.0
     rings = [simplify_ring(pg.exterior.coords)] + [simplify_ring(it.coords) for it in pg.interiors]
@@ -984,6 +1038,24 @@ print("Gebäude-Meshes: %.0f s" % (time.time() - t2))
 
 # ---------------------------------------------------------------------------- Bodenschichten je Kachel
 
+# Gebäude auf ihren tiefsten Fußpunkt setzen, Wände 1,5 m in den Boden verlängern
+t_sh = time.time()
+_next = {}
+for i in range(len(bld_marks) - 1, -1, -1):
+    key, sw, sr, sc, gb, ground = bld_marks[i]
+    L = bld_layers[key]
+    ew, er, ec = _next.get(key, (len(L["walls"].pos), len(L["roofs"].pos), len(L["col"].pos)))
+    for lay, a, b, bot in ((L["walls"], sw, ew, True), (L["roofs"], sr, er, False), (L["col"], sc, ec, True)):
+        pos = lay.pos
+        for j in range(a, b):
+            q = pos[j]
+            y = q[1]
+            if bot and ground and y <= 0.001:
+                y = -1.5
+            pos[j] = (q[0], y + gb, q[2])
+    _next[key] = (sw, sr, sc)
+print("Gebäude aufs Gelände: %.0f s" % (time.time() - t_sh))
+
 kx0, kx1 = math.floor(XMIN / CHUNK), math.floor((XMAX - 0.01) / CHUNK)
 kz0, kz1 = math.floor(ZMIN / CHUNK), math.floor((ZMAX - 0.01) / CHUNK)
 chunks = [(i, j) for i in range(kx0, kx1 + 1) for j in range(kz0, kz1 + 1)]
@@ -1006,7 +1078,7 @@ def clip_to(geom, cb):
 
 t3 = time.time()
 all_used = unary_union([used, forest_poly, green_poly])
-roads_buf1 = roads_poly.buffer(1.0, quad_segs=2)
+roads_buf1 = roads_poly_all.buffer(1.0, quad_segs=2)
 T_AREA = 0.0
 T_EDGE = 0.0
 for k in chunks:
@@ -1028,7 +1100,7 @@ for k in chunks:
     for pg in polys_of(pv):
         pg = orient(pg, 1.0)
         for ring in [pg.exterior] + list(pg.interiors):
-            seg = LineString(ring.coords).intersection(cb)
+            seg = LineString(ring.coords).simplify(0.25).intersection(cb)
             for ln in lines_of(seg):
                 # Innenseite (Gehweg) liegt links: Normale nach rechts (Straße/Boden)
                 ring_walls(G["curbs"], ln.coords, 0.0, Y_PAVE, outward_left=False, uv_mode="world")
@@ -1041,7 +1113,7 @@ for k in chunks:
             for ln in lines_of(seg):
                 ring_walls(G["banks"], ln.coords, Y_WATER - 0.3, 0.02, outward_left=True, uv_mode="world")
                 # Kollision nur dort, wo keine Straße/Brücke ist
-                free = ln.difference(roads_buf1) if ln.intersects(roads_poly) else ln
+                free = ln.difference(roads_buf1) if ln.intersects(roads_poly_all) else ln
                 for fl in lines_of(free):
                     ring_walls(G["col"], fl.coords, 0.0, 3.0, outward_left=False)
     T_EDGE += time.time() - tt_a
@@ -1084,12 +1156,13 @@ for r in drive:
         lines.append((ls.offset_curve(-(hw - 0.4)), 0.15, None))
     for g, w, dash in lines:
         for l in lines_of(g):
-            mark_tree_items.append((l, w, dash))
+            mark_tree_items.append((l, w, dash, r["bridge"]))
 
 mark_layers = collections.defaultdict(Layer)
+markb_layers = collections.defaultdict(Layer)   # Markierungen auf Brücken (Deckhöhe)
 jtree = STRtree(list(junction_union.geoms) if hasattr(junction_union, "geoms") else [junction_union]) \
     if not junction_union.is_empty else None
-for l, w, dash in mark_tree_items:
+for l, w, dash, on_br in mark_tree_items:
     g = l
     if jtree is not None:
         hits = jtree.query(l)
@@ -1102,7 +1175,7 @@ for l, w, dash in mark_tree_items:
         mid = piece.interpolate(0.5, normalized=True)
         k = chunk_key(mid.x, mid.y)
         if k in ground_layers:
-            line_quads(mark_layers[k], piece, w, Y_MARK, dash=dash)
+            line_quads((markb_layers if on_br else mark_layers)[k], piece, w, Y_MARK, dash=dash)
 
 # Zebrastreifen und Ampelübergänge
 for nid, (x, z, kind) in crossings.items():
@@ -1127,7 +1200,7 @@ for nid, (x, z, kind) in crossings.items():
     key = chunk_key(x, z)
     if key not in ground_layers:
         continue
-    L = mark_layers[key]
+    L = (markb_layers if r["bridge"] else mark_layers)[key]
     if kind == "zebra":
         s = -hw + 0.4
         while s < hw - 0.4:
@@ -1147,7 +1220,8 @@ print("Markierungen: %.0f s" % (time.time() - t4))
 # ---------------------------------------------------------------------------- Gleise, Brücken
 
 rail_layers = collections.defaultdict(Layer)
-for pts, _ids in trams:
+railb_layers = collections.defaultdict(Layer)   # Gleise auf Brücken
+for (pts, _ids), on_br in zip(trams, tram_br):
     ls = LineString(pts)
     for off in (-0.72, 0.72):
         g = ls.offset_curve(off)
@@ -1155,48 +1229,30 @@ for pts, _ids in trams:
             mid = piece.interpolate(0.5, normalized=True)
             k = chunk_key(mid.x, mid.y)
             if k in ground_layers:
-                line_quads(rail_layers[k], piece, 0.09, Y_ROAD + 0.016)
-for pts in rails:
+                line_quads((railb_layers if on_br else rail_layers)[k], piece, 0.09, Y_ROAD + 0.03)
+for pts, on_br in zip(rails, rail_br):
     ls = LineString(pts)
     for off in (-0.72, 0.72):
         for piece in lines_of(ls.offset_curve(off)):
             mid = piece.interpolate(0.5, normalized=True)
             k = chunk_key(mid.x, mid.y)
             if k in ground_layers:
-                line_quads(rail_layers[k], piece, 0.08, Y_PARK + 0.14)
+                line_quads((railb_layers if on_br else rail_layers)[k], piece, 0.08, Y_PARK + 0.14)
 
 bridge_layers = collections.defaultdict(Layer)
-for r in bridge_roads:
-    ls = r["ls"]
-    if not ls.intersects(water_poly):
-        continue
-    hw = r["hw"] + 1.4
-    mid = ls.interpolate(0.5, normalized=True)
-    k = chunk_key(mid.x, mid.y)
-    if k not in ground_layers:
-        continue
-    L = bridge_layers[k]
-    # Fahrbahn der Brücke: als Straße in der Brückenschicht (über dem Wasser)
-    add_area(L, road_poly(r, 1.4, cap="flat").difference(roads_on_land), Y_ROAD + 0.004, (0.0, 0.0))
-    for sgn in (1, -1):
-        for piece in lines_of(ls.offset_curve(sgn * hw)):
-            c = list(piece.coords)
-            # Brüstung: 1 m hoch, außen und innen
-            ring_walls(L, c, Y_ROAD, 1.05, outward_left=(sgn > 0), uv_mode="world", uv2=(1.0, 0.0))
-            ring_walls(L, c, Y_ROAD, 1.05, outward_left=(sgn < 0), uv_mode="world", uv2=(1.0, 0.0))
-            ring_walls(L, c, Y_WATER - 0.2, Y_ROAD, outward_left=(sgn > 0), uv_mode="world", uv2=(1.0, 0.0))
-            line_quads(L, piece, 0.45, 1.05, uv2=(1.0, 0.0))
-            for i in range(len(c) - 1):
-                ground_layers[k]["col"].quad((c[i][0], 0.0, c[i][1]), (c[i + 1][0], 0.0, c[i + 1][1]),
-                                             (c[i + 1][0], 2.0, c[i + 1][1]), (c[i][0], 2.0, c[i][1]),
-                                             (0.0, 0.0, 1.0), [(0, 0), (1, 0), (1, 1), (0, 1)])
-    # Unterseite
-    add_area(L, road_poly(r, 1.4, cap="flat"), Y_ROAD - 0.6, (1.0, 0.0))
-    # Pfeiler im Wasser (Sandstein), etwa alle 38 m
+colb_layers = collections.defaultdict(Layer)    # Kollision der Brüstungen (Deckhöhe)
+DECK_T = 1.2                                    # Dicke des Brückendecks
+GROUND_Y = -3.0                                 # Ecken darunter hängen am Gelände (Pfeilerfuß)
+lower_poly = unary_union([roads_poly, railbed_poly])
+
+
+def add_piers(L, ls, hw, step=38.0):
+    """Pfeiler alle etwa 38 m: im Wasser immer, an Land nur mit genug Höhe und nicht auf Straßen oder Gleisen."""
     s = 19.0
     while s < ls.length - 5.0:
         p = ls.interpolate(s)
-        if water_poly.contains(p):
+        clear = float(DECKS.at(p.x, p.y)[0] - TER.at(p.x, p.y))
+        if water_poly.contains(p) or (clear > 3.5 and not lower_poly.intersects(p.buffer(hw + 1.0))):
             q = ls.interpolate(min(ls.length, s + 1.0))
             dx, dz = q.x - p.x, q.y - p.y
             ln = math.hypot(dx, dz) or 1.0
@@ -1206,11 +1262,54 @@ for r in bridge_roads:
             c = [(p.x - dx * 1.6 + nx * a, p.y - dz * 1.6 + nz * a), (p.x + dx * 1.6 + nx * a, p.y + dz * 1.6 + nz * a),
                  (p.x + dx * 1.6 - nx * a, p.y + dz * 1.6 - nz * a), (p.x - dx * 1.6 - nx * a, p.y - dz * 1.6 - nz * a)]
             ring = c + [c[0]]
-            if Polygon(c).exterior.is_ccw:
-                L.add_strip(ring, Y_WATER - 0.4, Y_ROAD - 0.6, False, "world", (1.0, 0.0))
-            else:
-                L.add_strip(ring, Y_WATER - 0.4, Y_ROAD - 0.6, True, "world", (1.0, 0.0))
-        s += 38.0
+            L.add_strip(ring, GROUND_Y - 1.0, Y_ROAD - DECK_T, not Polygon(c).exterior.is_ccw, "world", (1.0, 0.0))
+        s += step
+
+
+for r in bridge_roads:
+    ls = r["ls"]
+    hw = r["hw"] + 1.4
+    mid = ls.interpolate(0.5, normalized=True)
+    k = chunk_key(mid.x, mid.y)
+    if k not in ground_layers:
+        continue
+    L = bridge_layers[k]
+    # Fahrbahn der Brücke (auf Deckhöhe), Brüstungen, Seitenflächen, Unterseite
+    add_area(L, road_poly(r, 1.4, cap="flat"), Y_ROAD + 0.02, (0.0, 0.0))
+    for sgn in (1, -1):
+        for piece in lines_of(ls.offset_curve(sgn * hw)):
+            c = list(piece.coords)
+            ring_walls(L, c, Y_ROAD, 1.05, outward_left=(sgn > 0), uv_mode="world", uv2=(1.0, 0.0))
+            ring_walls(L, c, Y_ROAD, 1.05, outward_left=(sgn < 0), uv_mode="world", uv2=(1.0, 0.0))
+            ring_walls(L, c, Y_ROAD - DECK_T, Y_ROAD, outward_left=(sgn > 0), uv_mode="world", uv2=(1.0, 0.0))
+            line_quads(L, piece, 0.45, 1.05, uv2=(1.0, 0.0))
+            for i in range(len(c) - 1):
+                colb_layers[k].quad((c[i][0], 0.0, c[i][1]), (c[i + 1][0], 0.0, c[i + 1][1]),
+                                    (c[i + 1][0], 2.0, c[i + 1][1]), (c[i][0], 2.0, c[i][1]),
+                                    (0.0, 0.0, 1.0), [(0, 0), (1, 0), (1, 1), (0, 1)])
+    add_area(L, road_poly(r, 1.4, cap="flat"), Y_ROAD - DECK_T, (1.0, 0.0))
+    add_piers(L, ls, hw)
+
+# Eisenbahnbrücken ohne Straße: schmales Deck mit Schotter, Seitenflächen und Pfeiler
+road_br_union = unary_union([road_poly(r, 1.4) for r in bridge_roads]) if bridge_roads else Polygon()
+for pts, on_br in zip(rails, rail_br):
+    if not on_br:
+        continue
+    ls = LineString(pts)
+    if road_br_union.contains(ls.interpolate(0.5, normalized=True)):
+        continue
+    mid = ls.interpolate(0.5, normalized=True)
+    k = chunk_key(mid.x, mid.y)
+    if k not in ground_layers:
+        continue
+    L = bridge_layers[k]
+    deck = ls.buffer(3.0, cap_style="flat")
+    add_area(L, deck, Y_PARK + 0.1, (1.0, 0.0))
+    add_area(L, deck, Y_ROAD - DECK_T, (1.0, 0.0))
+    for sgn in (1, -1):
+        for piece in lines_of(ls.offset_curve(sgn * 3.0)):
+            ring_walls(L, list(piece.coords), Y_ROAD - DECK_T, Y_PARK + 0.6, outward_left=(sgn > 0), uv_mode="world", uv2=(1.0, 0.0))
+    add_piers(L, ls, 3.0, 30.0)
 
 # ---------------------------------------------------------------------------- GLB schreiben
 
@@ -1229,29 +1328,51 @@ for k in chunks:
              ("pave", G.get("pave")), ("curbs", G.get("curbs")), ("ballast", G.get("ballast")),
              ("water", G.get("water")), ("banks", G.get("banks")), ("marks", mark_layers.get(k)),
              ("rails", rail_layers.get(k)), ("bridges", bridge_layers.get(k))]
+    deck_fn = lambda x, z: DECKS.at(x, z)
     for name, L in pairs:
         if L is None:
             continue
         m = L.mesh(name)
+        if m and name not in ("walls", "roofs"):
+            if name == "bridges":
+                m = drape(m, deck_fn, GRID, ground_fn=TER.at, ground_below=GROUND_Y + 0.5)
+            else:
+                m = drape(m, TER.at, GRID, normal_fn=TER.normal)
         if m:
             meshes.append(m)
             tri_total += len(m["idx"]) // 3
-    cm = [src.mesh("col", with_uv2=False, with_col=False) for src in (B["col"] if B else None, G.get("col"))
-          if src is not None and src.n]
-    if len(cm) == 2:
-        a, b = cm
+    for name, src in (("marks_b", markb_layers.get(k)), ("rails_b", railb_layers.get(k))):
+        if src is not None and src.n:
+            m = drape(src.mesh(name), deck_fn, GRID)
+            meshes.append(m)
+            tri_total += len(m["idx"]) // 3
+    cm = []
+    if B and B["col"].n:
+        cm.append(B["col"].mesh("col", with_uv2=False, with_col=False))
+    if G.get("col") is not None and G["col"].n:
+        cm.append(drape(G["col"].mesh("col", with_uv2=False, with_col=False), TER.at, GRID))
+    if colb_layers.get(k) is not None and colb_layers[k].n:
+        cm.append(drape(colb_layers[k].mesh("col", with_uv2=False, with_col=False), deck_fn, GRID))
+    while len(cm) > 1:
+        b = cm.pop()
+        a = cm[0]
         off = len(a["pos"])
         a["pos"] = np.concatenate([a["pos"], b["pos"]])
         a["nrm"] = np.concatenate([a["nrm"], b["nrm"]])
         a["uv"] = np.concatenate([a["uv"], b["uv"]])
         a["idx"] = np.concatenate([a["idx"], b["idx"] + off])
-        cm = [a]
     meshes.extend(cm)
     if not meshes:
         continue
     fn = "c_%d_%d.glb" % k
     write_glb(OUTDIR + "/chunks/" + fn, meshes)
     chunk_list.append([fn, k[0], k[1]])
+    # Speicher freigeben (sonst reicht der Arbeitsspeicher nicht)
+    meshes = None
+    bld_layers.pop(k, None)
+    ground_layers[k] = {}
+    for dd in (mark_layers, markb_layers, rail_layers, railb_layers, bridge_layers, colb_layers):
+        dd.pop(k, None)
 print("GLB: %d Kacheln, %d Dreiecke" % (len(chunk_list), tri_total))
 
 # ---------------------------------------------------------------------------- Bäume, Laternen, Ampeln, Bänke
@@ -1339,7 +1460,10 @@ def lamp_near(x, z, r=22.0):
 
 lamp_out = []
 for x, z in lamp_pts:
-    lamp_out.append([round(x, 1), round(z, 1), 0.0, 0])
+    if DECKS.inside(x, z, 0.5):
+        lamp_out.append([round(x, 1), round(z, 1), 0.0, 0, round(float(DECKS.at(x, z)[0]), 2)])
+    else:
+        lamp_out.append([round(x, 1), round(z, 1), 0.0, 0])
 for r in ground_roads:
     if r["t"] not in (1, 3, 4, 5, 6, 7, 8, 9, 10, 11):
         continue
@@ -1441,9 +1565,11 @@ out = {
     "version": 3, "types": TYPES, "half": HALF, "bounds": [XMIN, ZMIN, XMAX, ZMAX], "areas": AREAS, "chunk": CHUNK, "roads": road_out, "names": names,
     "stops": stop_out, "trees": tree_out, "bushes": bush_out, "lamps": lamp_out, "signals": signal_out, "benches": bench_out,
     "chunks": chunk_list, "landmarks": landmark_names,
+    "terrain": {"file": "terrain.bin", "href": HREF, "grid": GRID}, "bridges": DECKS.to_json(),
     "trams": [[[round(v, 1) for xz in p for v in xz], ids] for p, ids in trams
               if any(inside(x, z) for x, z in p)],
 }
+TER.write_bin(OUTDIR + "/terrain.bin")
 with open(OUTDIR + "/city.json", "w") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
 print("Fertig in %.0f s, city.json %.1f MB" % (time.time() - t0, os.path.getsize(OUTDIR + "/city.json") / 1e6))

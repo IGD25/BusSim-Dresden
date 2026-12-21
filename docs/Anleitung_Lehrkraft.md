@@ -1,6 +1,6 @@
 # Bus Simulator Dresden: Anleitung für die Lehrkraft
 
-Stand: 14.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
+Stand: 16.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
 
 ## Worum geht es
 
@@ -10,8 +10,8 @@ Ein Bus-Simulator im echten Dresden (Innenstadt, Löbtau, Plauen, Südhöhe, Str
 
 - Windows 10 oder 11 (64 Bit).
 - Grafikkarte mit Vulkan oder DirectX 12. Ältere Grafik schaltet automatisch auf einen einfacheren Modus (OpenGL 3.3) um.
-- Arbeitsspeicher: Ohne Grafik braucht das Spiel bis zu 0,9 GB. Mit Grafik geschätzt 1,5 GB, dazu etwa 1 GB Grafikspeicher. Auf echter Hardware ist das noch nicht gemessen. Geprüft wurde ein Schul-PC mit RTX 4060 (PC-51-12), allerdings mit einer älteren, kleineren Version.
-- Eine einzige Datei: `BusSim_Dresden.exe` (etwa 277 MB). Keine Installation, keine Internetverbindung.
+- Arbeitsspeicher: Seit dem Gelände (echte Höhen) ist die Stadt größer. Ohne Grafik gemessen 1,1 GB, mit Grafik geschätzt 2 GB, dazu etwa 1 GB Grafikspeicher. Auf echter Hardware ist das noch nicht gemessen. Geprüft wurde ein Schul-PC mit RTX 4060 (PC-51-12), allerdings mit einer älteren, kleineren Version.
+- Eine einzige Datei: `BusSim_Dresden.exe` (etwa 390 MB, als ZIP etwa 310 MB). Keine Installation, keine Internetverbindung.
 
 ## Start
 
@@ -89,4 +89,4 @@ Beenden: Esc, dann „Hauptmenü“, dann „Beenden“. Alternativ Alt+F4, der 
 
 ## Hinweis
 
-Kartendaten, Haltestellen und Linienwege © OpenStreetMap-Mitwirkende, Lizenz ODbL. Der Hinweis steht auch im Spiel unten links. Die Linien sind nachgebaut, ohne Logos und Farben der Dresdner Verkehrsbetriebe.
+Kartendaten, Haltestellen und Linienwege © OpenStreetMap-Mitwirkende, Lizenz ODbL. Höhendaten: Geodaten Sachsen, Datenlizenz Deutschland – Namensnennung – Version 2.0. Beide Hinweise stehen auch im Spiel (Hauptmenü und Anleitung). Die Linien sind nachgebaut, ohne Logos und Farben der Dresdner Verkehrsbetriebe.

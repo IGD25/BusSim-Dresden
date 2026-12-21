@@ -3,6 +3,7 @@ extends Node3D
 ## OSM-Straßengraphen. An Kreuzungen wird zufällig weitergefahren (nicht gewendet, außer in Sackgassen).
 
 const Veh = preload("res://vehicles.gd")
+const Terrain = preload("res://terrain.gd")
 
 var CAR_COUNT := 60
 var PED_COUNT := 40
@@ -16,6 +17,7 @@ var e_to := PackedInt32Array()
 var e_len := PackedFloat32Array()
 var e_hw := PackedFloat32Array()
 var e_type := PackedInt32Array()
+var e_br := PackedByteArray()            # 1 = Kante gehört zu einer Brückenstraße
 var out_edges: Array = []                # je Knoten: Array der ausgehenden Kanten
 var cars: Array = []                     # Dictionaries: e, t, v, node, cd
 var trams: Array = []                    # Straßenbahnen: e, t, v, sections, hist, odo, cd
@@ -46,9 +48,10 @@ func build(roads: Array, half_w: Array) -> void:
 			if a == b:
 				continue
 			var hw: float = float(r[4]) if r.size() > 4 else float(half_w[t])
-			_edge(a, b, t, hw)
+			var br: int = 1 if (r.size() > 5 and (int(r[5]) & 1) != 0) else 0
+			_edge(a, b, t, hw, br)
 			if ow == 0:
-				_edge(b, a, t, hw)
+				_edge(b, a, t, hw, br)
 
 
 func _node(id: int, x: float, z: float) -> int:
@@ -61,7 +64,7 @@ func _node(id: int, x: float, z: float) -> int:
 	return idx
 
 
-func _edge(a: int, b: int, t: int, hw: float) -> void:
+func _edge(a: int, b: int, t: int, hw: float, br: int = 0) -> void:
 	var length: float = maxf(node_xy[a].distance_to(node_xy[b]), 0.05)
 	var e: int = e_from.size()
 	e_from.append(a)
@@ -69,6 +72,7 @@ func _edge(a: int, b: int, t: int, hw: float) -> void:
 	e_len.append(length)
 	e_hw.append(hw)
 	e_type.append(t)
+	e_br.append(br)
 	out_edges[a].append(e)
 
 
@@ -242,8 +246,7 @@ func update(dt: float, bus_pos: Vector3 = Vector3(1.0e6, 0.0, 1.0e6)) -> void:
 		var d: Vector2 = res[1]
 		c["d"] = d
 		var node: Node3D = c["node"]
-		node.position = p
-		node.rotation.y = atan2(-d.x, -d.y)
+		_ground(node, p, d, 4.0, e_br[c["e"]] == 1, 0.0)
 	for tr in trams:
 		_update_tram(tr, dt, bp)
 	for pd in peds:
@@ -252,6 +255,11 @@ func update(dt: float, bus_pos: Vector3 = Vector3(1.0e6, 0.0, 1.0e6)) -> void:
 		var p2: Vector3 = res2[0]
 		var d2: Vector2 = res2[1]
 		var pnode: Node3D = pd["node"]
+		var prev: Vector3 = pnode.position
+		if Vector2(prev.x, prev.z).distance_to(Vector2(p2.x, p2.z)) > 15.0:
+			p2.y = Terrain.road_y(p2.x, p2.z, e_br[pd["e"]] == 1)
+		else:
+			p2.y = Terrain.surface(p2.x, p2.z, prev.y - 0.15)
 		pnode.position = p2 + Vector3(0.0, 0.15, 0.0)
 		pnode.rotation.y = atan2(-d2.x, -d2.y)
 		# Laufbewegung: Beine und Arme schwingen gegengleich
@@ -306,8 +314,7 @@ func _update_tram(tr: Dictionary, dt: float, bp: Vector2) -> void:
 		if dir.length() < 0.01:
 			dir = d
 		var node: Node3D = secs[k]
-		node.position = Vector3(mid.x, 0.04, mid.y)
-		node.rotation.y = atan2(-dir.x, -dir.y)
+		_ground(node, Vector3(mid.x, 0.0, mid.y), dir.normalized(), 9.0, false, 0.04)
 
 
 func _hist_at(hist: Array, odo: float, fallback: Vector2) -> Vector2:
@@ -327,3 +334,17 @@ func _hist_at(hist: Array, odo: float, fallback: Vector2) -> Vector2:
 		if odo >= o0 and odo <= o1:
 			return (hist[i - 1][1] as Vector2).lerp(hist[i][1], (odo - o0) / maxf(o1 - o0, 0.001))
 	return hist[hist.size() - 1][1]
+
+
+## Fahrzeug auf Gelände oder Brücke setzen und in Fahrtrichtung neigen (Länge l).
+## Nach einem Sprung (neue Kante, Start) gilt: Brückenkante -> Deck, sonst Gelände.
+func _ground(node: Node3D, p: Vector3, d: Vector2, l: float, on_br: bool, lift: float) -> void:
+	var prev: Vector3 = node.position
+	var hint: float = prev.y - lift
+	if Vector2(prev.x, prev.z).distance_to(Vector2(p.x, p.z)) > 15.0:
+		hint = Terrain.road_y(p.x, p.z, on_br)
+	var y: float = Terrain.surface(p.x, p.z, hint)
+	var hf: float = Terrain.surface(p.x + d.x * l * 0.5, p.z + d.y * l * 0.5, y)
+	var hb: float = Terrain.surface(p.x - d.x * l * 0.5, p.z - d.y * l * 0.5, y)
+	node.position = Vector3(p.x, y + lift, p.z)
+	node.rotation = Vector3(atan2(hf - hb, l), atan2(-d.x, -d.y), 0.0)

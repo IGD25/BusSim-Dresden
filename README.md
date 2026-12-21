@@ -42,12 +42,14 @@ Ergebnis: `out/BusSim_Dresden.exe` (etwa 277 MB, alles in einer Datei). Die Clau
 Voraussetzung: Python 3.10 oder neuer, dann `pip install -r tools/osm/requirements.txt`.
 
 ```
-python tools/osm/build_city.py     # etwa 3 Minuten, schreibt godot/data/city.json und godot/data/chunks/
+python tools/osm/build_city.py     # etwa 8 Minuten, schreibt godot/data/city.json, terrain.bin und chunks/
 python tools/osm/lines_build.py    # Linien und fehlende Haltestellenschilder
 godot --headless --path godot --import
 ```
 
-Der dafür nötige OSM-Ausschnitt liegt schon bei (`tools/osm/data/dresden_cut3.osm.pbf`, Stand 8.12.2026), ebenso die Rohdaten der Linien (`lines_raw.json`).
+Der dafür nötige OSM-Ausschnitt liegt schon bei (`tools/osm/data/dresden_cut3.osm.pbf`, Stand 8.12.2026), ebenso die Rohdaten der Linien (`lines_raw.json`) und das Höhenraster (`hoehe_basis.npz`). `build_city.py` braucht etwa 7 GB Arbeitsspeicher.
+
+**Höhen neu rechnen** (nur nötig, wenn sich die Kartenfläche ändert): die 29 DGM1-Kacheln von Geodaten Sachsen (`dgm1_33<Rechtswert>_<Hochwert>_2_sn_tiff.zip`, Liste in `docs/Agenda.md`) nach `tools/osm/data/dgm/` legen, nicht entpacken, dann `python tools/osm/terrain_prep.py` und danach die Stadt neu bauen. Mit `FLACH=1 python tools/osm/build_city.py` entsteht die alte, flache Stadt.
 
 Für einen **größeren Ausschnitt** oder **neue Linien** braucht man den Sachsen-Auszug von Geofabrik: https://download.geofabrik.de/europe/germany/sachsen-latest.osm.pbf. Die Datei nach `tools/osm/data/sachsen-latest.osm.pbf` legen (oder den Pfad in der Umgebungsvariable `SACHSEN_PBF` angeben). Dann:
 
@@ -62,4 +64,4 @@ Wird die Karte größer, müssen die Rechtecke `AREAS` in `build_city.py` und `l
 
 - Kartendaten, Haltestellen und Linienwege: © OpenStreetMap-Mitwirkende, Open Database License (ODbL). Der Hinweis steht im Spiel.
 - Keine Logos, Marken oder Farben der Dresdner Verkehrsbetriebe. Lackierungen sind eigene Designs.
-- Geplante Höhendaten (Etappe 23): Geodaten Sachsen, Datenlizenz Deutschland – Namensnennung 2.0.
+- Höhendaten: Geodaten Sachsen (DGM1), Datenlizenz Deutschland – Namensnennung – Version 2.0. Der Hinweis steht im Spiel (Hauptmenü und Anleitung).
