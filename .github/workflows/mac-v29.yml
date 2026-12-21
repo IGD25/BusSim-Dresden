@@ -54,6 +54,8 @@ jobs:
           ./godot --headless --version
       - name: Native App für Apple Silicon exportieren und lokal signieren
         run: |
+          # Auf Apple Silicon braucht Godot das mobile Texturformat zusätzlich.
+          printf '\ntextures/vram_compression/import_etc2_astc=true\n' >> godot/project.godot
           cat >> godot/export_presets.cfg <<'END'
 
           [preset.1]
