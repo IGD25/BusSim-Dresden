@@ -6,7 +6,6 @@ const STOP_PAY := 100.0           # Haltestelle angefahren
 const STOP_BONUS := 50.0          # Bonus, wenn seit der letzten Haltestelle kein Unfall war
 const LINE_BONUS := 500.0         # Linie bis zur Endhaltestelle gefahren
 const PER_METER := 0.01           # Fahrgeld: 1 € je 100 m
-const PED_PENALTY := 100.0        # Fußgänger angefahren
 const REPAIR_PER_PERCENT := 1.5   # Reparatur: € je Prozent Schaden
 
 const RACE_PRIZE := 1000.0        # Organisiertes Rennen: fester Preis für den Sieger

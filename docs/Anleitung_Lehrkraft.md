@@ -1,6 +1,6 @@
 # Bus Simulator Dresden: Anleitung für die Lehrkraft
 
-Stand: 16.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
+Stand 21.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
 
 ## Worum geht es
 
@@ -83,7 +83,7 @@ Beenden: Esc, dann „Hauptmenü“, dann „Beenden“. Alternativ Alt+F4, der 
 | Problem | Ursache und Lösung |
 |---|---|
 | Andere Spieler erscheinen nicht | Firewall blockiert UDP 7788/7789 (siehe oben), die PCs sind in verschiedenen Netzen oder im WLAN mit Client-Isolation, oder sie haben verschiedene Versionen der EXE. |
-| Spiel ruckelt | In den Einstellungen die Grafikstufe auf „Mittel“ oder „Niedrig“ stellen. Das verkürzt auch die Sichtweite der Gebäude. |
+| Spiel ruckelt | Unter Einstellungen im Bereich „Verkehr in deiner Nähe“ die Vorgabe „Ruhig“ wählen und übernehmen. F3 zeigt Bildrate und Verkehrszahlen. Bei Bedarf die Grafikstufe auf „Mittel“ oder „Niedrig“ stellen. |
 | Startet nicht / schwarzer Bildschirm | Grafiktreiber aktualisieren. Das Spiel versucht automatisch den einfacheren Grafikmodus. |
 | Windows blockiert die Datei | „Weitere Informationen“ und dann „Trotzdem ausführen“, sonst Freigabe durch die IT. |
 | Kein Ton | Lautstärke in den Einstellungen prüfen. |

@@ -1,13 +1,14 @@
-extends RefCounted
+extends Node3D
 ## Modelle für den KI-Verkehr: vier Autotypen und Fußgänger mit einfacher Laufbewegung.
 ## Autos: ein Mesh je Typ mit Oberflächen 0 Lack, 1 Glas, 2 Schwarz (Räder, Stoßfänger), 3 Lichter.
 
+const CAR_RANGE := 400.0
+const PED_RANGE := 200.0
 const CAR_COLS := [Color(0.75, 0.08, 0.07), Color(0.92, 0.92, 0.93), Color(0.12, 0.13, 0.15),
 		Color(0.12, 0.3, 0.62), Color(0.55, 0.56, 0.58), Color(0.86, 0.8, 0.62), Color(0.22, 0.34, 0.24),
 		Color(0.35, 0.36, 0.4), Color(0.95, 0.6, 0.12), Color(0.45, 0.12, 0.2)]
 
 static var _meshes: Array = []
-static var _paints: Array = []
 static var _shared: Dictionary = {}
 
 
@@ -19,15 +20,12 @@ static func _std(col: Color, rough: float, metal: float = 0.0) -> StandardMateri
 	return m
 
 
-static func paint(i: int) -> StandardMaterial3D:
-	if _paints.is_empty():
-		for c in CAR_COLS:
-			var m := _std(c, 0.28, 0.35)
-			m.clearcoat_enabled = true
-			m.clearcoat = 0.7
-			m.clearcoat_roughness = 0.1
-			_paints.append(m)
-	return _paints[i % _paints.size()]
+## Nur die Lackfläche nimmt die Instanzfarbe an, Glas, Räder und Lichter bleiben gleich.
+static func _tinted(rough: float, metal: float = 0.0) -> StandardMaterial3D:
+	var m := _std(Color.WHITE, rough, metal)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	return m
 
 
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
@@ -134,7 +132,11 @@ static func car_mesh(kind: int) -> ArrayMesh:
 	glass_st.commit(mesh)
 	black_st.commit(mesh)
 	light_st.commit(mesh)
-	mesh.surface_set_material(0, paint(0))
+	var paint := _tinted(0.28, 0.35)
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 0.7
+	paint.clearcoat_roughness = 0.1
+	mesh.surface_set_material(0, paint)
 	mesh.surface_set_material(1, _glass())
 	mesh.surface_set_material(2, _std(Color(0.04, 0.04, 0.045), 0.7))
 	mesh.surface_set_material(3, light_mat())
@@ -164,83 +166,128 @@ static func set_night(k: float) -> void:
 	light_mat().emission_energy_multiplier = 0.3 + 4.0 * k
 
 
-## Fußgänger: Knoten mit Beinen und Armen an Gelenken (für die Laufbewegung)
-static func make_ped(rng: RandomNumberGenerator) -> Dictionary:
-	if not _shared.has("limb"):
-		var limb := CapsuleMesh.new()
-		limb.radius = 0.075
-		limb.height = 0.85
-		limb.radial_segments = 6
-		limb.rings = 2
-		_shared["limb"] = limb
-		var arm := CapsuleMesh.new()
-		arm.radius = 0.055
-		arm.height = 0.68
-		arm.radial_segments = 6
-		arm.rings = 2
-		_shared["arm"] = arm
-		var torso := CapsuleMesh.new()
-		torso.radius = 0.19
-		torso.height = 0.72
-		torso.radial_segments = 8
-		torso.rings = 2
-		_shared["torso"] = torso
-		var head := SphereMesh.new()
-		head.radius = 0.11
-		head.height = 0.24
-		head.radial_segments = 8
-		head.rings = 5
-		_shared["head"] = head
-	var skins := [Color(0.95, 0.78, 0.65), Color(0.85, 0.65, 0.5), Color(0.6, 0.42, 0.3), Color(0.4, 0.28, 0.2)]
-	var tops := [Color(0.7, 0.1, 0.1), Color(0.1, 0.2, 0.45), Color(0.9, 0.9, 0.88), Color(0.15, 0.15, 0.16),
+## Gemeinsame Geometrie für alle Verkehrsteilnehmer. Nur die belegten Plätze
+## vor visible_instance_count zeichnen, auch wenn ein Regler auf null steht.
+const SKINS := [Color(0.95, 0.78, 0.65), Color(0.85, 0.65, 0.5), Color(0.6, 0.42, 0.3), Color(0.4, 0.28, 0.2)]
+const TOPS := [Color(0.7, 0.1, 0.1), Color(0.1, 0.2, 0.45), Color(0.9, 0.9, 0.88), Color(0.15, 0.15, 0.16),
 		Color(0.2, 0.45, 0.3), Color(0.85, 0.6, 0.2), Color(0.5, 0.5, 0.55), Color(0.45, 0.25, 0.45)]
-	var pants := [Color(0.15, 0.17, 0.25), Color(0.1, 0.1, 0.1), Color(0.35, 0.3, 0.25), Color(0.3, 0.32, 0.38)]
-	var skin_m := _std(skins[rng.randi() % skins.size()], 0.7)
-	var top_m := _std(tops[rng.randi() % tops.size()], 0.85)
-	var pant_m := _std(pants[rng.randi() % pants.size()], 0.85)
-	var root := Node3D.new()
-	var s: float = rng.randf_range(0.92, 1.08)
-	root.scale = Vector3(s, s, s)
-	var legs: Array = []
-	for sx in [-0.1, 0.1]:
-		var hip := Node3D.new()
-		hip.position = Vector3(sx, 0.9, 0.0)
-		root.add_child(hip)
-		var leg := MeshInstance3D.new()
-		leg.mesh = _shared["limb"]
-		leg.position = Vector3(0.0, -0.43, 0.0)
-		leg.material_override = pant_m
-		hip.add_child(leg)
-		legs.append(hip)
-	var torso := MeshInstance3D.new()
-	torso.mesh = _shared["torso"]
-	torso.position = Vector3(0.0, 1.25, 0.0)
-	torso.scale = Vector3(1.0, 1.0, 0.7)
-	torso.material_override = top_m
-	root.add_child(torso)
-	var arms: Array = []
-	for sx in [-0.24, 0.24]:
-		var sh := Node3D.new()
-		sh.position = Vector3(sx, 1.5, 0.0)
-		root.add_child(sh)
-		var arm := MeshInstance3D.new()
-		arm.mesh = _shared["arm"]
-		arm.position = Vector3(0.0, -0.32, 0.0)
-		arm.material_override = top_m
-		sh.add_child(arm)
-		arms.append(sh)
-	var head := MeshInstance3D.new()
-	head.mesh = _shared["head"]
-	head.position = Vector3(0.0, 1.73, 0.0)
-	head.material_override = skin_m
-	root.add_child(head)
-	var hair := MeshInstance3D.new()
-	hair.mesh = _shared["head"]
-	hair.position = Vector3(0.0, 1.77, 0.02)
-	hair.scale = Vector3(1.05, 0.75, 1.05)
-	hair.material_override = _std([Color(0.1, 0.07, 0.05), Color(0.35, 0.22, 0.1), Color(0.75, 0.6, 0.35), Color(0.5, 0.5, 0.5)][rng.randi() % 4], 0.9)
-	root.add_child(hair)
-	return {"root": root, "legs": legs, "arms": arms}
+const PANTS := [Color(0.15, 0.17, 0.25), Color(0.1, 0.1, 0.1), Color(0.35, 0.3, 0.25), Color(0.3, 0.32, 0.38)]
+const HAIR := [Color(0.1, 0.07, 0.05), Color(0.35, 0.22, 0.1), Color(0.75, 0.6, 0.35), Color(0.5, 0.5, 0.5)]
+
+var car_batches: Array[MultiMesh] = []
+var legs: MultiMesh
+var arms: MultiMesh
+var torsos: MultiMesh
+var heads: MultiMesh
+var rings: MultiMesh
+
+
+func _batch(mesh: Mesh, count: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.layers = 16
+	add_child(node)
+	return mm
+
+
+func _capsule(radius: float, h: float) -> CapsuleMesh:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = h
+	mesh.radial_segments = 8
+	mesh.rings = 2
+	mesh.material = _tinted(0.8)
+	return mesh
+
+
+func setup(capacity: int) -> void:
+	for kind in range(4):
+		car_batches.append(_batch(car_mesh(kind), capacity))
+	legs = _batch(_capsule(0.075, 0.85), 2 * capacity)
+	arms = _batch(_capsule(0.055, 0.68), 2 * capacity)
+	torsos = _batch(_capsule(0.19, 0.72), capacity)
+	var head := SphereMesh.new()
+	head.radius = 0.11
+	head.height = 0.24
+	head.radial_segments = 8
+	head.rings = 5
+	head.material = _tinted(0.75)
+	heads = _batch(head, 2 * capacity)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 1.12
+	ring.outer_radius = 1.20
+	ring.rings = 40
+	ring.ring_segments = 6
+	var red := _std(Color(1.0, 0.09, 0.04), 1.0)
+	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material = red
+	rings = _batch(ring, capacity)
+
+
+static func outfit(rng: RandomNumberGenerator) -> Array:
+	return [SKINS[rng.randi() % SKINS.size()], TOPS[rng.randi() % TOPS.size()],
+			PANTS[rng.randi() % PANTS.size()], HAIR[rng.randi() % HAIR.size()]]
+
+
+func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
+	var counts := [0, 0, 0, 0]
+	for c in cars:
+		var xf: Transform3D = c["xf"]
+		if xf.origin.distance_squared_to(center) > CAR_RANGE * CAR_RANGE:
+			continue
+		var kind: int = c["kind"]
+		var batch := car_batches[kind]
+		batch.set_instance_transform(counts[kind], xf)
+		batch.set_instance_color(counts[kind], c["color"])
+		counts[kind] += 1
+	for k in range(car_batches.size()):
+		car_batches[k].visible_instance_count = counts[k]
+	var n := 0
+	var marked := 0
+	for pd in peds:
+		var pos: Vector3 = pd["pos"]
+		if pos.distance_squared_to(center) > PED_RANGE * PED_RANGE:
+			continue
+		var base := Transform3D(Basis(Vector3.UP, pd["yaw"]), pos)
+		var swing: float = sin(float(pd["ph"])) * 0.45
+		if pd["fall"] >= 0.0:
+			# Um die Füße kippen, der Kreis bleibt parallel zur Fahrbahn.
+			var f: float = pd["fall"]
+			base.basis = pd["ground"]
+			rings.set_instance_transform(marked, base.translated_local(Vector3(0, 0.06, -0.91 * pd["size"])))
+			marked += 1
+			base = base.translated_local(Vector3.UP * 0.14 * f).rotated_local(Vector3.RIGHT, -PI * 0.5 * f)
+			swing *= 1.0 - f
+		_draw_ped(n, base.scaled_local(Vector3.ONE * pd["size"]), swing, pd["colors"])
+		n += 1
+	legs.visible_instance_count = 2 * n
+	arms.visible_instance_count = 2 * n
+	torsos.visible_instance_count = n
+	heads.visible_instance_count = 2 * n
+	rings.visible_instance_count = marked
+
+
+func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:
+	torsos.set_instance_transform(i, root.translated_local(Vector3(0, 1.25, 0)).scaled_local(Vector3(1, 1, 0.7)))
+	torsos.set_instance_color(i, colors[1])
+	heads.set_instance_transform(2 * i, root.translated_local(Vector3(0, 1.73, 0)))
+	heads.set_instance_color(2 * i, colors[0])
+	heads.set_instance_transform(2 * i + 1, root.translated_local(Vector3(0, 1.77, 0.02)).scaled_local(Vector3(1.05, 0.75, 1.05)))
+	heads.set_instance_color(2 * i + 1, colors[3])
+	for k in range(2):
+		var side := -1.0 if k == 0 else 1.0
+		var hip := root.translated_local(Vector3(side * 0.1, 0.9, 0))
+		var shoulder := root.translated_local(Vector3(side * 0.24, 1.5, 0))
+		legs.set_instance_transform(2 * i + k, hip.rotated_local(Vector3.RIGHT, -side * swing).translated_local(Vector3.DOWN * 0.43))
+		arms.set_instance_transform(2 * i + k, shoulder.rotated_local(Vector3.RIGHT, side * swing * 0.8).translated_local(Vector3.DOWN * 0.32))
+		legs.set_instance_color(2 * i + k, colors[2])
+		arms.set_instance_color(2 * i + k, colors[1])
 
 
 ## Straßenbahn-Abschnitt (10 m): gelb, dunkles Fensterband, helles Dach. front = mit Kopf

@@ -1,6 +1,10 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand: 21.12.2026, Version 27. Neu: Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird bei Bedarf angelegt (ohne Laufwerk H: am alten Ort). Davor, Version 26: Zwei getrennt entstandene Stände sind zusammengeführt: Gelände mit echten Höhen (Etappe 23, aus der zweiten Kopie) und freie Kamera (Etappe 19) mit Grafikstufe „Maximal“ (aus dem Repository). Davor, Version 25: Grafikstufe „Maximal“ über Ultra, für starke Grafikkarten (echte Lichtverteilung, schärfere und weitere Schatten, volle Detailstufe, doppelt so viele beleuchtete Laternen). Davor, Version 24: freie Kamera (Etappe 19): rechte Maustaste zum Umschauen, Mausrad für den Abstand, Q und E für den Blick zur Seite. Das Repository liegt jetzt privat auf GitHub (`IGD25/BusSim-Dresden`). Davor, Version 23: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14, 16 bis 19, 21 bis 24 (mit 22b und 22c), die Lenkung, der gemeinsame Rennstart und die Einladung. Von Etappe 15 fehlt noch der Test im Klassenraum. Offen ist noch 20.
+Stand 21.12.2026 · Version 28
+
+Etappe 20 ist im Quellcode umgesetzt. Die Einstellungen regeln KI-Autos und Fußgänger getrennt. Die Messung der Bildrate auf dem Schul-PC und der Klassenraumtest stehen aus.
+
+Version 27. Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird bei Bedarf angelegt (ohne Laufwerk H: am alten Ort). Davor, Version 26: Zwei getrennt entstandene Stände sind zusammengeführt: Gelände mit echten Höhen (Etappe 23, aus der zweiten Kopie) und freie Kamera (Etappe 19) mit Grafikstufe „Maximal“ (aus dem Repository). Davor, Version 25: Grafikstufe „Maximal“ über Ultra, für starke Grafikkarten (echte Lichtverteilung, schärfere und weitere Schatten, volle Detailstufe, doppelt so viele beleuchtete Laternen). Davor, Version 24: freie Kamera (Etappe 19): rechte Maustaste zum Umschauen, Mausrad für den Abstand, Q und E für den Blick zur Seite. Das Repository liegt jetzt privat auf GitHub (`IGD25/BusSim-Dresden`). Davor, Version 23: Auto (Limousine) als zweites Fahrzeug neben dem Bus, wählbar in der Garage, gleiche Lenkung und Beschleunigung (Etappe 24). Davor, Version 22: Das ganze Projekt liegt als Repository vor (Ordner `BusSim-Dresden` mit `godot/`, `tools/osm/`, `docs/`, `CLAUDE.md`), zum Weiterarbeiten in Claude Code oder VS Code. Davor: 9 Rennfelder mit eigenen Zielen (Etappe 21), Einladung zum Rennen (I/J), 20 Lackierungen. Umgesetzt sind die Etappen 0 bis 14 und 16 bis 24 (mit 22b und 22c), die Lenkung, der gemeinsame Rennstart und die Einladung.
 
 ## Entschieden
 
@@ -16,7 +20,7 @@ Stand: 21.12.2026, Version 27. Neu: Der Spielstand liegt fest in `H:\BusSim\kont
 - **Einladung (umgesetzt):** Im LAN lädt Taste I alle Mitspieler zum Rennen ein: in das Feld, in dem man steht, sonst in das nächste (man wird selbst dorthin gesetzt). Die anderen sehen 20 Sekunden lang „… lädt zum Rennen ein. J = annehmen“. Mit J steht man sofort mit im Ring. Danach startet das Rennen wie gewohnt.
 - **Freie Kamera (umgesetzt, Etappe 19):** Rechte Maustaste halten und Maus bewegen: Im Fahrerplatz dreht man den Kopf, hinter dem Bus kreist die Kamera um den Bus. Mausrad: Abstand hinter dem Bus. Q und E: Blick nach links und rechts, solange die Taste gedrückt ist. Loslassen: Die Kamera dreht sanft zurück nach vorn.
 - **Lackierungen (umgesetzt):** 20 eigene Designs ohne Marken, von 0 € bis 8.000 €. Neu ist eine Modellreihe im Stil der Autoklassen: Kompakt Rot, Mittelklasse Silber (im Stil der C-Klasse, so gewünscht), Business Blau, Oberklasse Schwarz, Gelände Oliv, Sport Mattgrau und Elektro Weiß. Dazu kommen Tarnmuster, Flammen und Neon. Keine Sterne, Logos oder echten Modellnamen.
-- **Fußgänger:** Angefahrene Fußgänger fallen um und bleiben liegen. Sonst passiert nichts: kein Geldabzug, der Haltestellen-Bonus bleibt. Eventuell erscheint ein roter Kreis um die Person (Vorschlag: ja, als Markierung am Boden).
+- **Fußgänger:** Angefahrene Fußgänger fallen um und bleiben liegen. Sonst passiert nichts: kein Geldabzug, der Haltestellen-Bonus bleibt. Ein roter Kreis markiert die Stelle bis zu einer Entfernung von rund 150 m.
 - **Höchstgeschwindigkeit:** 120 km/h ohne Nitro. Mit Nitro bis 150 km/h, solange der Tank reicht.
 - **Wenden im Schritttempo:** Der Bus dreht sich im Stand auf der Stelle, etwa 180° in 3 Sekunden.
 - **Haltestellen als Hauptquelle für Geld:** Anhalten unter 4 m/s, im Radius von 12 m, für 2 Sekunden. Echte Dresdner Haltestellen aus OpenStreetMap.
@@ -30,7 +34,7 @@ Stand: 21.12.2026, Version 27. Neu: Der Spielstand liegt fest in `H:\BusSim\kont
 - **Schaden:** Front, Seite, Heck, Motor einzeln, als Seitengrafik und am Modell.
 - **Werkstatt:** T im Stand. Reparatur kostet Geld nach Schadenshöhe. Von dort geht es auch in die Lackiererei.
 - **Speicherstand:** Alles, was gespeichert wird (Name, Geld, Lackierungen, Fahrzeug, Einstellungen, Lenkung, Kamera-Abstand), steht in einer Datei `konto.json`. Ort fest `H:\BusSim\konto.json` (so gewünscht), der Ordner wird beim Start angelegt. Gibt es kein Laufwerk H: oder ist es nicht beschreibbar, bleibt die Datei am alten Ort (`%APPDATA%\Godot\app_userdata\Bus Simulator Dresden\`). Ein Konto vom alten Ort wird beim ersten Start nach H: kopiert. Der Ort steht in den Einstellungen. Mit `--speicher=ORDNER` lässt sich ein anderer Ordner vorgeben.
-- **Verkehr:** Anzahl der KI-Autos und Fußgänger wird einstellbar (Etappe 20).
+- **Verkehr:** Die beiden Regler wirken beim Übernehmen im Hauptmenü oder in der Pause. Jeder Rechner behält im LAN seine eigenen Werte.
 - **Gelände (umgesetzt, Etappe 23):** echte Höhen aus dem DGM1 von Geodaten Sachsen, im Spiel als 20-m-Raster. Vom Elbufer (etwa 9 m unter dem Altmarkt) bis Bühlau (etwa 175 m darüber).
 - **Basis:** das Repository `BusSim-Dresden`, privat auf GitHub (`IGD25/BusSim-Dresden`): Godot-Projekt in `godot/`, Python-Werkzeuge in `tools/osm/`, Doku in `docs/`, Hinweise für Claude Code in `CLAUDE.md`. Die Kartenkacheln liegen nicht im Git (eigenes ZIP oder neu bauen, siehe README).
 - **Arbeitsweise:** Je Befehl eine oder mehrere Etappen, Schritte so klein, dass sie in eine Unterrichtsstunde passen.
@@ -58,17 +62,18 @@ Stand: 21.12.2026, Version 27. Neu: Der Spielstand liegt fest in `H:\BusSim\kont
 6. **Bestätigung der Standardwerte** (siehe Vorschläge): Renderer, Rennpreise, Einsatz, Abbruchregeln, Reparatur ohne Zeit, Linien-Bonus, Preise der Lackierungen.
 7. **Buslinien:** Fahrplan und Pünktlichkeit oder ohne (jetzt: ohne)?
 8. **Gelände:** Passt die Stärke am Hang (60 % der echten Hangabtriebskraft)? Passen die Brücken (lichte Höhe 4,8 m über Straßen und Gleisen)?
-9. **Verkehr:** Wie viele Autos und Fußgänger sollen höchstens möglich sein?
+9. **Verkehr:** Passen die Obergrenze von jeweils 300 und die Standardwerte auf den Schul-PCs?
 10. **Nitro-Effekt:** Stärke im Test prüfen, eventuell Schalter „Kamerawackeln aus“.
 11. **Leistung der größeren Karte:** Bildrate auf den Schul-PCs messen (Testliste).
 12. **Freie Kamera:** Passt die Mausempfindlichkeit? Soll die Maus nach oben die Kamera heben statt senken (umkehrbar machen)?
 
-## Vorschläge von Claude (umgesetzt, noch nicht bestätigt)
+## Vorschläge (umgesetzt, noch nicht bestätigt)
 
 Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar ist. Geldwerte stehen in `godot/economy.gd`, Lenkstufen und Extra-Turbo in `godot/bus.gd`, Rennfelder in `godot/race.gd` (FIELD_DEFS), Lackierungen in `godot/skins.gd`.
 
 - **Renderer:** Forward+, bei Problemen automatisch der einfachere Modus (OpenGL).
-- **Geld:** Startgeld 500 €, Haltestelle 100 €, Bonus 50 € ohne Unfall, Fahrgeld 1 € je 100 m, Reparatur 1,5 € je Prozent. Die Strafe für Fußgänger (bisher 100 €) fällt mit Etappe 20 weg.
+- **Verkehr** – Jeweils 0 bis 300. Die Vorgaben „Ruhig“, „Standard“ und „Voll“ setzen beide Regler auf 40, 120 oder 300. Neue Konten und alte Konten ohne diese Felder starten mit 120 pro Gruppe. Die Sichtweiten betragen 400 m für Autos und 200 m für Fußgänger.
+- **Geld:** Startgeld 500 €, Haltestelle 100 €, Bonus 50 € ohne Unfall, Fahrgeld 1 € je 100 m, Reparatur 1,5 € je Prozent. Seit Etappe 20 entfällt die bisherige Strafe von 100 € für Fußgängerkontakt.
 - **Linien:** Jeder Linienhalt bringt 100 € plus 50 € ohne Unfall, die ganze Linie 500 € Bonus. Die 63 bringt damit 6.200 € in etwa einer halben Stunde.
 - **Rennen:** Organisiert 1.000 € Preis, illegal 200 € Einsatz je Fahrer. Gegen die KI: 300 € Preis bzw. 200 € gegen 200 €.
 - **Abbruch:** Wer aufgibt oder die Verbindung trennt, bekommt seinen Einsatz nicht zurück. Fällt der Rennhost aus, bekommen alle ihren Einsatz zurück. Nach 10 Minuten ohne Ziel wird abgebrochen.
@@ -95,7 +100,7 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 | – | Rennstart (erledigt) | Alle am selben Punkt, Geisterstart | S |
 | – | Lenkung (erledigt) | Drei Stufen, Test `--test-lenkung` | S |
 | 19 | Freie Kamera (erledigt) | Rechte Maustaste: umschauen. Im Fahrerplatz Kopf drehen, hinter dem Bus um den Bus kreisen, Mausrad für den Abstand, Q/E zur Seite. Loslassen: Blick zurück nach vorn. Test `--test-kamera` | S |
-| 20 | Verkehr einstellbar, Fußgänger fallen um | Regler für Autos und Fußgänger, MultiMesh. Fußgänger fallen um, roter Kreis, kein Geldabzug. Bildrate gemessen | M |
+| 20 | Verkehr und Fußgänger (umgesetzt) | Zwei Regler, MultiMesh, Zebrastreifen, Sturz und Markierung. Die Bildrate auf dem Schul-PC ist noch offen. | M |
 | 21 | Mehr Rennfelder (erledigt) | 9 Felder mit eigenem Ziel. Test `--test-rennfelder`: Weg zu jedem Ziel, KI fährt ihn ab. LAN-Rennen mit Bots am Postplatz, KI-Rennen am Körnerplatz | M |
 | – | Einladung (erledigt) | I lädt alle ein, J nimmt an. Test mit 3 Bots: Einladung, beide nehmen an, Rennen mit 3 Teilnehmern startet | S |
 | – | Lackierungen (erledigt) | 20 Lackierungen, 6 neue Muster im Lack-Shader. Screenshot aller Lackierungen (`--skin-galerie`) | S |
@@ -107,7 +112,7 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 
 Umfang: S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
 
-**Reihenfolge:** Als Nächstes 20 (Verkehr, Fußgänger). Der Klassenraumtest sollte bald kommen: Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet. Mit Gelände und „Maximal“ ist die Bildrate auf echten PCs wichtiger als vorher.
+**Reihenfolge** – Als Nächstes die Bildrate mit den drei Verkehrsvorgaben und das LAN im Klassenraum testen. Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet. Mit Gelände und „Maximal“ ist die Bildrate auf echten PCs wichtiger als vorher.
 
 ## Etappen im Detail
 
@@ -135,7 +140,14 @@ Körnerplatz → Fernsehturm wäre wegen der Straßenführung 7,5 km lang geword
 
 **19 Freie Kamera (umgesetzt, Version 24).** Rechte Maustaste zum Umschauen, Mausrad für den Abstand hinter dem Bus. Zusätzlich Q und E für einen kurzen Blick nach links und rechts. Lässt man los, dreht die Kamera sanft zurück. Während des Umschauens ist der Mauszeiger gefangen und unsichtbar; er kommt beim Loslassen, im Menü oder wenn das Fenster den Fokus verliert, wieder. Im Fahrerplatz-Modus ändert das Mausrad nichts. Gemessen mit `--test-kamera` (echte Maus- und Tastenereignisse, stehender Bus): 400 Bildpunkte nach rechts drehen die Kamera um 92° auf die linke Seite des Busses, 2 s nach dem Loslassen steht sie wieder dahinter (0,0°). 3 Rasten zurück: 1,37-facher Abstand (18,8 statt 13,7 m), im Konto gespeichert. Q: 85°. Fahrerplatz: 200 Bildpunkte nach links und 100 nach oben ergeben 46° und 23°, der Kopf bleibt am Platz, die Grenze von 120° hält, nach 2,5 s wieder 0°. Im Pausenmenü startet die rechte Maustaste kein Umschauen.
 
-**20 Verkehr und Fußgänger (Vorschlag).** Autos 0 bis 300 (Standard 120 statt 60), Fußgänger 0 bis 300 (Standard 120 statt 40). Fußgänger gehen auch über Zebrastreifen. Beim Anfahren kippen sie um und bleiben liegen, mit rotem Kreis, ohne Geldabzug. Umgefallene Fußgänger verschwinden etwa 150 m hinter dem Bus.
+**20 Verkehr und Fußgänger (umgesetzt, Version 28)**
+
+- Die Regler passen die Anzahl während der Fahrt an. Beim Verringern bleiben die übrigen Fahrzeuge und Personen auf ihren Wegen. Straßenbahnen laufen unabhängig davon. F3 zeigt die simulierten Anzahlen und die Bildrate.
+- Ein räumlicher Index liefert Straßen in der Umgebung des Spielers. Entfernte Teilnehmer werden bevorzugt in Fahrtrichtung neu eingesetzt. Vier MultiMeshes für Autos und fünf für Personen und Markierungen ersetzen die vielen Einzelmodelle.
+- Der Stadtbau schreibt die OSM-Knoten der markierten Übergänge nach `godot/data/zebras.json`. Aktuell sind es 196. Fußgänger können dort die Seite wechseln. Autos prüfen den Abstand auf ihrer Spur und bremsen vor belegten Übergängen.
+- Bei Kontakt mit einem fahrenden Spielerfahrzeug kippt die Person um und bleibt markiert. Geld und Haltestellenbonus bleiben erhalten. Bei einem Höhenunterschied ab 2,5 m zählen Berührungen mit dem lokalen Verkehr nicht als Unfall.
+- Der Spielstand lädt auch die bisher beim Einlesen übersprungenen Werte für Fahrzeug, Kamerazoom und abgeschlossene Linien.
+- `--test-verkehr` prüft die Einstellungen, das Konto, Bewegungen und Kollisionen mit dem echten Straßengraphen. Ohne Grafik unter Godot 4.8 dauerten die 120 Verkehrsschritte mit 300 Autos und 300 Fußgängern im Mittel rund 3 bis 5 ms pro Schritt. Das misst nur die Simulation und die Vorbereitung der Instanzen. Für die Bildrate mit allen Stadtmodellen gilt die Testliste.
 
 **23 Gelände mit Höhen (umgesetzt, Version 24).**
 
@@ -160,7 +172,7 @@ Quellenangabe: „Geodaten Sachsen“ (Datenlizenz Deutschland – Namensnennung
 
 Alle laufen in Simulationszeit ohne Grafik (`godot --headless --path godot -- <Schalter>`):
 
-- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder), `--test-steigung` (Hang und Brücke), `--test-kamera` (freie Kamera). Neu geplant: Fußgänger-Umfallen (20). `--flach` startet ohne Höhen.
+- `--test-fahrmodell`, `--test-schaden`, `--test-nitro`, `--test-flammen-netz`, `--test-geld`, `--test-konto`, `--test-weg`, `--test-linien` (alle 8 Linienrichtungen), `--test-lenkung`, `--test-sweetspot`, `--test-rennfelder` (alle 9 Felder), `--test-steigung` (Hang und Brücke), `--test-kamera` (freie Kamera), `--test-verkehr` (Etappe 20). `--flach` startet ohne Höhen.
 - Netz mit Bots: `--bot --name=X --field=1..9 --at-field`, dazu `--stats`, `--quit-after`, `--leave-if-host`, `--leave-in-race`, `--park`, `--no-jitter`, `--linie=85`, `--einladen-nach=10` (Bot lädt alle ein), `--einladung-annehmen` (Bot nimmt jede Einladung an).
 - Screenshots: `--shot=PFAD --cam=... --cam-bus=... --time=0..3 --wet=1 --cammode=2 --garage --bigmap --look-tram --nitro-fx --turbo-fx --linie=63 --linie=63/2 --linienmenue --map-size=11000 --map-center=x,z --skin-galerie --bus-at=x,z,Grad --start --look=drehung,neigung` (freie Kamera fest verdreht, in Grad, + = links bzw. oben). Jeder Screenshot meldet Draw Calls, Dreiecke und Grafikspeicher.
 

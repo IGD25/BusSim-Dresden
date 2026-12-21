@@ -21,8 +21,11 @@ out/          hier landet die EXE (nicht im Git)
 
 ## Starten und testen
 
+Unter **Einstellungen → Verkehr in deiner Nähe** lassen sich KI-Autos und Fußgänger getrennt einstellen (je 0 bis 300). „Ruhig“, „Standard“ und „Voll“ setzen beide Regler auf 40, 120 oder 300. Die Änderung wirkt beim Übernehmen auch in der Pause. F3 zeigt die aktuellen Anzahlen und die Bildrate. Im LAN gelten die Einstellungen pro Rechner.
+
 ```
 godot --path godot                                   # Spiel starten
+godot --headless --path godot -- --test-verkehr      # Verkehr ohne Grafikkarte oder GLB-Kacheln prüfen
 godot --headless --path godot -- --test-geld         # ein Test ohne Grafik
 godot --headless --path godot -- --test-linien       # KI fährt alle Linien ab
 ```
@@ -42,7 +45,7 @@ Ergebnis: `out/BusSim_Dresden.exe` (etwa 277 MB, alles in einer Datei). Die Clau
 Voraussetzung: Python 3.10 oder neuer, dann `pip install -r tools/osm/requirements.txt`.
 
 ```
-python tools/osm/build_city.py     # etwa 8 Minuten, schreibt godot/data/city.json, terrain.bin und chunks/
+python tools/osm/build_city.py     # etwa 8 Minuten, schreibt godot/data/city.json, zebras.json, terrain.bin und chunks/
 python tools/osm/lines_build.py    # Linien und fehlende Haltestellenschilder
 godot --headless --path godot --import
 ```
