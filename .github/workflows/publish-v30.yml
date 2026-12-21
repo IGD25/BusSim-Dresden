@@ -1,56 +1,47 @@
-name: BusSim Dresden v30 unter Windows prüfen
-
+name: Diagnose beim Beenden von BusSim v30
 on:
   push:
     branches: [publish/v30-desktop]
-
-concurrency:
-  group: publish-bussim-v30
-  cancel-in-progress: false
-
 permissions:
   contents: read
-  actions: read
-
-env:
-  SOURCE: 841d2af938c562ef01c73bc8137e3f979d7a21d2
-  WIN: BusSim_Dresden_v30_Windows_x64.zip
-  MAC: BusSim_Dresden_v30_macOS_Universal.zip
-
 jobs:
-  windows:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+        version: [normal, ohne_ton, ohne_netz, aufraeumen]
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: Desktop-v30
-          run-id: 50806040793
-          github-token: ${{ github.token }}
-      - name: EXE in Windows mit der vollständigen Stadt starten
+          ref: 841d2af938c562ef01c73bc8137e3f979d7a21d2
+          persist-credentials: false
+      - name: Dieselbe Szene ohne die großen Stadtmodelle wiederholt prüfen
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ((Get-FileHash $env:WIN -Algorithm SHA256).Hash -ne 'e0f2ef54ec2d9890c4400c92cae8d4c9f30e28eb95cc11bbea4ccf8da1931248') { throw 'Falsche Prüfsumme' }
-          Expand-Archive -Path $env:WIN -DestinationPath spiel
-          $exe = (Resolve-Path .\spiel\BusSim_Dresden.exe).Path
-          function Test-BusSim([string]$Modus, [string]$Optionen) {
-            $log = Join-Path $env:RUNNER_TEMP "$Modus.log"
-            $params = "--verbose --fixed-fps 60 --log-file `"$log`" $Optionen"
-            $process = Start-Process -FilePath $exe -ArgumentList $params -PassThru -RedirectStandardOutput "$Modus.out" -RedirectStandardError "$Modus.err"
-            if (-not $process.WaitForExit(95 * 1000)) { $process.Kill(); Write-Host "Zeitüberschreitung $Modus" }
-            Write-Host "$Modus beendet ($($process.ExitCode))"
-            foreach ($f in @($log,"$Modus.out","$Modus.err")) {
-              if (Test-Path $f) { Get-Content $f -Tail 14 }
-            }
+          $v = '${{ matrix.version }}'
+          curl.exe -fsSL "https://github.com/godotengine/godot/releases/download/4.6.2-stable/Godot_v4.6.2-stable_win64.exe.zip" -o godot.zip
+          if ((Get-FileHash godot.zip).Hash -ne '14293422efb54b24a51f79d4cb55ab4001ef3d936e064a6c8af32e1f984024be') { throw 'Falsche Prüfsumme' }
+          Expand-Archive -Path godot.zip -DestinationPath engine
+          $exe = (Resolve-Path .\engine\Godot_v4.6.2-stable_win64.exe).Path
+          $p = 'godot/main.gd'
+          $s = Get-Content $p -Raw
+          if ($v -eq 'ohne_ton') {
+            $s = $s.Replace('snd.setup(self)','pass').Replace('snd.set_volume(float(st["volume"]))','pass').Replace('snd.update(dt, bus)','pass')
           }
-          Test-BusSim 'Nachtfahrt' '--headless -- --start --quality=2 --time=2 --wet=1 --bench=2'
-          Test-BusSim 'Tag' '--headless -- --start --quality=0 --bench=1'
-          Test-BusSim 'Menue' '--headless -- --bench=1'
-          Test-BusSim 'Kompatibel' '--headless --rendering-method gl_compatibility -- --start --quality=2 --time=2 --wet=1 --bench=1'
-          Test-BusSim 'Reduziert' '--headless -- --start --lite --quality=2 --time=2 --wet=1 --bench=1'
-          Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000} -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*BusSim_Dresden.exe*' } | Select-Object -First 1 -ExpandProperty Message
-          exit 0
+          if ($v -eq 'ohne_netz') {
+            $s = $s.Replace('net.poll(dt, bus)','pass').Replace('net.update_remotes(dt)','pass')
+          }
+          if ($v -eq 'aufraeumen') {
+            $s = $s.Replace("`t`tget_tree().quit()`n`t`tbench_s = 0.0", "`t`tsnd.engine.stop()`n`t`tsnd.gen = null`n`t`tnet.stop()`n`t`tset_process(false)`n`t`tget_tree().create_timer(0.35).timeout.connect(get_tree().quit)`n`t`tbench_s = 0.0")
+          }
+          Set-Content $p $s -Encoding utf8NoBOM
+          for ($i=0; $i -lt 4; $i++) {
+            $file = "$v-$i"
+            $process = Start-Process -FilePath $exe -ArgumentList "--headless --path godot --fixed-fps 60 -- --start --lite --quality=2 --time=2 --wet=1 --bench=2" -PassThru -RedirectStandardOutput "$file.out" -RedirectStandardError "$file.err"
+            if (-not $process.WaitForExit(70000)) { $process.Kill(); Write-Host "Zeitüberschreitung" }
+            Write-Host "Status $v $i $($process.ExitCode)"
+            Get-Content "$file.out" -Tail 4
+            Get-Content "$file.err" -Tail 20
+          }
