@@ -1,6 +1,10 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 29 · Grafik und Wetter
+Stand 21.12.2026 · Version 30 · Plan Spielmechanik
+
+Plan für die Spielmechanik mit Kjell abgestimmt: Etappen 25 bis 33 (Abschnitt „Plan Spielmechanik“). Bestenlisten für Rennen und Linien kommen dazu, Verkehrsregeln mit Bonus sind gestrichen.
+
+Version 29 · Grafik und Wetter
 
 - Der Abendhimmel hat eine warme Sonnenseite und eine kühlere Gegenseite. Bei Regen schwächt die Wolkendecke das direkte Licht ab. Wolken und Dunst folgen der Tageszeit. Bei Nacht hellt indirektes Stadtlicht den Bus und die Straßenränder auf.
 - Fenster haben Sprossen, abgedunkelte Laibungen und unterschiedlich hohe Rollos. Das Licht in den Räumen variiert. Gehwegplatten sind versetzt verlegt. Pfützen und Lichtreflexe laufen über Fahrbahnmarkierungen hinweg.
@@ -15,7 +19,9 @@ Version 27. Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird
 ## Entschieden
 
 - **Rahmen:** Klassenprojekt für mehr Spaß im Unterricht, kein privates Nebenprojekt. Die Frage nach einer Pausierung entfällt.
-- **Eine offene Karte für alle:** Keine Modus-Auswahl, kein Wettbewerb, keine Runden, keine Live-Rangliste. Jeder fährt mit seinem eigenen Geld. LAN bis 12 Spieler.
+- **Eine offene Karte für alle:** Keine Modus-Auswahl, keine Runden, keine Live-Rangliste während der Fahrt. Jeder fährt mit seinem eigenen Geld. LAN bis 12 Spieler.
+- **Bestenlisten (neu, 21.12.):** Es soll einen Rennscore geben und eine Bestenliste je Linie (wer sie am schnellsten und sichersten fährt). Angezeigt nach der Fahrt, nicht live.
+- **Verkehrsregeln mit Bonus:** gestrichen (21.12.).
 - **Spielprinzip:** Freies Fahren durch Dresden mit zufälligen Haltestellen. Mit L kann man stattdessen eine echte Buslinie fahren.
 - **Buslinien (umgesetzt):** 61 Tharandter Straße – Fernsehturm (36/35 Halte, 19,2 km), 63 Tharandter Straße – Körnerplatz (39 Halte, 16,3 km), 85 Löbtau Süd – Striesen (27/28 Halte, 11 km), 62 Löbtau Süd – Johannstadt (21/22 Halte, 8 km). Jeweils beide Richtungen, Halte und Weg aus OpenStreetMap.
 - **Karte (umgesetzt):** vom Altmarkt aus 3,0 km nach Westen, 5,6 km nach Osten, 2,8 km nach Norden und 4,4 km nach Süden. Dazu ein Streifen im Osten für die 61 (bis 9,3 km östlich, 1,5 km nach Norden und Süden).
@@ -120,6 +126,32 @@ Diese Werte hat Kjell nicht vorgegeben. Sie sind eingesetzt, damit alles testbar
 Umfang: S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
 
 **Reihenfolge** – Als Nächstes die Bildrate mit den drei Verkehrsvorgaben und das LAN im Klassenraum testen. Rennfelder, Einladung und Geisterstart sind für viele Spieler gebaut und bisher nur mit Bots auf einem Rechner getestet. Mit Gelände und „Maximal“ ist die Bildrate auf echten PCs wichtiger als vorher.
+
+## Plan Spielmechanik (Stand 21.12.2026, Version 30)
+
+Mit Kjell abgestimmt. Grafik ist hier ausdrücklich nicht gemeint, nur die Spielmechanik. Werte in den Etappen sind Vorschläge.
+
+| # | Etappe | Was sich ändert | Umfang |
+|---|---|---|---|
+| 25 | Spielstand geschützt | Konto und Bestenlisten nicht mehr als lesbares JSON, sondern als Binärdatei mit Prüfsumme in `H:\BusSim`. Wer die Datei von Hand ändert, macht sie ungültig. Ehrlich: Wer den Schlüssel aus der EXE holt, kann trotzdem schummeln, einfaches Bearbeiten geht aber nicht mehr. Altes `konto.json` wird einmal übernommen. | S |
+| 26 | Rennen: KI nur auf Wunsch | Im Ring startet die KI nicht mehr nach 6 s von selbst. Man wartet auf Mitspieler; mit einer Taste bestätigt man „Gegen KI fahren“. | S |
+| 27 | Driften | Leertaste bei Tempo und Lenkeinschlag: Heck bricht aus, der Bus driftet. Im Stand und geradeaus bleibt die Leertaste Handbremse. Dazu Haftung: Bei Regen weniger Grip. | M |
+| 28 | Rennscore und eigene Rennen | Bestenliste je Rennfeld (Zeit, Datum, Fahrzeug). Eigene Rennen: auf der großen Karte Start und Ziel setzen, dann alle mit I einladen. Eigene Strecken werden in `H:\BusSim` gespeichert und lassen sich wieder laden. | M |
+| 29 | Fahrgäste und Komfort | An Haltestellen warten Fahrgäste, Türen auf und zu, Ein- und Aussteigen. Komfort sinkt bei harter Bremsung, schneller Kurve, Unfall. Grundlage für „sicher“ in 30 und für 32. | M |
+| 30 | Linien-Bestenliste | Je Linie und Richtung: Zeit und Sicherheit (Komfort, Unfälle). Score aus beidem. | S |
+| 31 | Fahrzeuge und Tuning | Gelenkbus (mit Knick), kleinere Autos. Eigenes Fahrverhalten je Fahrzeug. Werkstatt mit Teilen: Motor, Spoiler, Felgen, Auspuff, Fahrwerk, Farben. Ziel: ein eigenes Auto, das so kein anderer hat. Mitspieler sehen die Teile im LAN. | L |
+| 32 | Aufträge BSZ ET | Schüler am Beruflichen Schulzentrum für Elektrotechnik (Strehlener Platz 2, liegt auf der Karte) abholen und wegbringen, angelehnt an Linie 66. Bezahlung nach Pünktlichkeit und Komfort. | M |
+| 33 | Gemeinsam im LAN | Zwei Busse auf einer Linie im Takt (Bonus, wenn der Abstand stimmt), Abschleppen eines kaputten Mitspielers. | L |
+
+**Reihenfolge (Vorschlag):** 25 zuerst, weil alles Weitere dort gespeichert wird. Dann 26 (klein, behebt das Warten im Ring), 27, 28, 29, 30, 31, 32, 33. Etappe 20 ist inzwischen umgesetzt (Version 28).
+
+**Offene Fragen zum Plan**
+
+1. Tuning im Rennen: Vorschlag organisiert = alle gleich (Serienwerte), illegal = Tuning erlaubt.
+2. Bestenlisten: nur auf dem eigenen PC oder im LAN zusammengeführt (Vorschlag: im LAN zusammengeführt, jeder PC speichert eine Kopie)?
+3. Manipulierte Spielstand-Datei: Vorschlag neues Konto, die alte Datei bleibt als `konto_ungueltig.dat` liegen.
+4. Linie 66: Der Linienweg steht nicht im Kartenausschnitt. Er muss aus dem Sachsen-Auszug (Geofabrik) gelesen werden; eventuell muss die Karte dafür wachsen.
+5. Noch nicht entschieden aus dem ersten Plan: Fahrplan auf Linien, allgemeine Aufträge, Reparatur mit Zeit.
 
 ## Etappen im Detail
 
