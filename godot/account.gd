@@ -9,6 +9,8 @@ extends RefCounted
 
 const ECON = preload("res://economy.gd")
 const VERSION := 1
+const TRAFFIC_DEFAULT := 120
+const TRAFFIC_MAX := 300
 
 const SAVE_DIR := "H:/BusSim"
 const FILE_NAME := "konto.json"
@@ -60,8 +62,10 @@ static func fresh(default_name: String) -> Dictionary:
 		"money": ECON.START_MONEY,
 		"skins": ["dresden"],
 		"skin": "dresden",
-		"stats": {"stops": 0, "races": 0, "wins": 0, "km": 0.0, "earned": 0.0},
-		"settings": {"quality": 2, "time": 0, "weather": 0, "volume": 0.8, "cam": 0, "steer": 1},
+		"vehicle": 0,
+		"stats": {"stops": 0, "lines": 0, "races": 0, "wins": 0, "km": 0.0, "earned": 0.0},
+		"settings": {"quality": 2, "time": 0, "weather": 0, "volume": 0.8, "cam": 0, "cam_zoom": 1.0, "steer": 1,
+				"cars": TRAFFIC_DEFAULT, "peds": TRAFFIC_DEFAULT},
 	}
 
 
@@ -70,19 +74,25 @@ static func load_account(default_name: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return acc
 	var txt := FileAccess.get_file_as_string(path)
-	var d = JSON.parse_string(txt)
-	if typeof(d) != TYPE_DICTIONARY:
+	var json := JSON.new()
+	if json.parse(txt) != OK or typeof(json.data) != TYPE_DICTIONARY:
 		push_warning("Konto beschädigt, neues Konto angelegt")
 		return acc
+	var d: Dictionary = json.data
 	# Bekannte Felder übernehmen, fehlende mit Standardwerten auffüllen
 	for k in acc:
 		if d.has(k):
-			if typeof(acc[k]) == TYPE_DICTIONARY and typeof(d[k]) == TYPE_DICTIONARY:
+			if typeof(acc[k]) == TYPE_DICTIONARY:
+				if typeof(d[k]) != TYPE_DICTIONARY:
+					continue
 				for k2 in acc[k]:
 					if d[k].has(k2):
 						acc[k][k2] = d[k][k2]
 			else:
 				acc[k] = d[k]
+	for key in ["cars", "peds"]:
+		var count = acc["settings"][key]
+		acc["settings"][key] = clampi(int(count), 0, TRAFFIC_MAX) if count is float or count is int else TRAFFIC_DEFAULT
 	acc["money"] = maxf(0.0, float(acc["money"]))
 	if not (acc["skins"] is Array) or acc["skins"].is_empty():
 		acc["skins"] = ["dresden"]

@@ -1,4 +1,6 @@
-# Bus-Simulator Dresden: Testliste (Stand 14.12.2026, EXE vom 14.12. 11:34, ca. 277 MB, als ZIP 200 MB)
+# Bus-Simulator Dresden · Testliste
+
+Stand 21.12.2026 · Quellcode Version 28. Die neuen Verkehrstests benötigen einen aktuellen Projektstart oder eine neu gebaute EXE.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 
@@ -27,6 +29,16 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Grafikstufe wechseln: Schatten und Effekte ändern sich sofort. Bei Niedrig und Mittel verschwinden sehr weit entfernte Häuser im Dunst, das ist Absicht.
 - [ ] Tageszeit, Wetter und Lautstärke wirken.
 - [ ] Lenkung: Realistisch, Normal (Standard) und Sportlich. Die Wahl wirkt sofort und ist nach einem Neustart noch da.
+
+### Verkehr in deiner Nähe
+
+- [ ] KI-Autos auf 0, Fußgänger auf 73 stellen und übernehmen. F3 zeigt die Werte an. Straßenbahnen fahren weiter.
+- [ ] Im Pausenmenü „Voll“ auswählen und mit Esc bestätigen. Die Pause bleibt offen. Beim Weiterfahren sind je 300 aktiv. Auch „Ruhig“ (40) und „Standard“ (120) ausprobieren.
+- [ ] Bei gleicher Grafikstufe am selben Ort mit F3 messen. Ruhig ____ FPS, Standard ____ FPS, Voll ____ FPS.
+- [ ] Beide Regler auf 0 stellen. Keine KI-Autos, Fußgänger oder roten Kreise mehr. Nach dem Neustart bleiben die Werte erhalten. Fahrzeug und Kameraabstand ebenfalls prüfen.
+- [ ] Eine Linie am anderen Ende der Stadt starten und mehrere Halte fahren. Autos und Fußgänger sind in der Nähe. Bei Kurven auf Sprünge achten.
+- [ ] An einem Zebrastreifen auf querende Fußgänger und bremsende Autos achten. Auf Brücken lösen Fahrzeuge darunter keinen Treffer aus.
+- [ ] Im LAN unterschiedliche Dichten an zwei PCs einstellen. Die Werte bleiben lokal, Mitspieler bleiben sichtbar.
 
 ## 3. Grafik und Stadt
 
@@ -71,7 +83,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Freie Fahrt: Haltestelle anfahren (gelbe Säule), 2 s halten: Gong und „+150 €“ bzw. „+100 €“.
 - [ ] Fahrgeld: etwa 1 € je 100 m.
 - [ ] Unfall mit Auto oder Straßenbahn: Schaden in der Seitengrafik, Krachgeräusch.
-- [ ] Fußgänger anfahren: -100 € (fällt mit Etappe 20 weg).
+- [ ] Bei Fußgängerkontakt in Fahrt kippt die Person einmal um. Der rote Kreis verschwindet nach etwa 150 m Abstand. Geld und Haltestellenbonus bleiben erhalten. Im Stand löst das Fahrzeug keinen Sturz aus.
 - [ ] T im Stand: Werkstatt. Alle Teile kaputt: Der Bus wird abgeschleppt.
 
 ## 6. Garage und Lackierungen
@@ -145,6 +157,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 
 ## Was bereits automatisch getestet ist
 
+- `--test-verkehr` prüft Regler und Speicherung, Pause, Abstände und Übergänge, Treffer auf verschiedenen Höhen, Sturz, Bonus, Wiederverwendung und Linienwechsel. Mit `--lite` bleiben der Straßengraph verfügbar und die Verkehrslisten leer.
 - Fahrmodell, Schaden, Nitro, Handbremse, Geld, Reparaturkosten, Lackierungskauf, Speicherstand (auch kaputte Datei): Werte wie in der Agenda, unverändert.
 - Speicherort (`--test-konto`): Ordner wird angelegt, altes Konto wird übernommen, Speichern und Laden im neuen Ordner. Nur unter Linux mit einem Ersatzordner geprüft, nicht mit einem echten Laufwerk H:.
 - Lenkung (`--test-lenkung`), Extra-Turbo (`--test-sweetspot`): Werte wie in der Agenda.
@@ -160,4 +173,4 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 ## Noch nicht gebaut
 
 - Aufträge als Einnahmequelle, Schaltung im Fahrmodell, Fahrplan für die Linien
-- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), einstellbarer Verkehr (Etappe 20), Tunnel
+- Geparkte Autos, Innenraum des Busses (außer Fahrerplatz), Tunnel

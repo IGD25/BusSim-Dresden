@@ -32,7 +32,7 @@
 | `tools/osm/terrain_prep.py` | DGM1-Kacheln → `tools/osm/data/hoehe_basis.npz` (20-m-Raster in Spielkoordinaten) |
 | `godot/car_model.gd` | Auto-Modell (Limousine) mit denselben Schlüsseln wie das Busmodell; Maße, Kamera und Trefferflächen stehen im Rückgabe-Dictionary |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
-| `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen |
+| `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen, MultiMesh. `data/zebras.json` enthält die Übergänge aus dem Stadtbau. Tests in `test_traffic.gd` |
 | `godot/ai_driver.gd` | KI-Fahrer: A* auf dem Straßengraph, Wegfolgen, Halte |
 | `godot/race.gd` | Rennfelder (`FIELD_DEFS`), Rennablauf im LAN und gegen die KI, Geisterstart, Einladung |
 | `godot/lines.gd` | Buslinien aus `data/lines.json` |
@@ -53,7 +53,7 @@
 - Nach neuen oder geänderten GLB-Dateien importieren: `GODOT --headless --path godot --import`
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
-  - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-nitro`, `--test-flammen-netz`
+  - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
   - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`

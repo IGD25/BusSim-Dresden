@@ -2,6 +2,7 @@
 
 Ergebnis:
   data/city.json         Straßengraph, Haltestellen, Bäume, Laternen, Ampeln, Bänke, Chunk-Liste
+  data/zebras.json       OSM-Knoten der Zebrastreifen im Straßengraphen
   data/chunks/c_X_Z.glb  Geometrie je Kachel (Fassaden, Dächer, Straßen, Gehwege, Wasser, ...)
 
 Koordinaten: x = Ost, z = Süd (Godot: -z = Norden), Ursprung Altmarkt.
@@ -1569,6 +1570,13 @@ out = {
     "trams": [[[round(v, 1) for xz in p for v in xz], ids] for p, ids in trams
               if any(inside(x, z) for x, z in p)],
 }
+# Dieselben Übergänge wie bei den Straßenmarkierungen, nur im befahrbaren Gebiet.
+zebras = sorted({nid for t, _, pts, ids, *_ in road_out if t != 0
+                 for nid, x, z in zip(ids, pts[::2], pts[1::2])
+                 if nid in crossings and crossings[nid][2] == "zebra" and inside(x, z)})
+with open(OUTDIR + "/zebras.json", "w") as f:
+    json.dump(zebras, f, separators=(",", ":"))
+    f.write("\n")
 TER.write_bin(OUTDIR + "/terrain.bin")
 with open(OUTDIR + "/city.json", "w") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))

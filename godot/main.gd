@@ -146,6 +146,8 @@ var set_time: OptionButton
 var set_weather: OptionButton
 var set_steer: OptionButton
 var set_volume: HSlider
+var set_cars: HSlider
+var set_peds: HSlider
 var set_back_to := 0
 var garage_panel: Control
 var garage_list: ItemList
@@ -277,7 +279,7 @@ func _ready() -> void:
 
 	city = CityScript.new()
 	add_child(city)
-	city.build(gfx_quality, lite)
+	city.build(gfx_quality, lite or fm_test == "traffic_start")
 	gfx.city = city
 	Terrain.load_data(city.data)
 	gfx.apply_quality(gfx_quality, get_viewport())
@@ -285,15 +287,12 @@ func _ready() -> void:
 	gfx.set_time_mode(int(st["time"]))
 
 	traffic = TrafficScript.new()
-	if lite:
-		traffic.CAR_COUNT = 0
-		traffic.PED_COUNT = 0
-		traffic.TRAM_COUNT = 0
 	add_child(traffic)
 	traffic.build(city.data["roads"], CityScript.HALF_W)
-	if city.data.has("trams") and not lite:
-		traffic.build_trams(city.data["trams"])
-	traffic.spawn_all(self)
+	if not lite:
+		if city.data.has("trams"):
+			traffic.build_trams(city.data["trams"])
+		traffic.spawn_all(int(st["cars"]), int(st["peds"]), city.spawn)
 
 	lines = LinesScript.new()
 	lines.load_data()
@@ -447,6 +446,8 @@ func _parse_args() -> void:
 			fm_test = "geld_start"
 		elif s == "--test-weg":
 			fm_test = "path_start"
+		elif s == "--test-verkehr":
+			fm_test = "traffic_start"
 		elif s == "--test-konto":
 			fm_test = "konto_start"
 		elif s.begins_with("--shot="):
@@ -723,7 +724,7 @@ func _build_hud() -> void:
 	_anchor(life_bar, 1, 0, 1, 0, -270, 16, -20, 30)
 	ui.add_child(life_bar)
 	lbl_fps = _label(ui, 14, Color(0.8, 0.8, 0.8))
-	_anchor(lbl_fps, 1, 0, 1, 0, -420, 134, -20, 154)
+	_anchor(lbl_fps, 1, 0, 1, 0, -550, 134, -20, 154)
 	lbl_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	# Mitte oben: Meldungen und Rennen
@@ -941,7 +942,8 @@ func _tutorial_text() -> String:
 		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
 		+ "GELD\n"
 		+ "Die gelbe Säule zeigt die nächste Haltestelle. Dort 2 Sekunden anhalten: +%d €, ohne Unfall seit der letzten Haltestelle +%d € Bonus.\n" % [int(ECON.STOP_PAY), int(ECON.STOP_BONUS)]
-		+ "Jede Strecke bringt etwas Fahrgeld (1 € je 100 m). Fußgänger anfahren kostet %d €.\n" % int(ECON.PED_PENALTY)
+		+ "Jede Strecke bringt etwas Fahrgeld (1 € je 100 m).\n"
+		+ "Unter Einstellungen kannst du KI-Autos und Fußgänger getrennt regeln. Achte auf Zebrastreifen. Bei Kontakt mit Fußgängern bleiben Geld und Haltestellenbonus erhalten.\n"
 		+ "Das Geld wird auf deinem PC gespeichert und bleibt zwischen den Fahrten erhalten.\n\n"
 		+ "BUSLINIEN\n"
 		+ "Mit L wählst du eine echte Dresdner Linie (61, 63, 85 oder 62) und eine Richtung. Der Bus steht dann an der Endhaltestelle.\n"
@@ -967,13 +969,16 @@ func _tutorial_text() -> String:
 
 
 func _build_settings() -> void:
-	set_panel = _make_panel("Einstellungen", [], 520)
+	set_panel = _make_panel("Einstellungen", [], 800)
 	var v := _panel_box(set_panel)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	v.add_child(columns)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	columns.add_child(grid)
 	var steer_names: Array = []
 	for hd in BusScript.HANDLING:
 		steer_names.append(str(hd[0]))
@@ -1004,18 +1009,64 @@ func _build_settings() -> void:
 	set_volume.step = 0.05
 	set_volume.custom_minimum_size = Vector2(260, 30)
 	grid.add_child(set_volume)
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _sb(Color(0.115, 0.135, 0.17), 10, 16))
+	columns.add_child(card)
+	var density := VBoxContainer.new()
+	density.add_theme_constant_override("separation", 8)
+	card.add_child(density)
+	_label(density, 20, ACCENT).text = "Verkehr in deiner Nähe"
+	set_cars = _traffic_slider(density, "KI-Autos")
+	set_peds = _traffic_slider(density, "Fußgänger")
+	var presets := HBoxContainer.new()
+	presets.add_theme_constant_override("separation", 8)
+	density.add_child(presets)
+	for preset in [["Ruhig", 40], ["Standard", Account.TRAFFIC_DEFAULT], ["Voll", Account.TRAFFIC_MAX]]:
+		var btn := Button.new()
+		btn.text = preset[0]
+		btn.add_theme_font_size_override("font_size", 16)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(_traffic_preset.bind(preset[1]))
+		presets.add_child(btn)
+	_label(density, 14, Color(0.78, 0.82, 0.88)).text = "Gilt nach dem Übernehmen nur auf deinem PC."
 	var hint := Label.new()
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(480, 0)
+	hint.custom_minimum_size = Vector2(790, 0)
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
-	hint.text = "Niedrig: ohne Schatten, weniger Bäume. Mittel: Schatten. Hoch: Schatten und Umgebungsverdeckung. Ultra: zusätzlich Spiegelungen und Lichtnebel. Maximal: alles am Anschlag, mit echter Lichtverteilung, sehr scharfen Schatten und doppelt so vielen beleuchteten Straßenlaternen, nur für starke Grafikkarten. Baumdichte und Sichtweite gelten nach einem Neustart.\nLenkung: Realistisch wie ein echter Stadtbus (weite Kurven bei hohem Tempo), Normal deutlich direkter, Sportlich für enge Kurven auch bei hohem Tempo.\nSpielstand: " + Account.where() + (" (H:\\BusSim nicht erreichbar, deshalb hier)" if Account.fallback else "")
+	hint.text = ("Ab Mittel gibt es Schatten, ab Hoch Umgebungsverdeckung und ab Ultra Spiegelungen und Lichtnebel. Maximal braucht eine starke Grafikkarte. Baumdichte und Sichtweite ändern sich beim Neustart.\n"
+		+ "Die realistische Lenkung fährt bei hohem Tempo weite Kurven. Normal reagiert direkter, Sportlich ermöglicht engere Kurven.\n"
+		+ "Spielstand: " + Account.where() + (" (H:\\BusSim nicht erreichbar)" if Account.fallback else ""))
 	v.add_child(hint)
 	var b := Button.new()
 	b.text = "Übernehmen und zurück"
 	b.custom_minimum_size = Vector2(0, 42)
 	b.pressed.connect(_apply_settings)
 	v.add_child(b)
+
+
+func _traffic_slider(parent: VBoxContainer, title: String) -> HSlider:
+	var header := HBoxContainer.new()
+	parent.add_child(header)
+	_label(header, 17).text = title
+	var value := _label(header, 17, ACCENT)
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var slider := HSlider.new()
+	slider.max_value = Account.TRAFFIC_MAX
+	slider.step = 1
+	slider.custom_minimum_size.y = 24
+	slider.scrollable = false
+	slider.value_changed.connect(func(n: float): value.text = "%d" % int(n) if n > 0 else "Aus")
+	slider.value = Account.TRAFFIC_DEFAULT
+	parent.add_child(slider)
+	return slider
+
+
+func _traffic_preset(count: int) -> void:
+	set_cars.value = count
+	set_peds.value = count
 
 
 func _open_settings(from: int) -> void:
@@ -1026,6 +1077,8 @@ func _open_settings(from: int) -> void:
 	set_weather.select(clampi(int(st["weather"]), 0, 1))
 	set_steer.select(clampi(int(st.get("steer", 1)), 0, BusScript.HANDLING.size() - 1))
 	set_volume.value = float(st["volume"])
+	set_cars.value = st["cars"]
+	set_peds.value = st["peds"]
 	menu_panel.visible = false
 	pause_panel.visible = false
 	set_panel.visible = true
@@ -1039,6 +1092,10 @@ func _apply_settings() -> void:
 	st["steer"] = set_steer.selected
 	bus.set_handling(int(st["steer"]))
 	st["volume"] = set_volume.value
+	st["cars"] = int(set_cars.value)
+	st["peds"] = int(set_peds.value)
+	if not lite:
+		traffic.set_counts(st["cars"], st["peds"], bus.global_position)
 	gfx.apply_quality(int(st["quality"]), get_viewport())
 	city.set_far_range(int(st["quality"]))
 	gfx.set_wetness(1.0 if int(st["weather"]) == 1 else 0.0)
@@ -1675,6 +1732,7 @@ func _reset_bus() -> void:
 	bus.velocity = Vector3.ZERO
 	bus.speed = 0.0
 	bus.steer = 0.0
+	bus.snap_to_ground()
 	cam.global_position = bus.global_transform * Vector3(0.0, 5.0, 14.0)
 
 
@@ -1700,7 +1758,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("map_toggle") and (state == ST_ROUND or big_map):
 		_toggle_map()
 	elif event.is_action_pressed("pause_game"):
-		if big_map:
+		if set_panel.visible:
+			_apply_settings()
+		elif tut_panel.visible:
+			_close_tut()
+		elif big_map:
 			_toggle_map()
 		elif state == ST_ROUND:
 			_pause()
@@ -1715,10 +1777,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close_shop()
 		elif garage_panel.visible:
 			_close_garage()
-		elif set_panel.visible:
-			_apply_settings()
-		elif tut_panel.visible:
-			_close_tut()
 	elif event.is_action_pressed("fps_toggle"):
 		fps_on = not fps_on
 	elif event.is_action_pressed("race_invite") and state == ST_ROUND:
@@ -2233,7 +2291,8 @@ func _process(dt: float) -> void:
 			invite_after = -1.0
 			race.send_invite()
 	var paused: bool = state == ST_PAUSE and not lan
-	traffic.update(0.0 if paused else dt, bus.global_position)
+	if not paused:
+		traffic.update(dt, bus.global_position)
 	_update_nitro_fx(dt)
 	_update_camera(dt)
 	gfx.update(dt, cam.global_position)
@@ -2462,9 +2521,8 @@ func _check_hits(dt: float) -> void:
 		c["cd"] = maxf(0.0, float(c["cd"]) - dt)
 		if float(c["cd"]) > 0.0:
 			continue
-		var node: Node3D = c["node"]
-		var lp: Vector3 = inv * node.global_position
-		if absf(lp.x) < bus.hit_x and absf(lp.z) < bus.hit_z:
+		var lp: Vector3 = inv * c["xf"].origin
+		if absf(lp.y) < TrafficScript.LEVEL_GAP and absf(lp.x) < bus.hit_x and absf(lp.z) < bus.hit_z:
 			c["cd"] = 2.0
 			bus.take_car_hit(bus.speed - float(c["v"]), lp)
 			clean = false
@@ -2477,7 +2535,7 @@ func _check_hits(dt: float) -> void:
 			continue
 		for sec in tr["sections"]:
 			var sn: Node3D = sec
-			if sn.global_position.distance_to(bxf.origin) > 14.0:
+			if absf(sn.global_position.y - bxf.origin.y) >= TrafficScript.LEVEL_GAP or sn.global_position.distance_to(bxf.origin) > 14.0:
 				continue
 			if net._obb_overlap(bxf, sn.global_transform, bus.half_ext, 0.1, Vector2(1.3, 5.6)):
 				tr["cd"] = 2.0
@@ -2488,17 +2546,7 @@ func _check_hits(dt: float) -> void:
 					snd.crash(rel)
 					toast("Zusammenstoß mit der Straßenbahn!")
 				break
-	for pd in traffic.peds:
-		pd["cd"] = maxf(0.0, float(pd["cd"]) - dt)
-		if float(pd["cd"]) > 0.0:
-			continue
-		var pnode: Node3D = pd["node"]
-		var lp2: Vector3 = inv * pnode.global_position
-		if absf(lp2.x) < bus.ped_x and absf(lp2.z) < bus.ped_z:
-			pd["cd"] = 3.0
-			money = maxf(0.0, money - ECON.PED_PENALTY)
-			clean = false
-			toast("Fußgänger angefahren! -%d €" % int(ECON.PED_PENALTY))
+	traffic.check_ped_hits(inv, bus.ped_x, bus.ped_z, bus.speed)
 
 
 func _pick_stop() -> void:
@@ -2579,7 +2627,7 @@ func _update_hud(dt: float) -> void:
 	lbl_race.text = race.hud_text() if playing else ""
 	lbl_fps.visible = fps_on
 	if fps_on:
-		lbl_fps.text = "%d FPS" % Engine.get_frames_per_second()
+		lbl_fps.text = "%d FPS   %d Autos   %d Fußgänger" % [Engine.get_frames_per_second(), traffic.cars.size(), traffic.peds.size()]
 		if lan:
 			lbl_fps.text += "   Netz %.1f / %.1f kB/s" % [net.kbps_out, net.kbps_in]
 	dmg_icon.queue_redraw()
@@ -2745,6 +2793,11 @@ func _stats_print() -> void:
 
 func _physics_process(dt: float) -> void:
 	if fm_test == "":
+		return
+	if fm_test == "traffic_start":
+		fm_test = ""
+		var test := preload("res://test_traffic.gd").new()
+		get_tree().quit(test.run(self))
 		return
 	if fm_test == "dmg_start":
 		_start_round()
