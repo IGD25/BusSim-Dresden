@@ -261,7 +261,9 @@ func _apply_time(t: float) -> void:
 	sky_mat.set_shader_parameter("dusk", golden)
 	sky_mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.7, 0.5), golden) * lerpf(0.08, 1.0, day))
 	sky_mat.set_shader_parameter("cloud_shade", Color(0.55, 0.6, 0.68).lerp(Color(0.45, 0.35, 0.42), golden) * lerpf(0.05, 1.0, day))
-	env.ambient_light_sky_contribution = 1.0
+	# Streulicht der Stadt hält Bus und Bordsteine auch abseits der Laternen erkennbar.
+	env.ambient_light_color = Color(0.35, 0.40, 0.52)
+	env.ambient_light_sky_contribution = 1.0 - 0.60 * night
 	env.ambient_light_energy = lerpf(0.95, 1.0, day) + 0.18 * wetness
 	env.fog_light_color = hor
 	_update_haze()

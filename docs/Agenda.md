@@ -1,8 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Grafiküberarbeitung nach v28
+Stand 21.12.2026 · Version 29 · Grafik und Wetter
 
-- Der Abendhimmel hat eine warme Sonnenseite und eine kühlere Gegenseite. Bei Regen schwächt die Wolkendecke das direkte Licht ab. Wolken und Dunst folgen der Tageszeit.
+- Der Abendhimmel hat eine warme Sonnenseite und eine kühlere Gegenseite. Bei Regen schwächt die Wolkendecke das direkte Licht ab. Wolken und Dunst folgen der Tageszeit. Bei Nacht hellt indirektes Stadtlicht den Bus und die Straßenränder auf.
 - Fenster haben Sprossen, abgedunkelte Laibungen und unterschiedlich hohe Rollos. Das Licht in den Räumen variiert. Gehwegplatten sind versetzt verlegt. Pfützen und Lichtreflexe laufen über Fahrbahnmarkierungen hinweg.
 - Feine Strukturen auf Blättern, Fenstern und Straßen blenden in der Entfernung aus. Ab „Hoch“ überblendet Godot die Schattenbereiche. Die bisherigen Grafikstufen bleiben erhalten.
 
