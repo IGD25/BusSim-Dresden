@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 22.12.2026 · Version 34 · Idee Tagezirkus
+Stand 22.12.2026 · Version 35 · Nitro zum Einsammeln
+
+Version 35: Nitro soll auf der Straße liegen statt sich selbst aufzufüllen. Nicht gebaut.
 
 Version 34: Idee „Tagezirkus“ (Tageszyklus vom Host, Nachtrennen, Linienwahl mit Wartenden) eingetragen. Nichts davon gebaut.
 
@@ -59,7 +61,7 @@ Version 27. Der Spielstand liegt fest in `H:\BusSim\konto.json`, der Ordner wird
 - **Karte:** M öffnet die große Karte mit Zoom, Verschieben und Rechtsklick zum Bus. Mitspieler, alle Rennfelder mit Ziel, bei Linienfahrt der ganze Linienweg, im Rennen das Ziel.
 - **Keine Wetten.**
 - **Rennbeginn:** Sobald mindestens 2 Spieler im selben Rennfeld stehen, startet ein Countdown. Wer zuerst am Ziel des Feldes ankommt, gewinnt. Allein startet nach 6 s ein KI-Gegner.
-- **Nitro:** Tank, der sich beim Fahren füllt. Shift hält Nitro, der Tank leert sich in 10 s.
+- **Nitro:** Shift hält Nitro, der Tank leert sich in 10 s. Heute füllt er sich beim Fahren; neu entschieden (22.12., noch nicht gebaut): nur noch durch Einsammeln auf der Straße, siehe „Nitro zum Einsammeln“.
 - **Bremsen:** Betriebsbremse 3,5 m/s² bei 50 km/h, steigt bis 7 m/s² bei 120 km/h. Handbremse (Leertaste) 9 m/s². Beide brechen Nitro ab.
 - **Einnahmen:** Haltestellen-Ziele, Linienhalte, Linien-Bonus, gefahrene Strecke, Rennpreise. Aufträge sind noch nicht gebaut.
 - **Ausgaben:** Reparaturen, Lackierungen, Einsätze bei illegalen Rennen.
@@ -249,6 +251,25 @@ Noch nicht gebaut und noch nicht in Etappen eingeplant.
 2. Zählt eine Fahrtrichtung oder Hin- und Rückweg?
 3. Wie lang soll ein Tag sein?
 4. Ist das Nachtrennen illegal (Einsatz) oder ein Preisrennen?
+
+## Nitro zum Einsammeln (Kjell, 22.12.2026, noch nicht gebaut)
+
+**Von Kjell:** Nitro füllt sich nicht mehr von selbst auf. Es liegt auf der Straße und wird eingesammelt.
+
+**Heute im Spiel:** Der Tank füllt sich beim Fahren, Shift hält Nitro, ein voller Tank reicht 10 s.
+
+**Vorschläge dazu (nicht bestätigt)**
+
+- Flaschen liegen auf befahrbaren Straßen, man sammelt sie beim Drüberfahren ein. Eine Flasche füllt ein Viertel des Tanks.
+- Eingesammelte Flaschen erscheinen nach 60 s an anderer Stelle neu. Im LAN verteilt der Host, wer zuerst drüberfährt, bekommt sie.
+- Flaschen sind in der Nähe und auf der Karte sichtbar.
+- Rennen: alle starten mit leerem Tank, Flaschen liegen entlang der Strecke. Die KI sammelt mit.
+- Extra-Turbo bleibt wie bisher (kostet keinen Tank).
+
+**Offene Fragen**
+
+1. Startet man ein Spiel mit leerem oder vollem Tank? Vorschlag: leer.
+2. Bleibt der Tank beim Beenden gespeichert?
 
 ## Etappen im Detail
 
