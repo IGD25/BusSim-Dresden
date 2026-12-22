@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 21.12.2026 · Version 33 · Plan Baukasten mit 3D-Werkstatt
+Stand 22.12.2026 · Version 34 · Idee Tagezirkus
+
+Version 34: Idee „Tagezirkus“ (Tageszyklus vom Host, Nachtrennen, Linienwahl mit Wartenden) eingetragen. Nichts davon gebaut.
 
 Version 33: Baukasten-Entscheidungen eingetragen, Tabellen und Menü-Skizzen nach `docs/Baukasten/` übernommen (unabhängig von Google). Neu: alles in 3D, besseres Hauptmenü. Etappen 34 bis 42, Abschnitt „Plan Baukasten“. Noch nichts davon gebaut.
 
@@ -221,6 +223,32 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 4. Soll Gewicht auch Zusammenstöße im LAN beeinflussen?
 5. Reichen 6 Werte auf den ersten Blick (alle 14 unter „Details“)?
 6. Passt der Vorschlag für das Hauptmenü, was soll anders sein?
+
+## Idee „Tagezirkus“ (Kjell, 22.12.2026)
+
+Noch nicht gebaut und noch nicht in Etappen eingeplant.
+
+**Idee von Kjell**
+
+- **Host gibt vor:** Wetter und Tageszyklus gelten für alle im LAN.
+- **Nachts:** ein Auto- und Bus-Rennen an einem zufälligen Ort auf der Karte. Jeder kann nach Bestätigung mitfahren.
+- **Am Tag:** Man sollte mindestens eine Buslinie schaffen.
+- **Linienwahl:** Man sieht, wie viele Personen wo warten, und entscheidet danach, ob man einen kleinen oder großen Bus nimmt.
+
+**Heute im Spiel:** Jeder stellt Tageszeit und Wetter für sich ein, die Zeit läuft nicht weiter. Fahrgäste entstehen zufällig erst am Halt (0 bis 8).
+
+**Vorschläge dazu (nicht bestätigt)**
+
+- Ein Tag dauert 20 Minuten: 15 Minuten Tag, 5 Minuten Nacht. Allein im Spiel gibt man selbst vor.
+- Das Nachtrennen wird wie die Einladung angekündigt (J = mitmachen), Start und Ziel schickt der Host an alle.
+- Die Wartenden werden vor der Linienwahl je Halt ausgewürfelt (im LAN vom Host) und auf der Linienkarte angezeigt. Passt zur Geld-nach-Fahrgästen-Regel im Plan Baukasten.
+
+**Offene Fragen**
+
+1. „Eine Linie schaffen“: Pflicht (sonst kein Nachtrennen oder Abzug) oder nur ein Tagesziel mit Bonus? Vorschlag: Tagesziel mit Bonus.
+2. Zählt eine Fahrtrichtung oder Hin- und Rückweg?
+3. Wie lang soll ein Tag sein?
+4. Ist das Nachtrennen illegal (Einsatz) oder ein Preisrennen?
 
 ## Etappen im Detail
 
