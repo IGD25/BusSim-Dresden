@@ -28,6 +28,7 @@ const MAX_TIME := 600.0
 const GHOST_SEP := 14.0      # m Abstand, ab dem der Geisterstart für ein Paar endet
 const GHOST_MIN_T := 1.5     # s nach dem Start mindestens
 const FIELD_BLOCK := 15.0    # s nach einem Rennen, in denen Rennfelder nicht reagieren (Ziel liegt oft neben einem Feld)
+const AI_BOOST_S := 2.5     # s Schub der KI je Nitro-Flasche (Vorschlag)
 # Rennfelder: [Art (1 organisiert, 2 illegal), Start (ungefähr, x/z), Name des Starts, Ziel (ungefähr), Name des Ziels]
 # Die Nummer eines Feldes (id) ist seine Position in dieser Liste + 1 und geht so auch ins Netz.
 const FIELD_DEFS := [
@@ -181,6 +182,8 @@ func _place_at_start(fid: int) -> PackedVector2Array:
 	finish_name = fd["finish_name"]
 	finish_node.position = finish
 	main.place_bus(fd["pos"], float(fd["yaw"]))
+	main.bus.nitro = main.bus.NITRO_START   # alle starten mit einem Drittel
+	main.bus.boost_locked = false
 	return fd["route"]
 
 
@@ -557,6 +560,7 @@ func on_message(typ: int, from: int, d: Array) -> void:
 			state = COUNT
 			main.bus.controlled = false
 			route = _place_at_start(int(race["field"]))
+			main.pickups.set_race(int(race["id"]), route)
 			if route.size() < 2:
 				route = AI.find_path(traffic, Vector2(main.bus.global_position.x, main.bus.global_position.z), Vector2(finish.x, finish.z), 1)
 			_set_ghosts(true)
@@ -721,6 +725,7 @@ func _end_race() -> void:
 	field_block = FIELD_BLOCK
 	race = {}
 	state = NONE
+	main.pickups.end_race()
 	main.bus.set_tune_perf(true)
 	route = PackedVector2Array()
 	finish_node.visible = false
@@ -792,6 +797,7 @@ func _start_ai_race(fid: int) -> void:
 	var pot: int = int(ECON.AI_RACE_PRIZE) if kind == 1 else (int(ECON.RACE_STAKE) * 2 if kind == 2 else 0)
 	race = {"id": randi(), "kind": kind, "field": fid, "ai": true, "t_start": Time.get_ticks_msec() + 5000, "offset": 0,
 		"paid": false, "pot": pot}
+	main.pickups.set_race(maxi(1, int(race["id"])), route)
 	state = COUNT
 	bus.controlled = false
 	bus.set_tune_perf(kind != 1)   # Etappe 31: organisiert = Serienwerte
@@ -817,6 +823,21 @@ func _update_ai(dt: float) -> void:
 				main.stat_add("races", 1)
 				main.toast("LOS!")
 		RUN:
+			# Die KI sammelt mit: eine Flasche gibt ihr so lange Schub wie ein Viertel Tank
+			var boost_left: float = float(ai.get("boost", 0.0))
+			if main.pickups.ai_take(drv.pos):
+				boost_left = AI_BOOST_S
+				ai["pickups"] = int(ai.get("pickups", 0)) + 1
+			if boost_left > 0.0:
+				if not ai.has("vmax"):
+					ai["vmax"] = drv.vmax
+					ai["accel"] = drv.accel
+				drv.vmax = float(ai["vmax"]) * 1.25
+				drv.accel = float(ai["accel"]) * 2.5
+				ai["boost"] = maxf(0.0, boost_left - dt)
+			elif ai.has("vmax"):
+				drv.vmax = float(ai["vmax"])
+				drv.accel = float(ai["accel"])
 			drv.step(dt)
 			if drv.done and int(ai["finished_ms"]) == 0:
 				ai["finished_ms"] = now

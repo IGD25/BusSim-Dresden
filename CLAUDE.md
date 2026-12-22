@@ -35,6 +35,7 @@
 | `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen, MultiMesh. `data/zebras.json` enthält die Übergänge aus dem Stadtbau. Tests in `test_traffic.gd` |
 | `godot/ai_driver.gd` | KI-Fahrer: A* auf dem Straßengraph, Wegfolgen, Halte |
 | `godot/race.gd` | Rennfelder (`FIELD_DEFS`), Rennablauf im LAN und gegen die KI, Geisterstart, Einladung |
+| `godot/pickups.gd` | Nitro-Flaschen: Stellen aus dem Straßengraphen, Einsammeln, Rennflaschen, Vergabe im LAN. Test in `test_pickups.gd` |
 | `godot/lines.gd` | Buslinien aus `data/lines.json` |
 | `godot/net.gd` | LAN (ENet, Broadcast-Suche, Zustände, Nachrichten) |
 | `godot/gfx.gd`, `props.gd`, `sound.gd` | Licht, Himmel, Wetter, Grafikstufen, Requisiten, erzeugte Töne |
@@ -54,7 +55,7 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`

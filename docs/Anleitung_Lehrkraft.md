@@ -51,7 +51,7 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 |---|---|
 | W / S oder Pfeiltasten | Gas, Bremse, im Stand rückwärts |
 | A / D oder Pfeiltasten | Lenken |
-| Shift | Nitro (bei etwa 20 km/h gezündet: Extra-Turbo) |
+| Shift | Nitro (bei etwa 20 km/h gezündet: Extra-Turbo). Start mit 1/3 Tank, blaue Flaschen auf der Straße füllen ihn auf |
 | Leertaste | Handbremse; bei Tempo mit Lenkeinschlag: Driften |
 | L | Buslinie wählen (61, 63, 85, 62, 66 oder freie Fahrt) |
 | I / J | Im LAN alle zum Rennen einladen / Einladung annehmen |

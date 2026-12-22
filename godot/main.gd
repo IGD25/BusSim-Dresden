@@ -10,6 +10,7 @@ const ECON = preload("res://economy.gd")
 const GfxScript = preload("res://gfx.gd")
 const NetScript = preload("res://net.gd")
 const RaceScript = preload("res://race.gd")
+const PickupScript = preload("res://pickups.gd")
 const Skins = preload("res://skins.gd")
 const Account = preload("res://account.gd")
 const BusModel = preload("res://bus_model.gd")
@@ -43,6 +44,7 @@ var traffic
 var bus
 var net
 var race
+var pickups
 var gfx
 var snd
 var cam: Camera3D
@@ -376,6 +378,11 @@ func _ready() -> void:
 	race = RaceScript.new()
 	add_child(race)
 	race.setup(self, net, traffic, city)
+	pickups = PickupScript.new()
+	add_child(pickups)
+	pickups.setup(self, net, traffic)
+	net.message.connect(pickups.on_message)
+	net.joined.connect(func(tok: int, _n: String) -> void: pickups.send_state(tok))
 	race.ai_auto = (bot_mode or fm_test != "") and bot_custom.is_empty()
 	net.message.connect(race.on_message)
 
@@ -566,6 +573,8 @@ func _parse_args() -> void:
 		elif s == "--test-sweetspot":
 			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "sweet_start"
+		elif s == "--test-nitro-flaschen":
+			fm_test = "pickups_start"
 		elif s == "--test-rennfelder":
 			fm_test = "fields_start"
 		elif s.begins_with("--linie="):
@@ -1021,7 +1030,7 @@ func _tutorial_text() -> String:
 		+ "TASTEN\n"
 		+ "W / S oder Pfeile: Gas und Bremse (S im Stand: rückwärts)\n"
 		+ "A / D oder Pfeile: lenken. Im Schritttempo dreht der Bus auf der Stelle.\n"
-		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht; er füllt sich beim Fahren)\n"
+		+ "Shift: Nitro (bis 150 km/h, solange der Tank reicht). Start mit 1/3 Tank, blaue Flaschen auf der Straße füllen ihn auf\n"
 		+ "I: alle im LAN zum Rennen einladen   J: Einladung annehmen   K: im Rennfeld gegen die KI fahren   B: Bestenlisten\n"
 		+ "Eigenes Rennen: große Karte (M), dann N, Start und Ziel anklicken. Es entsteht ein grüner Ring (ohne Geld, nur Bestzeit).\n"
 		+ "LAN: Fahrt ihr dieselbe Linie mit 300 m bis 2,5 km Abstand, gibt es an jedem Halt +%d € Takt-Bonus. Z schleppt einen Mitspieler mit kaputtem Motor ab (+%d €).\n" % [int(ECON.TAKT_BONUS), int(ECON.TOW_PAY)]
@@ -1763,6 +1772,11 @@ func _draw_mini() -> void:
 			off = off.normalized() * (r - 10.0)
 		c.draw_circle(ctr + off, 6.0, Color(1.0, 0.85, 0.2))
 		c.draw_arc(ctr + off, 6.0, 0, TAU, 16, Color(0, 0, 0, 0.6), 1.5)
+	for k in pickups.nodes:
+		var bo: Vector2 = _mini_project(pickups.nodes[k].position) - ctr
+		if bo.length() < r - 6.0:
+			c.draw_circle(ctr + bo, 3.5, Color(0.25, 0.6, 1.0))
+			c.draw_arc(ctr + bo, 3.5, 0, TAU, 10, Color(1, 1, 1), 1.0)
 	if net.active:
 		for t in net.players:
 			var pl: Dictionary = net.players[t]
@@ -1880,7 +1894,7 @@ func _finish_game(exit_code: int = 0) -> void:
 
 func _start_round() -> void:
 	state = ST_ROUND
-	bus.nitro = 100.0
+	bus.nitro = bus.NITRO_START
 	seen_impacts = bus.impacts
 	stops_done = 0
 	clean = true
@@ -2288,6 +2302,10 @@ func _draw_big() -> void:
 		var v: Vector2 = _map_project(p)
 		if box.has_point(v):
 			c.draw_circle(v, 2.5 * zoom_k, Color(0.4, 0.65, 1.0))
+	for bp3 in pickups.all_spots():
+		var bv: Vector2 = _map_project(bp3)
+		if box.has_point(bv):
+			c.draw_circle(bv, 1.8 * zoom_k, Color(0.25, 0.9, 1.0))
 	if lines.active:
 		var lpts := PackedVector2Array()
 		for q in lines.path:
@@ -2678,6 +2696,8 @@ func _process(dt: float) -> void:
 	if state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP:
 		if state == ST_ROUND:
 			_check_hits(dt)
+			if fm_test == "":   # die Fahrtests messen ohne Flaschen
+				pickups.update(dt, bus)
 			if not race.is_racing():
 				_update_comfort(dt)
 				_update_target(dt)
@@ -3302,6 +3322,11 @@ func _stats_print() -> void:
 func _physics_process(dt: float) -> void:
 	if fm_test == "":
 		return
+	if fm_test == "pickups_start":
+		fm_test = ""
+		var ptest := preload("res://test_pickups.gd").new()
+		_finish_game(ptest.run(self))
+		return
 	if fm_test == "traffic_start":
 		fm_test = ""
 		var test := preload("res://test_traffic.gd").new()
@@ -3473,6 +3498,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if fm_test == "nitro_start":
 		_start_round()
+		bus.nitro = 100.0   # der Test misst mit vollem Tank
 		bus.global_position = Vector3(-4200.0, 0.5, 0.0)
 		bus.rotation.y = 0.0
 		bus.speed = 0.0
@@ -3811,7 +3837,7 @@ func _physics_process(dt: float) -> void:
 			Input.action_release("nitro")
 			_fm_next("nitro_off")
 	elif fm_test == "nitro_off" and fm_t >= 6.0:
-		print("NITRO aus: Tempo %.1f km/h nach 6 s ohne Nitro (soll 120), Tank %.0f %% (füllt sich beim Fahren)" % [bus.speed * 3.6, bus.nitro])
+		print("NITRO aus: Tempo %.1f km/h nach 6 s ohne Nitro (soll 120), Tank %.0f %% (soll 0 bleiben)" % [bus.speed * 3.6, bus.nitro])
 		Input.action_release("gas")
 		bus.speed = 41.7
 		Input.action_press("handbrake")

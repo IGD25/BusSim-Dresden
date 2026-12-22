@@ -41,7 +41,7 @@ const CRACK_COL := Color(0.6, 0.62, 0.66)
 const NITRO_TOP := 150.0 / 3.6 # m/s, Höchsttempo mit Nitro (ca. 150 km/h)
 const NITRO_ACCEL := 2.5       # Faktor auf die Beschleunigung, solange Nitro läuft
 const NITRO_DRAIN := 10.0      # % pro Sekunde, solange Nitro läuft (Tank leer nach 10 s)
-const NITRO_FILL := 4.0        # % pro Sekunde beim Fahren über ca. 11 km/h (voll nach 25 s)
+const NITRO_START := 100.0 / 3.0 # % beim Spiel- und Rennstart; mehr gibt es nur durch Einsammeln (pickups.gd)
 const NITRO_DECAY := 3.0       # m/s², wie schnell das Tempo nach Nitro auf 120 km/h zurückgeht
 const BRAKE_HI := 7.0          # m/s², Bremse bei 120 km/h (ab 50 km/h steigt sie linear bis dahin). Bremsen bricht Nitro ab
 const HANDBRAKE := 9.0         # m/s², Handbremse (Leertaste): stärkste Verzögerung, bricht Nitro ab
@@ -87,7 +87,7 @@ var braking := false
 var head_spots: Array = []
 var cockpit: Node3D
 var steer_wheel: Node3D
-var nitro := 100.0             # Tankfüllung in %
+var nitro := NITRO_START       # Tankfüllung in %
 var boost_on := false         # true, solange Nitro gerade wirkt (für HUD und Tests)
 var boost_locked := false     # nach leerem Tank: erst nach dem Loslassen von Shift wieder Nitro
 var impacts := 0              # zählt Unfälle (Auto oder Wand), für den Haltestellen-Bonus
@@ -371,8 +371,6 @@ func _physics_process(dt: float) -> void:
 			nitro = maxf(0.0, nitro - NITRO_DRAIN * float(fx["drain"]) * dt)
 		if nitro <= 0.0:
 			boost_locked = true
-	elif speed > 3.0:
-		nitro = minf(100.0, nitro + NITRO_FILL * dt)
 	if gas and mp > 0.0:
 		var r: float = clampf(speed / top, 0.0, 1.0)
 		var acc: float = ACCEL * float(fx["accel"]) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)

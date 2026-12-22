@@ -6,6 +6,16 @@ Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FP
 
 Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was passiert ist, was du erwartet hast. Fehlermeldungen bitte abfotografieren oder kopieren.
 
+## Neu: Nitro zum Einsammeln
+
+- [ ] Spielstart: Der Nitro-Tank ist zu einem Drittel voll und füllt sich beim Fahren nicht.
+- [ ] Blaue Flaschen liegen auf der Straße, auch auf der kleinen und großen Karte als Punkte. Drüberfahren: Meldung, +25 %.
+- [ ] Findet man oft genug eine Flasche (je 300 m Feld eine)? Zu viele, zu wenige? ____
+- [ ] Liegen Flaschen an Stellen, wo man nicht hinkommt (in Wänden, unter Brücken, auf Gehwegen)? Wo: ____
+- [ ] Sind sie bei Nacht und Regen gut zu sehen?
+- [ ] Rennen: Alle starten mit einem Drittel, Flaschen liegen an der Strecke. Holt der Führende alle und ist das unfair? ____
+- [ ] LAN: Sammelt einer eine Flasche ein, ist sie bei allen weg und nur er bekommt Nitro.
+
 ## 1. Start und Menü
 
 - [ ] Das ZIP entpacken, dann die EXE starten (nicht direkt aus dem ZIP-Fenster).
