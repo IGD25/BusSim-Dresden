@@ -36,6 +36,7 @@
 | `godot/ai_driver.gd` | KI-Fahrer: A* auf dem Straßengraph, Wegfolgen, Halte |
 | `godot/race.gd` | Rennfelder (`FIELD_DEFS`), Rennablauf im LAN und gegen die KI, Geisterstart, Einladung |
 | `godot/pickups.gd` | Nitro-Flaschen: Stellen aus dem Straßengraphen, Einsammeln, Rennflaschen, Vergabe im LAN. Test in `test_pickups.gd` |
+| `godot/weight.gd` | Gewicht vorn und hinten je Fahrzeug und Teil, Wirkung im Fahrmodell (Serie = Faktor 1), Schaden im LAN nach Gewicht. Test in `test_baukasten.gd` |
 | `godot/lines.gd` | Buslinien aus `data/lines.json` |
 | `godot/net.gd` | LAN (ENet, Broadcast-Suche, Zustände, Nachrichten) |
 | `godot/gfx.gd`, `props.gd`, `sound.gd` | Licht, Himmel, Wetter, Grafikstufen, Requisiten, erzeugte Töne |
@@ -55,7 +56,7 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`
@@ -69,7 +70,7 @@
 
 - Geld: `economy.gd`. Fahrmodell, Nitro, Extra-Turbo, Lenkstufen: Konstanten oben in `bus.gd`.
 - Freie Kamera (Empfindlichkeit, Grenzen, Mausrad): `LOOK_*` und `ZOOM_*` oben in `main.gd`. Mausbewegung über `screen_relative`, sonst hängt die Empfindlichkeit an der Fenstergröße.
-- Fahrzeuge: `BusModel.KIND_NAMES` (0 Bus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus), im Zustand Bits 5 und 6. Tuning: `tuning.gd` (`PARTS`, `effects`, `decorate`), im HELLO als Liste der Stufen.
+- Fahrzeuge: `BusModel.KIND_NAMES` (0 Bus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus), im Zustand Bits 5 und 6. Tuning: `tuning.gd` (`PARTS`, `effects`, `decorate`), Gewicht dazu in `weight.gd` (`BASE`, `PART_KG`). Nach Änderungen an Fahrzeug oder Teilen `bus.refresh_fx()`. Die Stufen stehen als Liste im HELLO.
 - Aufträge BSZ ET: `jobs.gd` (`PLACES`, Bezahlung, Zeitvorgabe).
 - Bestenlisten: `records.gd` (`bestenliste.dat`), eigene Strecken: `custom_defs` in `race.gd` (`strecken.dat`, Feldnummern ab 100, Art 3).
 - Rennfelder: `FIELD_DEFS` in `race.gd`. Die Feldnummer ist die Position in der Liste plus 1 und geht so ins Netz. Neue Felder nur hinten anhängen.
@@ -89,7 +90,7 @@
 - Broadcast-Suche auf UDP 7789, Spiel über ENet auf UDP 7788. Für mehrere Instanzen auf einem PC Ausweichports 7790 bis 7812.
 - Vollvernetzt: Von zwei Rechnern verbindet sich der mit der kleineren Kennung. Godot verweigert `connect_to_host` auf einem ENetConnection, der schon Peers hat, deshalb gibt es je ausgehender Verbindung einen eigenen Host.
 - Zustand 15-mal pro Sekunde: `[STATE, nr, x, y, z, yaw, tempo, lenkung, front, seite, heck, motor, flags, ms, geld, linie]`. flags: Bit 0 Nitro, Bit 1 Bremse, Bit 4 Extra-Turbo, Bits 5 und 6 Fahrzeug, Bits 8 bis 15 Rennfeld.
-- Nachrichtentypen (enum in `net.gd`): HELLO, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD, TOW. Neue Typen nur hinten anhängen.
+- Nachrichtentypen (enum in `net.gd`): HELLO, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD, TOW, NITRO_TAKE, NITRO_GOT, NITRO_SYNC. Neue Typen nur hinten anhängen.
 - Bus gegen Bus rechnet der Spieler mit der kleineren Nummer. Unter 1,5 m/s gibt es keinen Schaden, durchlässige Busse (Geisterstart) zählen nicht.
 - Alle Spieler brauchen dieselbe Version.
 

@@ -6,6 +6,13 @@ Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FP
 
 Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was passiert ist, was du erwartet hast. Fehlermeldungen bitte abfotografieren oder kopieren.
 
+## Neu: Gewicht (Baukasten, Etappe 34)
+
+- [ ] Garage: Unter „Tuning“ stehen Gewicht, Anteil vorn und ein Hinweis. Beim Wechsel zwischen Bus und Auto ändern sie sich, die Teile zeigen ihre kg.
+- [ ] Serienfahrzeug: fährt sich genau wie vorher.
+- [ ] Mit Motor 3, großem Nitro-Tank und Rennflügel: Ist das Fahrzeug spürbar schwerer, aber noch klar schneller als Serie? ____
+- [ ] LAN: Kleinwagen und Bus stoßen zusammen. Der Kleinwagen nimmt mehr Schaden. Fair oder zu viel? ____
+
 ## Neu: Nitro zum Einsammeln
 
 - [ ] Spielstart: Der Nitro-Tank ist zu einem Drittel voll und füllt sich beim Fahren nicht.

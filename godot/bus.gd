@@ -8,6 +8,7 @@ extends CharacterBody3D
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
 const Tuning = preload("res://tuning.gd")
+const Weight = preload("res://weight.gd")
 # Gelände (Etappe 23): Anteil der Hangabtriebskraft. 1,0 wäre echt; ein voller Bus käme dann
 # an 10 % Steigung kaum über 30 km/h. 0,6 fühlt sich wie ein kräftiger Bus an.
 const SLOPE_K := 0.6
@@ -60,6 +61,7 @@ const DRIFT_FOLLOW := 0.35     # rad/s: so schnell folgt die Fahrtrichtung im Dr
 const DRIFT_RECOVER := 3.5     # rad/s: nach dem Loslassen fängt sich das Fahrzeug
 const DRIFT_DRAG := 1.8        # m/s² Tempoverlust im Drift (statt der vollen Handbremse)
 const DRIFT_MAX := deg_to_rad(65.0)   # größter Driftwinkel
+const TAIL_SLIP := 4.0         # rad Driftwinkel je 100 % hecklastiger: bei 10 Prozentpunkten etwa 23°
 # Nässe: weniger Haftung, größere Kurvenradien, Drift fängt sich langsamer (Vorschlag)
 const WET_GRIP := 0.7          # Haftung bei voller Nässe (1 = trocken)
 
@@ -114,6 +116,11 @@ var vehicle := 0               # 0 Stadtbus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus. 
 var tuning: Dictionary = {}    # Etappe 31: eingebaute Teile (tuning.gd)
 var tune_perf := true          # false: Serienwerte (organisierte Rennen)
 var fx: Dictionary = {"accel": 1.0, "top": 0.0, "brake": 1.0, "drain": 1.0, "grip": 1.0, "roll": 1.0}
+var mass := Vector2(3900.0, 7100.0)   # kg vorn, hinten (Etappe 34, weight.gd)
+var extra_kg := Vector2.ZERO   # weitere kg vorn, hinten (künftige Teile, Tests)
+var wx: Dictionary = {"k": 1.0, "shift": 0.0, "grip": 1.0, "turn": 1.0, "tail": 0.0}   # Wirkung des Gewichts
+var tail_slide := false        # hecklastig: Heck bricht gerade ohne Leertaste aus
+var tail_slides := 0           # zählt das Ausbrechen (für Tests)
 var art := 0.0                 # Knickwinkel des Gelenkbusses (rad)
 var col_shape: CollisionShape3D
 var hit_x := 2.4               # Trefferfläche gegen Verkehr (halbe Breite, halbe Länge) und Fußgänger
@@ -129,6 +136,7 @@ func _ready() -> void:
 	col_shape.shape = BoxShape3D.new()
 	add_child(col_shape)
 	_build_model()
+	refresh_fx()
 
 
 func _build_model() -> void:
@@ -183,12 +191,13 @@ func set_vehicle(k: int) -> void:
 		model_root.queue_free()
 	flame_k = 0.0
 	_build_model()
+	refresh_fx()
 
 
 ## Tuning setzen (Optik sofort, Wirkung nach tune_perf)
 func set_tuning(t: Dictionary) -> void:
 	tuning = t.duplicate()
-	fx = Tuning.effects(tuning, tune_perf)
+	refresh_fx()
 	if not model.is_empty():
 		Tuning.decorate(model, tuning)
 		model_root.position.y = -float(model.get("tune_low", 0.0))
@@ -197,7 +206,14 @@ func set_tuning(t: Dictionary) -> void:
 ## Organisierte Rennen: alle mit Serienwerten (false); sonst wirkt das Tuning (true)
 func set_tune_perf(on: bool) -> void:
 	tune_perf = on
+	refresh_fx()
+
+
+## Wirkung der Teile und des Gewichts neu berechnen (nach Fahrzeug- oder Teilewechsel)
+func refresh_fx() -> void:
 	fx = Tuning.effects(tuning, tune_perf)
+	mass = Weight.mass(vehicle, tuning if tune_perf else {}, extra_kg if tune_perf else Vector2.ZERO)
+	wx = Weight.effects(vehicle, mass)
 
 
 func set_handling(i: int) -> void:
@@ -373,7 +389,7 @@ func _physics_process(dt: float) -> void:
 			boost_locked = true
 	if gas and mp > 0.0:
 		var r: float = clampf(speed / top, 0.0, 1.0)
-		var acc: float = ACCEL * float(fx["accel"]) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
+		var acc: float = ACCEL * float(fx["accel"]) / float(wx["k"]) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
 		if speed < top:
 			speed = minf(speed + acc * dt, top)
 	elif drifting and speed > 0.5 and not brk:
@@ -381,9 +397,9 @@ func _physics_process(dt: float) -> void:
 	elif brk or hb:
 		if speed > 0.5:
 			var t_b: float = clampf((speed - 13.9) / (MAX_SPEED - 13.9), 0.0, 1.0)
-			var dec: float = lerpf(BRAKE, BRAKE_HI, t_b) * brake_factor() * float(fx["brake"])
+			var dec: float = lerpf(BRAKE, BRAKE_HI, t_b) * brake_factor() * float(fx["brake"]) / float(wx["k"])
 			if hb:
-				dec = maxf(dec, HANDBRAKE)
+				dec = maxf(dec, HANDBRAKE / float(wx["k"]))
 			speed = maxf(0.0, speed - dec * dt)
 		elif brk and mp > 0.0:
 			speed = move_toward(speed, -REVERSE_MAX, REVERSE_ACCEL * dt)
@@ -395,6 +411,8 @@ func _physics_process(dt: float) -> void:
 	# Über dem erlaubten Tempo (Nitro aus oder leer) baut sich das Tempo sanft ab
 	if mp > 0.0 and speed > top and not brk and not hb:
 		speed = move_toward(speed, top, NITRO_DECAY * dt)
+	if tail_slide and speed > 0.5:
+		speed = maxf(0.0, speed - DRIFT_DRAG * dt)   # querstehendes Heck kostet Tempo
 
 	# Gelände: Hangabtrieb (bergauf langsamer, bergab schneller), Berganfahrhilfe im Stand
 	var tl: Vector2 = Terrain.tilt(global_position, rotation.y, WHEELBASE, 2.2)
@@ -414,29 +432,49 @@ func _physics_process(dt: float) -> void:
 	var max_deg: float = STEER_DEG * (1.0 - 0.5 * minf(1.0, absf(speed) / 20.0)) * sf
 	var a: float = steer * deg_to_rad(max_deg)
 	var yaw_rate: float = speed * tan(a) / WHEELBASE
+	# Kopflastig: Die Vorderräder schieben, je schneller desto mehr (im Schritttempo nicht)
+	var turn: float = lerpf(1.0, float(wx["turn"]), clampf(absf(speed) / 10.0, 0.0, 1.0))
+	yaw_rate *= turn
 	# Schritttempo: zusätzliche Drehung, damit man auf der Stelle wenden kann
 	var dir: float = -1.0 if speed < -0.05 else 1.0
 	var low: float = clampf(1.0 - absf(speed) / LOW_V, 0.0, 1.0)
 	yaw_rate += steer * LOW_TURN * low * dir * sf
-	var yaw_lim: float = a_lat_max * grip * float(fx["grip"]) / maxf(absf(speed), 1.0)
-	if drifting:
-		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3)
+	var yaw_lim: float = a_lat_max * grip * float(fx["grip"]) * float(wx["grip"]) * turn / maxf(absf(speed), 1.0)
+	var lat_lim: float = yaw_lim * maxf(absf(speed), 1.0)
+	# Hecklastig: An der Haftgrenze bricht das Heck auch ohne Leertaste aus. Die Bahn bleibt gleich weit,
+	# das Fahrzeug stellt sich nur quer und verliert Tempo. Lenkung loslassen fängt es wieder.
+	var tail: float = float(wx["tail"])
+	var was_slide: bool = tail_slide
+	tail_slide = tail > 0.0 and not drift_req and speed > DRIFT_MIN and absf(steer) >= DRIFT_STEER and absf(yaw_rate) > yaw_lim
+	if tail_slide and not was_slide:
+		tail_slides += 1
+		if not drifting:
+			drifting = true
+			travel_yaw = rotation.y
+	if tail_slide:
+		if absf(slip) < minf(tail * TAIL_SLIP, DRIFT_MAX):
+			yaw_rate += steer * DRIFT_KICK * clampf(tail * 5.0, 0.0, 1.0)
+			yaw_lim *= 1.0 + clampf(tail * 10.0, 0.0, DRIFT_YAW_K - 1.0)
+	elif drifting:
+		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3) * clampf(1.0 - 3.0 * float(wx["shift"]), 0.4, 1.6)
 		yaw_lim *= DRIFT_YAW_K
 	yaw_rate = clampf(yaw_rate, -yaw_lim, yaw_lim)
 	rotation.y += yaw_rate * dt
 	if drifting:
 		# Fahrtrichtung läuft hinterher: im Drift langsam, nach dem Loslassen schneller (bei Nässe langsamer)
 		var follow: float = (DRIFT_FOLLOW if drift_req else DRIFT_RECOVER) * grip
+		if tail_slide:
+			follow = lat_lim / maxf(absf(speed), 1.0)   # die Bahn folgt genau an der Haftgrenze
 		var diff: float = wrapf(rotation.y - travel_yaw, -PI, PI)
 		diff = clampf(diff, -DRIFT_MAX, DRIFT_MAX)
 		travel_yaw = rotation.y - move_toward(diff, 0.0, follow * dt)
 		slip = wrapf(travel_yaw - rotation.y, -PI, PI)
-		if not drift_req and absf(slip) < deg_to_rad(1.0):
+		if not drift_req and not tail_slide and absf(slip) < deg_to_rad(1.0):
 			drifting = false
 	if not drifting:
 		travel_yaw = rotation.y
 		slip = 0.0
-	lat_acc = speed * yaw_rate
+	lat_acc = speed * yaw_rate if not tail_slide else lat_lim * signf(yaw_rate)
 	long_acc = (speed - prev_speed) / dt if dt > 0.0 else 0.0
 
 	# Wankwinkel: Die Karosserie neigt sich zur Kurveninnenseite.
@@ -499,6 +537,7 @@ func _follow_ground() -> void:
 ## Sofort auf den Boden setzen (nach dem Versetzen durch das Spiel)
 func snap_to_ground() -> void:
 	drifting = false
+	tail_slide = false
 	art = 0.0
 	slip = 0.0
 	travel_yaw = rotation.y

@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 22.12.2026 · Version 36 · Nitro zum Einsammeln umgesetzt
+Stand 23.12.2026 · Version 37 · Baukasten: Gewicht im Fahrmodell (Etappe 34)
+
+Version 37: Fahrzeuge und Teile haben ein Gewicht vorn und hinten, das Fahrmodell richtet sich danach. Serienfahrzeuge fahren wie bisher. Auf der Liste: Dreierreihen beim Nitro im Rennen. Ohne Grafikkarte getestet, nicht auf echter Hardware.
 
 Version 36: Nitro liegt auf der Straße und wird eingesammelt, Start mit 1/3 Tank. Ohne Grafik getestet, nicht auf echter Hardware.
 
@@ -180,9 +182,9 @@ Mit Kjell abgestimmt. Grafik ist hier ausdrücklich nicht gemeint, nur die Spiel
 
 ## Plan Baukasten: Fahrzeug zusammenbauen mit Kompromissen (Stand 21.12.2026, Version 33)
 
-Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas und verschlechtert etwas anderes. Alle Tabellen und die Menü-Skizzen liegen in [`docs/Baukasten/`](Baukasten/README.md). Noch nichts davon ist gebaut. Zahlen sind Vorschläge.
+Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas und verschlechtert etwas anderes. Alle Tabellen und die Menü-Skizzen liegen in [`docs/Baukasten/`](Baukasten/README.md). Gebaut ist Etappe 34 (Gewicht). Zahlen sind Vorschläge.
 
-**Unterschied zu heute (Etappe 31):** Die Teile in `tuning.gd` machen das Fahrzeug nur besser. Gewicht, Tank und Verbrauch gibt es im Fahrmodell noch nicht. Es gibt 4 Fahrzeuge.
+**Stand heute:** Die Teile in `tuning.gd` haben seit Etappe 34 ein Gewicht, sonst aber noch keine Nachteile. Tank und Verbrauch gibt es noch nicht. Es gibt 4 Fahrzeuge.
 
 ### Mit Kjell entschieden
 
@@ -207,7 +209,7 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 
 | # | Etappe | Ergebnis, das man prüfen kann | Umfang |
 |---|---|---|---|
-| 34 | Gewicht im Fahrmodell | Masse vorn und hinten; Beschleunigung, Bremsen, Handling, Hang, Zusammenstöße hängen davon ab. Serienfahrzeuge fahren wie bisher. Test `--test-baukasten` | M |
+| 34 | Gewicht im Fahrmodell (umgesetzt, Version 37) | Masse vorn und hinten; Beschleunigung, Bremsen, Handling, Hang, Zusammenstöße hängen davon ab. Serienfahrzeuge fahren wie bisher. Test `--test-baukasten` | M |
 | 35 | Teile-Liste und Kompromisse | Teile als Liste im Code, die vorhandenen bekommen Nachteile, Werte mit grün/roter Vorschau | M |
 | 36 | Kraftstoff und Tanken | Tank, Verbrauch, Tankstellen und Ladesäulen aus OSM, Anzeige im Tacho | M |
 | 37 | Neue Teile-Plätze | Motor-Varianten, Getriebe, Tank, Reifen, Karosserie; nach und nach bis zum Teilekatalog | L |
@@ -224,9 +226,40 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 1. Behält der Bus seinen Motor, wenn man ihn auch in die Limousine einbaut? Vorschlag: ja, ein Umbau ist ein Bauplan.
 2. Kraftstoff für alle Fahrzeuge oder nur fürs Auto? Vorschlag: für alle, mit großem Bustank.
 3. Elektro-Motor mit Ladesäulen: gewünscht?
-4. Soll Gewicht auch Zusammenstöße im LAN beeinflussen?
+4. Soll Gewicht auch Zusammenstöße im LAN beeinflussen? Eingebaut als Vorschlag: Der Leichtere nimmt bis zu 1,6-fachen Schaden, der Schwerere mindestens 0,4-fachen. Weggeschoben wird noch niemand.
 5. Reichen 6 Werte auf den ersten Blick (alle 14 unter „Details“)?
 6. Passt der Vorschlag für das Hauptmenü, was soll anders sein?
+7. Sollen Fahrgäste mitwiegen? 60 Leute sind rund 4,5 t, ein voller Stadtbus wäre dann deutlich träger als ein leerer. Zurzeit wiegen sie nichts.
+
+### Etappe 34: Gewicht im Fahrmodell (umgesetzt)
+
+Alles in `godot/weight.gd`, Bezug ist immer das Serienfahrzeug.
+
+| Fahrzeug | Leergewicht | davon vorn |
+|---|---|---|
+| Stadtbus | 11.000 kg | 35 % (Motor hinten) |
+| Limousine | 1.200 kg | 54 % |
+| Kleinwagen | 900 kg | 61 % |
+| Gelenkbus | 17.000 kg | 41 % |
+
+- **Schwerer:** träger, längerer Bremsweg, weitere Kurven, am Hang langsamer. **Leichter:** umgekehrt.
+- **Kopflastiger als Serie:** schiebt in Kurven geradeaus.
+- **Hecklastiger als Serie (ab 3 Prozentpunkten):** Das Heck bricht in schnellen Kurven aus und kostet Tempo. Lenkung loslassen fängt es.
+- **Heutige Teile:** Motor 3 bringt 80 kg, der Nitro-Tank bis 25 kg, der Rennflügel 16 kg, beim Bus jeweils das Achtfache. Das tiefste Fahrwerk spart 8 kg. Getunte Fahrzeuge sind dadurch etwas langsamer als vorher.
+- **Garage:** zeigt Gewicht, Anteil vorn und einen Hinweis, die Teile zeigen ihre kg.
+- **Organisierte Rennen:** weiter Seriengewicht, bis Etappe 39 die Klassen bringt.
+
+Gemessen mit `--test-baukasten` (Limousine, 50 km/h, Lenkung Normal):
+
+| Aufbau | Gewicht, vorn | 0–50 km/h | Bremsweg | Kurvenradius |
+|---|---|---|---|---|
+| Serie | 1.200 kg, 54 % | 14,0 s | 27,4 m | 38,5 m |
+| 20 % leichter | 960 kg, 54 % | 11,2 s | 21,9 m | 34,5 m |
+| 40 % schwerer | 1.680 kg, 54 % | 19,6 s | 38,4 m | 45,6 m |
+| Gewicht eines Busmotors vorn | 1.950 kg, 72 % | 22,7 s | 44,6 m | 66,8 m |
+| 350 kg im Heck | 1.550 kg, 42 % | 18,1 s | 35,4 m | 43,5 m, Heck 28° quer |
+
+Der Busmotor zählt hier nur mit seinem Gewicht. Seine Kraft kommt mit den Motor-Varianten (Etappe 37). Zu kaufen gibt es bisher nur die Teile aus Etappe 31, deshalb spürt man kopf- und hecklastig im Spiel noch kaum.
 
 ## Idee „Tagezirkus“ (Kjell, 22.12.2026)
 
@@ -266,7 +299,7 @@ Nitro füllt sich nicht mehr von selbst auf. Blaue Flaschen liegen auf der Stra�
 
 Abstände und KI-Schub sind Vorschläge (`pickups.gd`, `AI_BOOST_S` in `race.gd`). Test `--test-nitro-flaschen`.
 
-**Zu beobachten:** Im Rennen kann der Führende alle Flaschen holen. Falls das stört: jede Flasche einmal je Fahrer.
+**Auf der Liste (Kjell, 23.12.2026, noch nicht gebaut):** Im Rennen liegen je drei Flaschen nebeneinander, links, Mitte und rechts. Eine eingesammelte kommt nach 2 s wieder. Damit kann der Führende nicht mehr alle wegholen, was heute noch geht.
 
 ## Etappen im Detail
 

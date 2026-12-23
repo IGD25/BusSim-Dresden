@@ -21,6 +21,7 @@ const LinesScript = preload("res://lines.gd")
 const Terrain = preload("res://terrain.gd")
 const Records = preload("res://records.gd")
 const Tuning = preload("res://tuning.gd")
+const Weight = preload("res://weight.gd")
 const JobsScript = preload("res://jobs.gd")
 
 const MAX_LIFE := 100.0
@@ -359,7 +360,6 @@ func _ready() -> void:
 	if not arg_tuning.is_empty():
 		acc["tuning"] = arg_tuning
 	bus.tuning = (acc["tuning"] as Dictionary).duplicate()
-	bus.fx = Tuning.effects(bus.tuning, true)
 	bus.bridge_at = city.bridge_road_at
 	add_child(bus)
 	bus.position = city.spawn + Vector3(0.0, 1.0, 0.0)
@@ -573,6 +573,8 @@ func _parse_args() -> void:
 		elif s == "--test-sweetspot":
 			Terrain.flat = true   # Testfeld westlich der Stadt: eben wie vor Etappe 23
 			fm_test = "sweet_start"
+		elif s == "--test-baukasten":
+			fm_test = "build_start"
 		elif s == "--test-nitro-flaschen":
 			fm_test = "pickups_start"
 		elif s == "--test-rennfelder":
@@ -1312,6 +1314,8 @@ func _build_garage() -> void:
 		row.add_child(nl)
 		var ob := OptionButton.new()
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.fit_to_longest_item = false   # sonst wird die Spalte breiter als das Fenster
+		ob.clip_text = true
 		ob.item_selected.connect(_tune_pick.bind(str(p[0])))
 		row.add_child(ob)
 		tcol.add_child(row)
@@ -1341,11 +1345,14 @@ func _tune_fill() -> void:
 			var has: bool = i == 0 or owned.has("%s:%d" % [key, i])
 			var txt: String = str(lv[i][0])
 			if i == cur:
-				txt += "  (eingebaut)"
+				pass   # der gewählte Eintrag ist der eingebaute (Punkt in der Liste)
 			elif has:
 				txt += "  (gekauft)"
 			else:
 				txt += "  %d €" % int(lv[i][1])
+			var pk: Vector2 = Weight.part_kg(garage_veh, key, i)
+			if absf(pk.x + pk.y) >= 0.5:
+				txt += "  %+d kg" % int(pk.x + pk.y)
 			ob.add_item(txt)
 		ob.select(cur)
 	var same := 0
@@ -1355,7 +1362,9 @@ func _tune_fill() -> void:
 			var pl: Dictionary = net.players[t]
 			if pl.get("tune", []) == mine and pl.get("skin", []) == net.my_skin and int(pl.get("veh", -1)) == bus.vehicle:
 				same += 1
-	tune_info.text = "Bauplan: %s\n%s\nWirkt in freier Fahrt, bei illegalen und eigenen Rennen. Bei organisierten Rennen fahren alle mit Serienwerten.\nAuswählen = kaufen und einbauen. Gekaufte Teile kann man jederzeit wieder wechseln." % [
+	var gm: Vector2 = Weight.mass(garage_veh, acc["tuning"])
+	tune_info.text = "Gewicht: %s kg, davon vorn %d %%\n%s\n\n" % [_fmt_money(Weight.total(gm)), roundi(Weight.front_share(gm) * 100.0), Weight.hint(garage_veh, gm)]
+	tune_info.text += "Bauplan: %s\n%s\nWirkt in freier Fahrt, bei illegalen und eigenen Rennen. Bei organisierten Rennen fahren alle mit Serienwerten.\nAuswählen = kaufen und einbauen. Gekaufte Teile kann man jederzeit wieder wechseln." % [
 		Tuning.code(acc["tuning"]), ("So hat es im LAN gerade keiner." if same == 0 else "%d Mitspieler fahren genau dasselbe." % same) if lan else "Im LAN siehst du hier, ob jemand dasselbe fährt."]
 
 
@@ -1418,6 +1427,7 @@ func _garage_vehicle(k: int) -> void:
 	net.my_vehicle = k
 	_garage_show_model()
 	_garage_select(garage_sel)
+	_tune_fill()
 	save_now()
 	toast("Fahrzeug: %s" % BusModel.KIND_NAMES[k])
 
@@ -3321,6 +3331,11 @@ func _stats_print() -> void:
 
 func _physics_process(dt: float) -> void:
 	if fm_test == "":
+		return
+	if fm_test == "build_start":
+		fm_test = ""
+		var btest := preload("res://test_baukasten.gd").new()
+		_finish_game(btest.run(self))
 		return
 	if fm_test == "pickups_start":
 		fm_test = ""

@@ -10,6 +10,7 @@ extends Node
 
 const Skins = preload("res://skins.gd")
 const Tuning = preload("res://tuning.gd")
+const Weight = preload("res://weight.gd")
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
 
@@ -573,8 +574,11 @@ func check_bus_hits(bus, dt: float) -> Array:
 				continue   # leichtes Anlehnen im Stand: kein Schaden
 			var lp_me: Vector3 = my_xf.affine_inverse() * other.origin
 			var lp_ot: Vector3 = other.affine_inverse() * my_xf.origin
-			out.append([tok, rel, lp_me, lp_ot])
-			send_to(tok, [BUSHIT, rel, lp_ot.x, lp_ot.z])
+			# Gewicht (Etappe 34): Der Leichtere nimmt mehr Schaden, der Schwerere weniger
+			var m_me: float = Weight.total(bus.mass)
+			var m_ot: float = Weight.total(Weight.mass(int(pl.get("veh", 0)), Tuning.unpack(pl.get("tune", []))))
+			out.append([tok, rel * Weight.hit_factor(m_me, m_ot), lp_me, lp_ot])
+			send_to(tok, [BUSHIT, rel * Weight.hit_factor(m_ot, m_me), lp_ot.x, lp_ot.z])
 	return out
 
 
