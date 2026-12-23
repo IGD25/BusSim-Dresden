@@ -115,7 +115,7 @@ var bridge_at: Callable       # vom Hauptskript: liegt (x, z) auf einer Brücken
 var vehicle := 0               # 0 Stadtbus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus. Grund-Fahrwerte sind für alle gleich.
 var tuning: Dictionary = {}    # Etappe 31: eingebaute Teile (tuning.gd)
 var tune_perf := true          # false: Serienwerte (organisierte Rennen)
-var fx: Dictionary = {"accel": 1.0, "top": 0.0, "brake": 1.0, "drain": 1.0, "grip": 1.0, "roll": 1.0}
+var fx: Dictionary = Tuning.NEUTRAL.duplicate()   # Wirkung der Teile (tuning.gd)
 var mass := Vector2(3900.0, 7100.0)   # kg vorn, hinten (Etappe 34, weight.gd)
 var extra_kg := Vector2.ZERO   # weitere kg vorn, hinten (künftige Teile, Tests)
 var wx: Dictionary = {"k": 1.0, "shift": 0.0, "grip": 1.0, "turn": 1.0, "tail": 0.0}   # Wirkung des Gewichts
@@ -258,7 +258,7 @@ func damage_part(part: String, amount: float) -> void:
 
 func take_car_hit(rel_speed: float, lp: Vector3) -> void:
 	# lp: Position des Autos im Busrahmen (vorne = -Z, rechts = +X). Die Relativgeschwindigkeit bestimmt die Höhe.
-	var dmg: float = clampf(2.0 + absf(rel_speed) * 1.5, 2.0, 30.0)
+	var dmg: float = clampf(2.0 + absf(rel_speed) * 1.5, 2.0, 30.0) * float(fx["damage"])
 	impacts += 1
 	if absf(lp.z) >= hit_zone:
 		if lp.z < 0.0:
@@ -347,7 +347,7 @@ func _physics_process(dt: float) -> void:
 		drifting = true
 		drifts += 1
 		travel_yaw = rotation.y
-	var grip: float = lerpf(1.0, WET_GRIP, clampf(wet, 0.0, 1.0))
+	var grip: float = lerpf(1.0, WET_GRIP * float(fx["wet"]), clampf(wet, 0.0, 1.0))
 	var mp: float = motor_power()
 	var st: float = 0.0
 	if controlled:
@@ -456,8 +456,8 @@ func _physics_process(dt: float) -> void:
 			yaw_rate += steer * DRIFT_KICK * clampf(tail * 5.0, 0.0, 1.0)
 			yaw_lim *= 1.0 + clampf(tail * 10.0, 0.0, DRIFT_YAW_K - 1.0)
 	elif drifting:
-		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3) * clampf(1.0 - 3.0 * float(wx["shift"]), 0.4, 1.6)
-		yaw_lim *= DRIFT_YAW_K
+		yaw_rate += steer * DRIFT_KICK * (1.0 if drift_req else 0.3) * clampf(1.0 - 3.0 * float(wx["shift"]), 0.4, 1.6) * float(fx["drift"])
+		yaw_lim *= DRIFT_YAW_K * float(fx["drift"])
 	yaw_rate = clampf(yaw_rate, -yaw_lim, yaw_lim)
 	rotation.y += yaw_rate * dt
 	if drifting:
@@ -514,7 +514,7 @@ func _physics_process(dt: float) -> void:
 		if impact > 2.0:
 			impacts += 1
 			var front_hit: bool = prev_speed >= 0.0
-			damage_part("front" if front_hit else "heck", (impact - 2.0) * 1.2)
+			damage_part("front" if front_hit else "heck", (impact - 2.0) * 1.2 * float(fx["damage"]))
 			if front_hit:
 				steer_lock = STEER_LOCK_TIME
 		speed *= 0.6

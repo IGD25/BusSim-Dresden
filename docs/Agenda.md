@@ -210,7 +210,7 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 | # | Etappe | Ergebnis, das man prüfen kann | Umfang |
 |---|---|---|---|
 | 34 | Gewicht im Fahrmodell (umgesetzt, Version 37) | Masse vorn und hinten; Beschleunigung, Bremsen, Handling, Hang, Zusammenstöße hängen davon ab. Serienfahrzeuge fahren wie bisher. Test `--test-baukasten` | M |
-| 35 | Teile-Liste und Kompromisse | Teile als Liste im Code, die vorhandenen bekommen Nachteile, Werte mit grün/roter Vorschau | M |
+| 35 | Teile-Liste und Kompromisse (umgesetzt) | Teile als Liste im Code, die vorhandenen bekommen Nachteile, Werte mit grün/roter Vorschau | M |
 | 36 | Kraftstoff und Tanken | Tank, Verbrauch, Tankstellen und Ladesäulen aus OSM, Anzeige im Tacho | M |
 | 37 | Neue Teile-Plätze | Motor-Varianten, Getriebe, Tank, Reifen, Karosserie; nach und nach bis zum Teilekatalog | L |
 | 38 | 3D-Werkstatt | Menü 1 (Klasse, Modell) und Menü 2 (Teile-Felder am drehbaren 3D-Modell), Baupläne, Probefahrt | L |

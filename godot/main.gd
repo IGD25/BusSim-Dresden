@@ -22,6 +22,7 @@ const Terrain = preload("res://terrain.gd")
 const Records = preload("res://records.gd")
 const Tuning = preload("res://tuning.gd")
 const Weight = preload("res://weight.gd")
+const Stats = preload("res://stats.gd")
 const JobsScript = preload("res://jobs.gd")
 
 const MAX_LIFE := 100.0
@@ -135,6 +136,10 @@ var board_open := false         # Taste B: Bestenlisten
 var board_label: Label
 var tune_opts: Dictionary = {}  # Etappe 31: Teil -> OptionButton
 var tune_info: Label
+var tune_bars: Control         # Etappe 35: Werte-Balken
+var tune_prev: Array = []      # Vorschau [Platz, Stufe], leer = keine
+var garage_m: Dictionary = {}  # Modell in der Garage (Rückgabe von BusModel.make)
+var arg_preview := ""          # --vorschau=motor:3 (Screenshots)
 var garage_rear_paint = null
 var jobs                         # Etappe 32: Aufträge BSZ ET
 # Etappe 33: gemeinsam im LAN
@@ -431,6 +436,8 @@ func _ready() -> void:
 		_build_skin_gallery()
 	if open_garage:
 		call_deferred("_open_garage", false)
+		if arg_preview != "":
+			call_deferred("_tune_preview", [arg_preview.get_slice(":", 0), int(arg_preview.get_slice(":", 1))])
 	if test_near_stop:
 		call_deferred("_test_near_stop")
 	if test_shop:
@@ -552,6 +559,8 @@ func _parse_args() -> void:
 			fm_test = "lines_start"
 		elif s.begins_with("--fahrzeug="):
 			arg_vehicle = clampi(int(s.substr(11)), 0, 3)
+		elif s.begins_with("--vorschau="):
+			arg_preview = s.substr(11)
 		elif s.begins_with("--tuning="):
 			arg_tuning = Tuning.unpack(Array(s.substr(9).split(",")).map(func(x): return int(x)))
 		elif s == "--test-auftrag":
@@ -1239,7 +1248,7 @@ func _build_garage() -> void:
 		vrow.add_child(vb)
 		garage_veh_btns.append(vb)
 	garage_vp = SubViewport.new()
-	garage_vp.size = Vector2i(520, 320)
+	garage_vp.size = Vector2i(520, 264)
 	garage_vp.own_world_3d = true
 	garage_vp.msaa_3d = Viewport.MSAA_4X
 	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -1287,7 +1296,7 @@ func _build_garage() -> void:
 	add_child(garage_vp)
 	var tr := TextureRect.new()
 	tr.texture = garage_vp.get_texture()
-	tr.custom_minimum_size = Vector2(520, 320)
+	tr.custom_minimum_size = Vector2(520, 264)
 	right.add_child(tr)
 	garage_info = Label.new()
 	garage_info.add_theme_font_size_override("font_size", 20)
@@ -1296,6 +1305,10 @@ func _build_garage() -> void:
 	garage_btn.custom_minimum_size = Vector2(0, 44)
 	garage_btn.pressed.connect(_garage_action)
 	right.add_child(garage_btn)
+	tune_bars = Control.new()
+	tune_bars.custom_minimum_size = Vector2(520, 160)
+	tune_bars.draw.connect(_draw_tune_bars)
+	right.add_child(tune_bars)
 	# Etappe 31: Tuning, dritte Spalte
 	var tcol := VBoxContainer.new()
 	tcol.custom_minimum_size = Vector2(330, 0)
@@ -1309,17 +1322,17 @@ func _build_garage() -> void:
 	for p in Tuning.PARTS:
 		var row := HBoxContainer.new()
 		var nl := Label.new()
-		nl.text = str(p[1])
+		nl.text = str(p["name"])
 		nl.custom_minimum_size = Vector2(110, 0)
 		row.add_child(nl)
 		var ob := OptionButton.new()
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ob.fit_to_longest_item = false   # sonst wird die Spalte breiter als das Fenster
 		ob.clip_text = true
-		ob.item_selected.connect(_tune_pick.bind(str(p[0])))
+		ob.item_selected.connect(_tune_pick.bind(str(p["key"])))
 		row.add_child(ob)
 		tcol.add_child(row)
-		tune_opts[str(p[0])] = ob
+		tune_opts[str(p["key"])] = ob
 	tune_info = Label.new()
 	tune_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tune_info.custom_minimum_size = Vector2(320, 0)
@@ -1336,25 +1349,27 @@ func _build_garage() -> void:
 func _tune_fill() -> void:
 	var owned: Array = acc["parts"]
 	for p in Tuning.PARTS:
-		var key: String = str(p[0])
+		var key: String = p["key"]
 		var ob: OptionButton = tune_opts[key]
 		ob.clear()
 		var cur: int = Tuning.level(acc["tuning"], key)
-		var lv: Array = p[2]
+		var lv: Array = p["teile"]
 		for i in range(lv.size()):
 			var has: bool = i == 0 or owned.has("%s:%d" % [key, i])
-			var txt: String = str(lv[i][0])
+			var txt: String = lv[i]["name"]
 			if i == cur:
 				pass   # der gewählte Eintrag ist der eingebaute (Punkt in der Liste)
 			elif has:
 				txt += "  (gekauft)"
 			else:
-				txt += "  %d €" % int(lv[i][1])
+				txt += "  %d €" % int(lv[i]["preis"])
 			var pk: Vector2 = Weight.part_kg(garage_veh, key, i)
 			if absf(pk.x + pk.y) >= 0.5:
 				txt += "  %+d kg" % int(pk.x + pk.y)
 			ob.add_item(txt)
 		ob.select(cur)
+	tune_prev = []
+	tune_bars.queue_redraw()
 	var same := 0
 	if lan:
 		var mine: Array = Tuning.pack(acc["tuning"])
@@ -1364,26 +1379,103 @@ func _tune_fill() -> void:
 				same += 1
 	var gm: Vector2 = Weight.mass(garage_veh, acc["tuning"])
 	tune_info.text = "Gewicht: %s kg, davon vorn %d %%\n%s\n\n" % [_fmt_money(Weight.total(gm)), roundi(Weight.front_share(gm) * 100.0), Weight.hint(garage_veh, gm)]
-	tune_info.text += "Bauplan: %s\n%s\nWirkt in freier Fahrt, bei illegalen und eigenen Rennen. Bei organisierten Rennen fahren alle mit Serienwerten.\nAuswählen = kaufen und einbauen. Gekaufte Teile kann man jederzeit wieder wechseln." % [
+	tune_info.text += "Bauplan: %s\n%s\n\nMaus über ein Teil: Vorschau. Klick: kaufen und einbauen. Bei organisierten Rennen gelten Serienwerte." % [
 		Tuning.code(acc["tuning"]), ("So hat es im LAN gerade keiner." if same == 0 else "%d Mitspieler fahren genau dasselbe." % same) if lan else "Im LAN siehst du hier, ob jemand dasselbe fährt."]
 
 
+## Vorschau (Etappe 35): Ist eine Teile-Liste offen, zählt der Eintrag unter der Maus (oder der Pfeiltasten).
+func _tune_poll() -> void:
+	if arg_preview != "":
+		return
+	var want: Array = []
+	for key in tune_opts:
+		var pop: PopupMenu = (tune_opts[key] as OptionButton).get_popup()
+		if pop.visible:
+			var i: int = pop.get_focused_item()
+			if i >= 0 and i != Tuning.level(acc["tuning"], key):
+				want = [key, i]
+	if want != tune_prev:
+		_tune_preview(want)
+
+
+## Vorschau setzen ([] = keine): Balken, Preis und Modell. Gekauft oder eingebaut wird dabei nichts.
+func _tune_preview(want: Array) -> void:
+	tune_prev = want
+	tune_bars.queue_redraw()
+	Tuning.decorate(garage_m, _tune_shown())
+	if want.is_empty():
+		_garage_select(garage_sel)
+		return
+	var it: Dictionary = Tuning.item(want[0], int(want[1]))
+	var has: bool = int(want[1]) == 0 or (acc["parts"] as Array).has("%s:%d" % [want[0], int(want[1])])
+	garage_info.text = "%s    Dein Geld: %s €" % ["Kostet nichts, gehört dir" if has else "Preis: %s €" % _fmt_money(float(it["preis"])), _fmt_money(money)]
+
+
+## Aufbau, den die Garage gerade zeigt: eingebaut oder mit dem Teil aus der Vorschau
+func _tune_shown() -> Dictionary:
+	var t: Dictionary = (acc["tuning"] as Dictionary).duplicate()
+	if not tune_prev.is_empty():
+		t[tune_prev[0]] = int(tune_prev[1])
+	return t
+
+
+## Werte-Balken: ohne Vorschau gegenüber der Serie, mit Vorschau gegenüber dem eingebauten Stand
+func _draw_tune_bars() -> void:
+	var c: Control = tune_bars
+	var f: Font = ThemeDB.fallback_font
+	var preview: bool = not tune_prev.is_empty()
+	var ref: Array = Stats.values(garage_veh, acc["tuning"] if preview else {})
+	var now: Array = Stats.values(garage_veh, _tune_shown())
+	var head := "Werte, verglichen mit Serie"
+	if preview:
+		var it: Dictionary = Tuning.item(tune_prev[0], int(tune_prev[1]))
+		head = "Vorschau: %s %s, verglichen mit jetzt" % [Tuning.part(tune_prev[0])["name"], it["name"]]
+		var x := 0.0
+		for seg in [["+ " + str(it["plus"]) if it.has("plus") else "", Stats.GOOD], ["– " + str(it["minus"]) if it.has("minus") else "", Stats.BAD]]:
+			if str(seg[0]) != "":
+				c.draw_string(f, Vector2(x, 36), seg[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, seg[1])
+				x += f.get_string_size(seg[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+	c.draw_string(f, Vector2(0, 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ACCENT if preview else Color(1, 1, 1))
+	var rows: int = ceili(now.size() / 2.0)
+	var cw: float = (c.size.x - 20.0) * 0.5
+	for i in range(now.size()):
+		var x0: float = (cw + 20.0) * float(i / rows)
+		var y0: float = 44.0 + 23.0 * float(i % rows)
+		var st: Array = Stats.LIST[i]
+		var a: float = float(ref[i]["bar"])
+		var b: float = float(now[i]["bar"])
+		var col: Color = Color(0.8, 0.82, 0.86)
+		var dif: int = int(now[i]["show"]) - int(ref[i]["show"])
+		if dif != 0:
+			col = Stats.GOOD if (dif > 0) == bool(st[2]) else Stats.BAD
+		c.draw_string(f, Vector2(x0, y0 + 11), st[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.78, 0.8, 0.84))
+		var num: String = _fmt_money(float(now[i]["show"])) + (" kg" if st[0] == "kg" else "")
+		if dif != 0:
+			num += "  (%s%s)" % ["+" if dif > 0 else "–", _fmt_money(absf(dif))]
+		c.draw_string(f, Vector2(x0, y0 + 11), num, HORIZONTAL_ALIGNMENT_RIGHT, cw, 13, col)
+		c.draw_rect(Rect2(x0, y0 + 15, cw, 4), Color(1, 1, 1, 0.14))
+		c.draw_rect(Rect2(x0, y0 + 15, cw * minf(a, b) / 100.0, 4), Color(0.85, 0.87, 0.9))
+		if dif != 0:
+			c.draw_rect(Rect2(x0 + cw * minf(a, b) / 100.0, y0 + 15, maxf(2.0, cw * absf(b - a) / 100.0), 4), col)
+
+
 func _tune_pick(i: int, key: String) -> void:
-	var p: Array = Tuning.part(key)
-	var lv: Array = p[2]
+	var p: Dictionary = Tuning.part(key)
+	var it: Dictionary = Tuning.item(key, i)
 	var owned: Array = acc["parts"]
 	var tag: String = "%s:%d" % [key, i]
 	if i > 0 and not owned.has(tag):
-		var price: float = float(lv[i][1])
+		var price: float = float(it["preis"])
 		if money < price:
-			toast("Zu wenig Geld für %s %s (%d €)" % [str(p[1]), str(lv[i][0]), int(price)])
+			toast("Zu wenig Geld für %s %s (%d €)" % [p["name"], it["name"], int(price)])
 			_tune_fill()
+			_tune_preview([])
 			return
 		money -= price
 		owned.append(tag)
-		toast("%s %s gekauft und eingebaut: -%d €" % [str(p[1]), str(lv[i][0]), int(price)])
+		toast("%s %s gekauft und eingebaut: -%d €" % [p["name"], it["name"], int(price)])
 	else:
-		toast("%s: %s eingebaut" % [str(p[1]), str(lv[i][0])])
+		toast("%s: %s eingebaut" % [p["name"], it["name"]])
 	acc["tuning"][key] = i
 	bus.set_tuning(acc["tuning"])
 	net.my_tuning = Tuning.pack(acc["tuning"])
@@ -1399,6 +1491,7 @@ func _garage_show_model() -> void:
 		garage_model.queue_free()
 	var cur: Dictionary = Skins.by_id(str(acc["skin"]))
 	var m: Dictionary = BusModel.make(cur, garage_veh)
+	garage_m = m
 	Tuning.decorate(m, acc["tuning"])
 	garage_rear_paint = m.get("rear_paint", null)
 	garage_model = m["root"]
@@ -2769,6 +2862,7 @@ func _process(dt: float) -> void:
 	snd.update(dt, bus)
 	if garage_panel.visible:
 		garage_model.rotation.y += dt * 0.5
+		_tune_poll()
 	_update_maps(dt)
 	_update_hud(dt)
 	save_t -= dt
@@ -3111,6 +3205,7 @@ func _update_comfort(dt: float) -> void:
 		pen += (lat - COMFORT_LAT) * 8.0 * dt
 	if bus.drifting:
 		pen += COMFORT_DRIFT * dt
+	pen *= float(bus.fx["rough"])   # Etappe 35: Sportteile machen die Fahrt unruhiger
 	if bus.impacts != comfort_imp:
 		pen += COMFORT_HIT * float(bus.impacts - comfort_imp)
 		comfort_imp = bus.impacts

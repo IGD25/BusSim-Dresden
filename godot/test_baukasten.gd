@@ -2,6 +2,8 @@ extends RefCounted
 ## --test-baukasten: Gewicht vorn und hinten (Etappe 34). Schwer gegen leicht, kopflastig gegen hecklastig.
 
 const Weight = preload("res://weight.gd")
+const Tuning = preload("res://tuning.gd")
+const Stats = preload("res://stats.gd")
 const Terrain = preload("res://terrain.gd")
 const DT := 1.0 / 60.0
 
@@ -147,6 +149,62 @@ func run(m) -> int:
 		_pruefe(float(bus.wx["k"]) > 1.02 and float(rv["t50"]) < 13.0 and int(rv["aus"]) == 0, "schwerer als Serie, trotzdem schneller, Heck bleibt ruhig")
 	bus.set_tune_perf(false)
 	_pruefe(is_equal_approx(float(bus.wx["k"]), 1.0), "organisiertes Rennen: Seriengewicht")
+
+	# Etappe 35: Jedes Teil (außer Optik) macht etwas besser und etwas schlechter
+	var ohne := []
+	for p in Tuning.PARTS:
+		if p.get("optik", false):
+			continue
+		for lv in range(1, (p["teile"] as Array).size()):
+			var it: Dictionary = p["teile"][lv]
+			for k in range(4):
+				var a0: Array = Stats.values(k, {})
+				var a1: Array = Stats.values(k, {p["key"]: lv})
+				var plus := false
+				var minus := false
+				for i in range(a0.size()):
+					var dif: float = float(a1[i]["bar"]) - float(a0[i]["bar"])
+					if absf(dif) > 0.3 and Stats.LIST[i][0] != "kg":
+						if (dif > 0.0) == bool(Stats.LIST[i][2]):
+							plus = true
+						else:
+							minus = true
+				if not (plus and minus and it.has("plus") and it.has("minus")):
+					ohne.append("%s %s (Fahrzeug %d)" % [p["name"], it["name"], k])
+	_pruefe(ohne.is_empty(), "jedes Teil hat Vor- und Nachteil %s" % str(ohne))
+	# und das Fahrmodell richtet sich danach
+	_aufbau(1, {"spoiler": 3}, Vector2.ZERO)
+	_hin(110.0)
+	Input.action_press("gas")
+	for i in range(1500):
+		bus._physics_process(DT)
+	_pruefe(absf(bus.speed * 3.6 - 111.0) < 1.5, "Rennflügel: Höchsttempo %.0f statt 120 km/h" % (bus.speed * 3.6))
+	_aufbau(1, {"motor": 3}, Vector2.ZERO)
+	bus.wet = 1.0
+	var nass: Dictionary = _messen()
+	_aufbau(1, {}, Vector2.ZERO)
+	var nass0: Dictionary = _messen()
+	bus.wet = 0.0
+	_pruefe(float(nass["radius"]) > float(nass0["radius"]) * 1.05, "Motor 3 bei Nässe: Kurve %.0f statt %.0f m" % [float(nass["radius"]), float(nass0["radius"])])
+	var sch: Array = []
+	for nt in [0, 2]:
+		_aufbau(1, {"nitro": nt}, Vector2.ZERO)
+		bus.take_car_hit(10.0, Vector3(0.0, 0.0, 3.0))
+		sch.append(float(bus.parts["heck"]))
+		bus.repair_all()
+	_pruefe(absf(float(sch[1]) / float(sch[0]) - 1.25) < 0.01, "riesiger Nitro-Tank: Heckschaden %.1f statt %.1f %%" % [sch[1], sch[0]])
+	var kom: Array = []
+	for fw in [0, 2]:
+		_aufbau(0, {"fahrwerk": fw}, Vector2.ZERO)
+		bus.long_acc = 0.0
+		bus.lat_acc = 5.0
+		bus.speed = 14.0
+		main.comfort = 100.0
+		main.comfort_imp = bus.impacts
+		main._update_comfort(1.0)
+		kom.append(100.0 - main.comfort)
+	bus.lat_acc = 0.0
+	_pruefe(absf(float(kom[1]) / float(kom[0]) - 1.35) < 0.01, "tiefes Fahrwerk: Komfort sinkt um %.0f statt %.0f %% je Sekunde in der Kurve" % [kom[1], kom[0]])
 
 	# Der schlechteste Umbau muss noch anfahren
 	_aufbau(2, {}, Vector2(3000.0, 0.0))

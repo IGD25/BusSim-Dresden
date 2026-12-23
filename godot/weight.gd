@@ -14,16 +14,7 @@ const BASE := [
 	[550.0, 350.0],
 	[7000.0, 10000.0],
 ]
-# Mehrgewicht der Tuning-Teile je Stufe in kg für PKW. Beim Bus sind die Teile größer (BUS_K).
-const PART_KG := {
-	"motor": [0.0, 20.0, 45.0, 80.0],
-	"bremse": [0.0, 10.0, 18.0],
-	"nitro": [0.0, 12.0, 25.0],
-	"spoiler": [0.0, 4.0, 10.0, 16.0],
-	"fahrwerk": [0.0, -4.0, -8.0],
-	"felgen": [0.0, 0.0, 0.0, 0.0, 0.0],
-}
-const FRONT_PART := {"motor": 1.0, "bremse": 0.5, "nitro": 0.0, "spoiler": 0.0, "fahrwerk": 0.5, "felgen": 0.5}   # Anteil vorn (PKW)
+# Das Gewicht der Teile steht bei den Teilen (tuning.gd, für PKW). Beim Bus sind sie größer:
 const BUS_K := 8.0
 
 const GRIP_POW := 0.5          # Kurvenhaftung sinkt mit der Wurzel des Mehrgewichts
@@ -40,9 +31,8 @@ static func is_bus(kind: int) -> bool:
 
 ## Mehrgewicht eines Teils in kg als Vector2(vorn, hinten)
 static func part_kg(kind: int, key: String, lv: int) -> Vector2:
-	var list: Array = PART_KG.get(key, [0.0])
-	var kg: float = float(list[clampi(lv, 0, list.size() - 1)]) * (BUS_K if is_bus(kind) else 1.0)
-	var f: float = float(FRONT_PART.get(key, 0.5))
+	var kg: float = float(Tuning.item(key, lv).get("kg", 0.0)) * (BUS_K if is_bus(kind) else 1.0)
+	var f: float = float(Tuning.part(key).get("vorn", 0.5))
 	if key == "motor" and is_bus(kind):
 		f = 0.0
 	return Vector2(kg * f, kg * (1.0 - f))
@@ -52,8 +42,8 @@ static func part_kg(kind: int, key: String, lv: int) -> Vector2:
 static func mass(kind: int, tuning: Dictionary, extra := Vector2.ZERO) -> Vector2:
 	var b: Array = BASE[clampi(kind, 0, BASE.size() - 1)]
 	var m := Vector2(float(b[0]), float(b[1])) + extra
-	for key in PART_KG:
-		m += part_kg(kind, key, Tuning.level(tuning, key))
+	for p in Tuning.PARTS:
+		m += part_kg(kind, p["key"], Tuning.level(tuning, p["key"]))
 	return Vector2(maxf(m.x, 50.0), maxf(m.y, 50.0))
 
 

@@ -1,18 +1,68 @@
 extends RefCounted
-## Tuning (Etappe 31): Teile für das eigene Fahrzeug, in der Garage zu kaufen.
-## Leistungsteile (Motor, Bremse, Nitro, Spoiler, Fahrwerk) wirken in freier Fahrt, bei illegalen und
-## eigenen Rennen. Bei organisierten Rennen fahren alle mit Serienwerten (Vorschlag, fair).
+## Teile für das eigene Fahrzeug (Etappe 31, seit Etappe 35 als Liste mit Vor- und Nachteilen).
+## Ein neues Teil ist ein neuer Eintrag in PARTS: Preis, Gewicht, Wirkung, ein Satz für Plus und Minus.
+## Die Teile wirken in freier Fahrt, bei illegalen und eigenen Rennen. Bei organisierten Rennen fahren
+## alle mit Serienwerten (bis Etappe 39 die Klassen bringt).
 ## Optik (Spoiler, Felgen, Tieferlegung) sehen auch die Mitspieler im LAN.
-## Gespeichert im Konto: "tuning" (eingebaute Stufe je Teil) und "parts" (gekaufte "teil:stufe").
+## Gespeichert im Konto: "tuning" (eingebaute Stufe je Platz) und "parts" (gekaufte "platz:stufe").
+## Deshalb: Plätze nicht umsortieren, neue Teile eines Platzes nur hinten anhängen (gilt auch fürs Netz).
 
-# [Schlüssel, Name, [[Stufe, Preis], ...]]. Stufe 0 ist immer Serie und kostet nichts.
+# Wirkung ohne Teile. Faktoren, nur "top" ist ein Zuschlag in km/h.
+#   accel Beschleunigung · top Höchsttempo · brake Bremse · drain Nitro-Verbrauch · grip Kurvenhaftung
+#   roll Wanken · drift Ausbrechen mit der Leertaste · wet Haftung bei Nässe · rough Unruhe (Komfort sinkt
+#   schneller) · damage Schaden bei Unfällen
+const NEUTRAL := {"accel": 1.0, "top": 0.0, "brake": 1.0, "drain": 1.0, "grip": 1.0, "roll": 1.0,
+	"drift": 1.0, "wet": 1.0, "rough": 1.0, "damage": 1.0}
+
+# "vorn": Anteil des Gewichts auf der Vorderachse beim PKW. "kg" gilt für PKW, beim Bus mal Weight.BUS_K.
+# Der erste Eintrag jedes Platzes ist immer Serie und kostet nichts. Alle Zahlen sind Vorschläge.
 const PARTS := [
-	["motor", "Motor", [["Serie", 0], ["Stufe 1", 1500], ["Stufe 2", 3500], ["Stufe 3", 7000]]],
-	["bremse", "Bremsen", [["Serie", 0], ["Sport", 1200], ["Rennbremse", 3000]]],
-	["nitro", "Nitro-Tank", [["Serie", 0], ["Groß", 1500], ["Riesig", 4000]]],
-	["spoiler", "Spoiler", [["Ohne", 0], ["Klein", 800], ["Groß", 2000], ["Rennflügel", 4500]]],
-	["fahrwerk", "Fahrwerk", [["Serie", 0], ["Sport (tiefer)", 1500], ["Tief", 3000]]],
-	["felgen", "Felgen", [["Silber", 0], ["Schwarz", 400], ["Rot", 600], ["Gold", 900], ["Chrom", 1200]]],
+	{"key": "motor", "name": "Motor", "vorn": 1.0, "teile": [
+		{"name": "Serie", "preis": 0},
+		{"name": "Stufe 1", "preis": 1500, "kg": 20.0, "wirkung": {"accel": 1.12, "top": 6.0, "rough": 1.08, "wet": 0.97},
+			"plus": "zieht besser, schneller", "minus": "etwas unruhiger, schwerer"},
+		{"name": "Stufe 2", "preis": 3500, "kg": 45.0, "wirkung": {"accel": 1.24, "top": 12.0, "rough": 1.18, "wet": 0.94},
+			"plus": "zieht kräftig, deutlich schneller", "minus": "unruhig, rutscht eher bei Nässe, schwerer"},
+		{"name": "Stufe 3", "preis": 7000, "kg": 80.0, "wirkung": {"accel": 1.36, "top": 18.0, "rough": 1.3, "wet": 0.9},
+			"plus": "sehr viel Kraft, höchstes Tempo", "minus": "sehr unruhig, bei Nässe heikel, schwer"},
+	]},
+	{"key": "bremse", "name": "Bremsen", "vorn": 0.5, "teile": [
+		{"name": "Serie", "preis": 0},
+		{"name": "Sport", "preis": 1200, "kg": 10.0, "wirkung": {"brake": 1.12, "rough": 1.05},
+			"plus": "kürzerer Bremsweg", "minus": "bremst ruppiger, etwas schwerer"},
+		{"name": "Rennbremse", "preis": 3000, "kg": 18.0, "wirkung": {"brake": 1.24, "rough": 1.15},
+			"plus": "sehr kurzer Bremsweg", "minus": "bremst hart, Fahrgäste mögen das nicht, schwerer"},
+	]},
+	{"key": "nitro", "name": "Nitro-Tank", "vorn": 0.0, "teile": [
+		{"name": "Serie", "preis": 0},
+		{"name": "Groß", "preis": 1500, "kg": 12.0, "wirkung": {"drain": 0.8, "damage": 1.1},
+			"plus": "Nitro hält länger", "minus": "mehr Schaden bei Unfällen, Gewicht im Heck"},
+		{"name": "Riesig", "preis": 4000, "kg": 25.0, "wirkung": {"drain": 0.6, "damage": 1.25},
+			"plus": "Nitro hält viel länger", "minus": "viel mehr Schaden bei Unfällen, Gewicht im Heck"},
+	]},
+	{"key": "spoiler", "name": "Spoiler", "vorn": 0.0, "teile": [
+		{"name": "Ohne", "preis": 0},
+		{"name": "Klein", "preis": 800, "kg": 4.0, "wirkung": {"grip": 1.05, "top": -2.0, "drift": 0.95},
+			"plus": "etwas mehr Halt in Kurven", "minus": "etwas weniger Höchsttempo"},
+		{"name": "Groß", "preis": 2000, "kg": 10.0, "wirkung": {"grip": 1.1, "top": -5.0, "drift": 0.88},
+			"plus": "mehr Halt in Kurven", "minus": "weniger Höchsttempo, driftet schlechter"},
+		{"name": "Rennflügel", "preis": 4500, "kg": 16.0, "wirkung": {"grip": 1.15, "top": -9.0, "drift": 0.8},
+			"plus": "klebt in Kurven", "minus": "deutlich weniger Höchsttempo, driftet kaum"},
+	]},
+	{"key": "fahrwerk", "name": "Fahrwerk", "vorn": 0.5, "teile": [
+		{"name": "Serie", "preis": 0},
+		{"name": "Sport (tiefer)", "preis": 1500, "kg": -4.0, "wirkung": {"roll": 0.7, "grip": 1.03, "rough": 1.15},
+			"plus": "straffer in Kurven, weniger Wanken", "minus": "härter für Fahrgäste"},
+		{"name": "Tief", "preis": 3000, "kg": -8.0, "wirkung": {"roll": 0.4, "grip": 1.06, "rough": 1.35},
+			"plus": "sehr straff, kaum Wanken", "minus": "sehr hart für Fahrgäste"},
+	]},
+	{"key": "felgen", "name": "Felgen", "vorn": 0.5, "optik": true, "teile": [
+		{"name": "Silber", "preis": 0},
+		{"name": "Schwarz", "preis": 400},
+		{"name": "Rot", "preis": 600},
+		{"name": "Gold", "preis": 900},
+		{"name": "Chrom", "preis": 1200},
+	]},
 ]
 const RIM_COLORS := [Color(0.72, 0.73, 0.75), Color(0.06, 0.06, 0.07), Color(0.8, 0.08, 0.06), Color(0.85, 0.65, 0.18), Color(0.95, 0.95, 0.97)]
 
@@ -20,36 +70,46 @@ const RIM_COLORS := [Color(0.72, 0.73, 0.75), Color(0.06, 0.06, 0.07), Color(0.8
 static func fresh() -> Dictionary:
 	var t := {}
 	for p in PARTS:
-		t[p[0]] = 0
+		t[p["key"]] = 0
 	return t
 
 
-static func part(key: String) -> Array:
+## Platz mit allen Teilen (leer, wenn es ihn nicht gibt)
+static func part(key: String) -> Dictionary:
 	for p in PARTS:
-		if p[0] == key:
+		if p["key"] == key:
 			return p
-	return []
+	return {}
 
 
 static func level(t: Dictionary, key: String) -> int:
-	var p: Array = part(key)
+	var p: Dictionary = part(key)
 	if p.is_empty():
 		return 0
-	return clampi(int(t.get(key, 0)), 0, (p[2] as Array).size() - 1)
+	return clampi(int(t.get(key, 0)), 0, (p["teile"] as Array).size() - 1)
 
 
-## Wirkung auf das Fahrmodell. perf = false: Serienwerte (organisierte Rennen)
+## Einzelnes Teil aus der Liste
+static func item(key: String, lv: int) -> Dictionary:
+	var p: Dictionary = part(key)
+	if p.is_empty():
+		return {}
+	var list: Array = p["teile"]
+	return list[clampi(lv, 0, list.size() - 1)]
+
+
+## Wirkung aller eingebauten Teile auf das Fahrmodell. perf = false: Serienwerte (organisierte Rennen)
 static func effects(t: Dictionary, perf: bool) -> Dictionary:
-	if not perf:
-		return {"accel": 1.0, "top": 0.0, "brake": 1.0, "drain": 1.0, "grip": 1.0, "roll": 1.0}
-	return {
-		"accel": 1.0 + 0.12 * level(t, "motor"),          # Beschleunigung +12 % je Stufe
-		"top": 6.0 / 3.6 * level(t, "motor"),             # Höchsttempo +6 km/h je Stufe
-		"brake": 1.0 + 0.12 * level(t, "bremse"),         # Bremse +12 % je Stufe
-		"drain": 1.0 - 0.2 * level(t, "nitro"),           # Nitro hält 25 % bzw. 67 % länger
-		"grip": 1.0 + 0.05 * level(t, "spoiler"),         # Kurvenhaftung +5 % je Stufe
-		"roll": 1.0 - 0.3 * level(t, "fahrwerk"),         # weniger Wanken
-	}
+	var e: Dictionary = NEUTRAL.duplicate()
+	if perf:
+		for p in PARTS:
+			var w: Dictionary = item(p["key"], level(t, p["key"])).get("wirkung", {})
+			for k in w:
+				if k == "top":
+					e["top"] += float(w[k]) / 3.6
+				else:
+					e[k] *= float(w[k])
+	return e
 
 
 ## Kurzer Bauplan-Code, z. B. "M2 B1 N0 S3 F1 R4": zeigt, wie einzigartig das Fahrzeug ist
@@ -61,7 +121,7 @@ static func code(t: Dictionary) -> String:
 static func pack(t: Dictionary) -> Array:
 	var a: Array = []
 	for p in PARTS:
-		a.append(level(t, p[0]))
+		a.append(level(t, p["key"]))
 	return a
 
 
@@ -69,7 +129,7 @@ static func unpack(a) -> Dictionary:
 	var t := fresh()
 	if a is Array:
 		for i in range(mini(a.size(), PARTS.size())):
-			t[PARTS[i][0]] = int(a[i])
+			t[PARTS[i]["key"]] = int(a[i])
 	return t
 
 
