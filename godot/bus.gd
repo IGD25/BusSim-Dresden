@@ -9,6 +9,7 @@ const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
 const Tuning = preload("res://tuning.gd")
 const Weight = preload("res://weight.gd")
+const Models = preload("res://models.gd")
 # Gelände (Etappe 23): Anteil der Hangabtriebskraft. 1,0 wäre echt; ein voller Bus käme dann
 # an 10 % Steigung kaum über 30 km/h. 0,6 fühlt sich wie ein kräftiger Bus an.
 const SLOPE_K := 0.6
@@ -43,6 +44,9 @@ const NITRO_TOP := 150.0 / 3.6 # m/s, Höchsttempo mit Nitro (ca. 150 km/h)
 const NITRO_ACCEL := 2.5       # Faktor auf die Beschleunigung, solange Nitro läuft
 const NITRO_DRAIN := 10.0      # % pro Sekunde, solange Nitro läuft (Tank leer nach 10 s)
 const NITRO_START := 100.0 / 3.0 # % beim Spiel- und Rennstart; mehr gibt es nur durch Einsammeln (pickups.gd)
+const ACC_MIN := 0.25           # auch der schlechteste Umbau fährt noch an
+const ACC_MAX := 3.6            # mehr Kraft bringen die Reifen nicht auf die Straße
+const EMPTY_TOP := 15.0 / 3.6  # m/s mit leerem Tank
 const NITRO_DECAY := 3.0       # m/s², wie schnell das Tempo nach Nitro auf 120 km/h zurückgeht
 const BRAKE_HI := 7.0          # m/s², Bremse bei 120 km/h (ab 50 km/h steigt sie linear bis dahin). Bremsen bricht Nitro ab
 const HANDBRAKE := 9.0         # m/s², Handbremse (Leertaste): stärkste Verzögerung, bricht Nitro ab
@@ -112,15 +116,18 @@ var last_xz := Vector2(1.0e9, 1.0e9)
 var bridge_at: Callable       # vom Hauptskript: liegt (x, z) auf einer Brückenstraße? (nach Versetzen)
 
 
-var vehicle := 0               # 0 Stadtbus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus. Grund-Fahrwerte sind für alle gleich.
+var vehicle := 0               # Nummer in models.gd (0 Stadtbus). Fahrwerte: Modell mal Teile, siehe refresh_fx
 var tuning: Dictionary = {}    # Etappe 31: eingebaute Teile (tuning.gd)
 var tune_perf := true          # false: Serienwerte (organisierte Rennen)
-var fx: Dictionary = Tuning.NEUTRAL.duplicate()   # Wirkung der Teile (tuning.gd)
+var fx: Dictionary = Tuning.effects(0, {})   # Wirkung von Modell und Teilen (tuning.gd)
+var fuel_ok := true            # Etappe 36: false = Tank leer, nur noch Schritttempo (vom Hauptskript)
+var gas_on := false            # Gaspedal im letzten Schritt (für den Verbrauch)
 var mass := Vector2(3900.0, 7100.0)   # kg vorn, hinten (Etappe 34, weight.gd)
 var extra_kg := Vector2.ZERO   # weitere kg vorn, hinten (künftige Teile, Tests)
 var wx: Dictionary = {"k": 1.0, "shift": 0.0, "grip": 1.0, "turn": 1.0, "tail": 0.0}   # Wirkung des Gewichts
 var tail_slide := false        # hecklastig: Heck bricht gerade ohne Leertaste aus
 var tail_slides := 0           # zählt das Ausbrechen (für Tests)
+var built_look: Dictionary = {}   # Karosserie-Teile, mit denen das Modell gebaut ist
 var art := 0.0                 # Knickwinkel des Gelenkbusses (rad)
 var col_shape: CollisionShape3D
 var hit_x := 2.4               # Trefferfläche gegen Verkehr (halbe Breite, halbe Länge) und Fußgänger
@@ -140,7 +147,8 @@ func _ready() -> void:
 
 
 func _build_model() -> void:
-	var m: Dictionary = BusModel.make(skin, vehicle)
+	var m: Dictionary = BusModel.make(skin, vehicle, Tuning.look(tuning))
+	built_look = Tuning.look(tuning)
 	model = m
 	var bx: Vector3 = m["box"]
 	(col_shape.shape as BoxShape3D).size = bx
@@ -180,12 +188,16 @@ func _build_model() -> void:
 	_refresh()
 
 
-## Fahrzeug wechseln (0 Bus, 1 Auto): Modell neu bauen, Fahrwerte bleiben.
+## Fahrzeug wechseln (Nummer in models.gd): Modell neu bauen, Fahrwerte des Modells übernehmen
 func set_vehicle(k: int) -> void:
-	k = clampi(k, 0, 3)
+	k = clampi(k, 0, Models.LIST.size() - 1)
 	if k == vehicle and model_root != null:
 		return
 	vehicle = k
+	_rebuild()
+
+
+func _rebuild() -> void:
 	if model_root != null:
 		remove_child(model_root)
 		model_root.queue_free()
@@ -199,8 +211,11 @@ func set_tuning(t: Dictionary) -> void:
 	tuning = t.duplicate()
 	refresh_fx()
 	if not model.is_empty():
-		Tuning.decorate(model, tuning)
-		model_root.position.y = -float(model.get("tune_low", 0.0))
+		if Tuning.look(tuning) != built_look:
+			_rebuild()
+		else:
+			Tuning.decorate(model, tuning)
+			model_root.position.y = -float(model.get("tune_low", 0.0))
 
 
 ## Organisierte Rennen: alle mit Serienwerten (false); sonst wirkt das Tuning (true)
@@ -211,7 +226,7 @@ func set_tune_perf(on: bool) -> void:
 
 ## Wirkung der Teile und des Gewichts neu berechnen (nach Fahrzeug- oder Teilewechsel)
 func refresh_fx() -> void:
-	fx = Tuning.effects(tuning, tune_perf)
+	fx = Tuning.effects(vehicle, tuning, tune_perf)
 	mass = Weight.mass(vehicle, tuning if tune_perf else {}, extra_kg if tune_perf else Vector2.ZERO)
 	wx = Weight.effects(vehicle, mass)
 
@@ -226,8 +241,9 @@ func set_skin(s) -> void:
 	skin = s
 	if visuals.has("paint"):
 		BusModel.apply_skin(visuals["paint"], s if s is Dictionary else BusModel.DEFAULT_SKIN)
-	if model.has("rear_paint"):
-		BusModel.apply_skin(model["rear_paint"], s if s is Dictionary else BusModel.DEFAULT_SKIN)
+	for k in ["rear_paint", "rear_paint2"]:
+		if model.has(k):
+			BusModel.apply_skin(model[k], s if s is Dictionary else BusModel.DEFAULT_SKIN)
 
 
 func set_cockpit(on: bool) -> void:
@@ -247,6 +263,7 @@ func set_night(k: float, real_lights: bool) -> void:
 	for sp in head_spots:
 		(sp as SpotLight3D).visible = real_lights and k > 0.2
 		(sp as SpotLight3D).light_energy = 6.0 * k
+		(sp as SpotLight3D).spot_range = 45.0 * float(fx["licht"])
 
 
 ## Schadensmodell
@@ -347,7 +364,7 @@ func _physics_process(dt: float) -> void:
 		drifting = true
 		drifts += 1
 		travel_yaw = rotation.y
-	var grip: float = lerpf(1.0, WET_GRIP * float(fx["wet"]), clampf(wet, 0.0, 1.0))
+	var grip: float = lerpf(1.0, minf(1.0, WET_GRIP * float(fx["wet"])), clampf(wet, 0.0, 1.0))
 	var mp: float = motor_power()
 	var st: float = 0.0
 	if controlled:
@@ -364,7 +381,7 @@ func _physics_process(dt: float) -> void:
 	if not shift:
 		boost_locked = false
 	var was_on: bool = boost_on
-	boost_on = gas and mp > 0.0 and shift and nitro > 0.0 and not boost_locked and not brk and not hb
+	boost_on = gas and mp > 0.0 and shift and nitro > 0.0 and fuel_ok and not bool(fx["ohne_nitro"]) and not boost_locked and not brk and not hb
 	if boost_on and not was_on:
 		ignitions += 1
 		ignite_kmh = speed * 3.6
@@ -379,6 +396,9 @@ func _physics_process(dt: float) -> void:
 	flame_k = move_toward(flame_k, f_goal, dt * (2.0 if flame_k > f_goal else 8.0))
 	BusModel.set_flames(model, flame_k)
 	var top: float = ((NITRO_TOP if boost_on else MAX_SPEED) + float(fx["top"])) * mp
+	if not fuel_ok:
+		top = minf(top, EMPTY_TOP)
+	gas_on = gas
 	var prev_speed: float = speed
 	if boost_on:
 		if super_t > 0.0:
@@ -389,7 +409,7 @@ func _physics_process(dt: float) -> void:
 			boost_locked = true
 	if gas and mp > 0.0:
 		var r: float = clampf(speed / top, 0.0, 1.0)
-		var acc: float = ACCEL * float(fx["accel"]) / float(wx["k"]) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
+		var acc: float = ACCEL * clampf(float(fx["accel"]) / float(wx["k"]), ACC_MIN, ACC_MAX) * mp * (1.0 - r * r * r * r) * (NITRO_ACCEL * float(fx["boost"]) if boost_on else 1.0) * (SUPER_ACCEL if super_t > 0.0 else 1.0)
 		if speed < top:
 			speed = minf(speed + acc * dt, top)
 	elif drifting and speed > 0.5 and not brk:
@@ -490,6 +510,8 @@ func _physics_process(dt: float) -> void:
 	if model.has("joint"):
 		art = clampf(art + (-yaw_rate - speed / (2.0 * BusModel.REAR_LEN) * sin(art)) * dt, -deg_to_rad(50.0), deg_to_rad(50.0))
 		(model["joint"] as Node3D).rotation.y = art
+		if model.has("joint2"):
+			(model["joint2"] as Node3D).rotation.y = art * 0.85
 	if steer_wheel:
 		steer_wheel.rotation.y = steer * 2.4
 	wheel_angle = fmod(wheel_angle - speed * dt / 0.5, TAU)

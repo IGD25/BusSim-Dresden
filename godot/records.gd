@@ -3,6 +3,7 @@ extends RefCounted
 ## Datei: bestenliste.dat neben dem Spielstand (H:\BusSim), geschützt wie spielstand.dat.
 ## Im LAN schickt jeder seine neuen Einträge an alle (Nachricht RECORD), jeder PC speichert eine Kopie.
 ## Eintrag: {"t": Sekunden, "name": Fahrer, "veh": Fahrzeug, "date": "21.12.2026", "score": Punkte, "safe": 0..100}
+## Rennen haben je Feld und Leistungsklasse eine eigene Liste ("F4/C", Etappe 39), die Freie Werkstatt ihre eigene ("F4/C frei").
 ## Rennen werden nach Zeit sortiert, Linien nach Punkten (Zeit und Sicherheit, siehe line_score).
 
 const Account = preload("res://account.gd")
@@ -27,6 +28,12 @@ static func load_all() -> void:
 		for cat in ["race", "line"]:
 			if d.has(cat) and d[cat] is Dictionary:
 				data[cat] = d[cat]
+		# Einträge vor Etappe 39: Alle Fahrzeuge fuhren wie der Stadtbus, das ist Klasse C
+		for key in data["race"].keys():
+			if not str(key).contains("/"):
+				if not data["race"].has(str(key) + "/C"):
+					data["race"][str(key) + "/C"] = data["race"][key]
+				data["race"].erase(key)
 	elif r["bad"]:
 		Account.notice = "Bestenliste war verändert oder kaputt und wurde geleert."
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(_file()))

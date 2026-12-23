@@ -139,6 +139,14 @@ static func fresh(default_name: String) -> Dictionary:
 		"vehicle": 0,
 		"tuning": Tuning.fresh(),     # Etappe 31: eingebaute Stufe je Teil
 		"parts": [],                  # gekaufte Teile "motor:2"
+		# Baukasten (Etappen 37 bis 41), siehe garage.gd. Schlüssel der Tabellen ist die Modellnummer
+		"models": [0],                # Modelle im Besitz
+		"builds": {}, "names": {},    # Aufbau und eigener Name je Modell
+		"skins_m": {}, "skin_m": {},  # gekaufte und gewählte Lackierung je Modell
+		"perfect": {},                # perfekte Linien oder Rennen je Modell
+		"plans": [],                  # Baupläne
+		"fuel": {},                   # Tankinhalt je Modell (0 bis 1)
+		"free": false, "free_builds": {}, "free_money": 0.0, "own_vehicle": 0,
 		"stats": {"stops": 0, "lines": 0, "races": 0, "wins": 0, "jobs": 0, "km": 0.0, "earned": 0.0},
 		"settings": {"quality": 2, "time": 0, "weather": 0, "volume": 0.8, "cam": 0, "cam_zoom": 1.0, "steer": 1,
 				"cars": TRAFFIC_DEFAULT, "peds": TRAFFIC_DEFAULT},
@@ -160,9 +168,14 @@ static func load_account(default_name: String) -> Dictionary:
 	if not r["ok"]:
 		return acc
 	var d: Dictionary = r["data"]
+	_baukasten(d)
 	# Bekannte Felder übernehmen, fehlende mit Standardwerten auffüllen
 	for k in acc:
 		if d.has(k):
+			if k in ["builds", "names", "skins_m", "skin_m", "perfect", "fuel", "free_builds"]:
+				if d[k] is Dictionary:
+					acc[k] = d[k]
+				continue
 			if typeof(acc[k]) == TYPE_DICTIONARY:
 				if typeof(d[k]) != TYPE_DICTIONARY:
 					continue
@@ -182,6 +195,22 @@ static func load_account(default_name: String) -> Dictionary:
 	if not acc["skins"].has(acc["skin"]):
 		acc["skin"] = "dresden"
 	return acc
+
+
+## Spielstände vor dem Baukasten: Die vier alten Fahrzeuge bleiben im Besitz, mit ihrem Aufbau und den Lackierungen
+static func _baukasten(d: Dictionary) -> void:
+	if d.has("models"):
+		return
+	d["models"] = [0, 1, 2, 3]
+	d["builds"] = {}
+	d["skins_m"] = {}
+	d["skin_m"] = {}
+	for m in d["models"]:
+		if d.get("tuning") is Dictionary:
+			d["builds"][m] = (d["tuning"] as Dictionary).duplicate()
+		if d.get("skins") is Array:
+			d["skins_m"][m] = (d["skins"] as Array).duplicate()
+		d["skin_m"][m] = str(d.get("skin", "dresden"))
 
 
 static func save_account(acc: Dictionary) -> bool:

@@ -11,6 +11,8 @@ extends Node3D
 ## (Geisterstart), danach gelten wieder normale Zusammenstöße.
 
 const ECON = preload("res://economy.gd")
+const Models = preload("res://models.gd")
+const Stats = preload("res://stats.gd")
 const AI = preload("res://ai_driver.gd")
 const BusModel = preload("res://bus_model.gd")
 const Terrain = preload("res://terrain.gd")
@@ -27,6 +29,8 @@ const FINISH_R := 22.0
 const MAX_TIME := 600.0
 const GHOST_SEP := 14.0      # m Abstand, ab dem der Geisterstart für ein Paar endet
 const GHOST_MIN_T := 1.5     # s nach dem Start mindestens
+# Etappe 39: KI-Gegner nach Klasse. Tempo und Beschleunigung gegenüber Klasse C (Vorschlag)
+const AI_KLASSE := {"D": [0.88, 0.85], "C": [1.0, 1.0], "B": [1.12, 1.35], "A": [1.25, 1.8], "S": [1.4, 2.4]}
 const FIELD_BLOCK := 15.0    # s nach einem Rennen, in denen Rennfelder nicht reagieren (Ziel liegt oft neben einem Feld)
 const AI_BOOST_S := 2.5     # s Schub der KI je Nitro-Flasche (Vorschlag)
 # Rennfelder: [Art (1 organisiert, 2 illegal), Start (ungefähr, x/z), Name des Starts, Ziel (ungefähr), Name des Ziels]
@@ -396,8 +400,10 @@ func hud_text() -> String:
 				return "%s: bereit in %.0f s ..." % [nm, ceilf(READY_TIME - field_t)]
 			var others: int = _ready_count(in_field) - 1
 			var rec: String = Records.best_text("race", rkey(in_field))
-			if rec != "":
-				nm += "  (Bestzeit %s)" % rec
+			nm += "  (Klasse %s%s)" % [main.my_klasse, ", Bestzeit " + rec if rec != "" else ""]
+			var fremd: Array = _other_klasse()
+			if others <= 0 and not fremd.is_empty():
+				return "%s: %s warten in anderer Klasse. Organisiert fährt jede Klasse für sich.  K = KI" % [nm, ", ".join(fremd)]
 			if others > 0:
 				return "%s: %d Fahrer bereit, Start gleich" % [nm, others + 1]
 			if ai_auto:
@@ -434,9 +440,25 @@ func _ready_count(kind: int) -> int:
 		var now: int = net.now_ms()
 		for t in net.players:
 			var pl: Dictionary = net.players[t]
-			if int(pl["field"]) == kind and now - int(pl["last_ms"]) < 1500:
+			if int(pl["field"]) == kind and now - int(pl["last_ms"]) < 1500 and _same_klasse(kind, int(t)):
 				n += 1
 	return n
+
+
+## Organisierte Rennen laufen je Klasse: Es starten nur Fahrer mit derselben Leistungsklasse zusammen.
+## Illegale und eigene Rennen sind für alle offen. Kein Teil und kein Fahrzeug ist verboten.
+func _same_klasse(fid: int, tok: int) -> bool:
+	return kind_of(fid) != 1 or net.klasse_of(tok) == main.my_klasse
+
+
+## Mitspieler, die im selben organisierten Feld warten, aber in anderer Klasse: ["Anna (A)", ...]
+func _other_klasse() -> Array:
+	var out: Array = []
+	if net and net.active and kind_of(my_field) == 1:
+		for t in net.players:
+			if int(net.players[t]["field"]) == my_field and not _same_klasse(my_field, int(t)):
+				out.append("%s (%s)" % [str(net.players[t]["name"]), net.klasse_of(int(t))])
+	return out
 
 
 func update(dt: float) -> void:
@@ -477,7 +499,7 @@ func _try_start(dt: float) -> void:
 		var now: int = net.now_ms()
 		for t in net.players:
 			var pl: Dictionary = net.players[t]
-			if int(pl["field"]) == my_field and now - int(pl["last_ms"]) < 1500 and int(pl["number"]) > 0:
+			if int(pl["field"]) == my_field and now - int(pl["last_ms"]) < 1500 and int(pl["number"]) > 0 and _same_klasse(my_field, int(t)):
 				cands.append([int(pl["number"]), int(t)])
 	if cands.size() >= 2 and net.my_number > 0:
 		alone_t = 0.0
@@ -536,7 +558,7 @@ func on_message(typ: int, from: int, d: Array) -> void:
 			print("RENNEN %s: Vorschlag %d, Feld %d, %d Teilnehmer, Rennhost %s" % [net.my_name, id, int(d[2]), parts.size(), "ich" if host_tok == net.my_token else str(host_tok)])
 			state = SYNC
 			main.bus.controlled = false
-			main.bus.set_tune_perf(kind_of(int(d[2])) != 1)   # Etappe 31: organisiert = Serienwerte
+			race["imp"] = main.bus.impacts
 			if host_tok != net.my_token:
 				for i in range(5):
 					get_tree().create_timer(0.12 * i).timeout.connect(func(): net.send_to(host_tok, [NetScript.PING, net.now_ms()]))
@@ -604,7 +626,7 @@ func on_message(typ: int, from: int, d: Array) -> void:
 				var e: Dictionary = d[3]
 				if e.has("t") and e.has("name"):
 					var rk: int = Records.add(str(d[1]), str(d[2]).substr(0, 80), {"t": float(e["t"]), "name": str(e["name"]).substr(0, 20),
-						"veh": int(e.get("veh", 0)), "date": str(e.get("date", "")).substr(0, 10),
+						"veh": int(e.get("veh", 0)), "vn": str(e.get("vn", "")).substr(0, 24), "date": str(e.get("date", "")).substr(0, 10),
 						"score": int(e.get("score", 0)), "safe": float(e.get("safe", 0.0))}, not main.no_save)
 					if main.bot_mode:
 						print("BESTENLISTE %s: von %s bekommen: %s %.1f s, Platz %d, Liste jetzt %d Einträge" % [str(main.acc["name"]), str(e["name"]), str(d[2]), float(e["t"]), rk, Records.top(str(d[1]), str(d[2])).size()])
@@ -699,6 +721,7 @@ func _on_result(d: Array) -> void:
 			main.money += prize
 			main.stat_add("wins", 1)
 			last_result = "Gewonnen! %s: +%d € (Zeit %d:%02d)" % [what, prize, int(secs) / 60, int(secs) % 60] if prize > 0 else "Gewonnen! (Zeit %d:%02d)" % [int(secs) / 60, int(secs) % 60]
+			last_result += _perfekt()
 		else:
 			last_result = "%s hat gewonnen (Zeit %d:%02d)." % [wname, int(secs) / 60, int(secs) % 60] + ("" if prize <= 0 else " Du bekommst diesmal nichts.")
 		if last_rank > 0:
@@ -767,26 +790,29 @@ func _start_ai_race(fid: int) -> void:
 	var drv = AI.new()
 	# KI startet am selben Punkt wie der Spieler (Geisterstart, bis beide getrennt sind)
 	var sp: Vector3 = bus.global_position
-	drv.setup(route, Vector2(sp.x, sp.z), bus.rotation.y, 19.0 if kind == 1 else 21.0)
-	drv.a_lat = bus.a_lat_max + 0.2   # KI lenkt so gut wie der Spieler (Einstellung „Lenkung“)
-	var m: Dictionary = BusModel.make({"a": Color(0.85, 0.1, 0.1), "b": Color(0.1, 0.1, 0.1), "c": Color(1, 1, 1), "pattern": 5, "metal": 0.4, "rough": 0.25})
+	var kf: Array = AI_KLASSE[main.my_klasse]
+	var ai_model: int = _ai_model(main.my_klasse)
+	drv.setup(route, Vector2(sp.x, sp.z), bus.rotation.y, (19.0 if kind == 1 else 21.0) * float(kf[0]))
+	drv.accel *= float(kf[1])
+	drv.a_lat = (bus.a_lat_max + 0.2) * clampf(float(Models.base(ai_model)["grip"]), 0.7, 1.8)   # KI lenkt so gut wie ihr Fahrzeug
+	var m: Dictionary = BusModel.make({"a": Color(0.85, 0.1, 0.1), "b": Color(0.1, 0.1, 0.1), "c": Color(1, 1, 1), "pattern": 5, "metal": 0.4, "rough": 0.25}, ai_model)
 	var node: Node3D = m["root"]
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.5, 3.0, 11.6)
+	box.size = m["box"]
 	cs.shape = box
-	cs.position = Vector3(0, 1.5, 0)
+	cs.position = Vector3(0, float(m["box_y"]), 0)
 	body.add_child(cs)
 	body.add_child(node)
 	var tag := Label3D.new()
-	tag.text = "KI-Gegner"
+	tag.text = "KI-Gegner (%s)" % main.my_klasse
 	tag.font_size = 56
 	tag.pixel_size = 0.012
 	tag.outline_size = 12
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0, 4.8, 0)
+	tag.position = Vector3(0, float(m["tag_y"]), 0)
 	body.add_child(tag)
 	add_child(body)
 	body.global_position = sp
@@ -800,9 +826,9 @@ func _start_ai_race(fid: int) -> void:
 	main.pickups.set_race(maxi(1, int(race["id"])), route)
 	state = COUNT
 	bus.controlled = false
-	bus.set_tune_perf(kind != 1)   # Etappe 31: organisiert = Serienwerte
+	race["imp"] = bus.impacts
 	finish_node.visible = true
-	main.toast("Rennen gegen die KI! Ziel: %s%s" % [finish_name, "  (Serienwerte)" if kind == 1 else ""])
+	main.toast("Rennen gegen die KI! Ziel: %s%s" % [finish_name, "  (Klasse %s)" % main.my_klasse])
 
 
 func _update_ai(dt: float) -> void:
@@ -850,6 +876,7 @@ func _update_ai(dt: float) -> void:
 					main.money += pot
 					main.stat_add("wins", 1)
 					last_result = "Gegen die KI gewonnen! +%d € (Zeit %d:%02d)" % [pot, int(secs) / 60, int(secs) % 60] if pot > 0 else "Gegen die KI gewonnen! (Zeit %d:%02d)" % [int(secs) / 60, int(secs) % 60]
+					last_result += _perfekt()
 				else:
 					last_result = "Die KI war schneller. Zeit %d:%02d" % [int(secs) / 60, int(secs) % 60]
 				if last_rank > 0:
@@ -883,12 +910,34 @@ func _clear_ai() -> void:
 
 ## Bestenliste -------------------------------------------------------------------
 
-## Schlüssel eines Feldes in der Bestenliste: feste Felder "F1".."F9", eigene Strecken nach Lage
-func rkey(fid: int) -> String:
+## Schlüssel eines Feldes in der Bestenliste: feste Felder "F1".."F9", eigene Strecken nach Lage. Dahinter die
+## Leistungsklasse (Etappe 39), in der Freien Werkstatt eine eigene Liste
+func rkey(fid: int, kl := "") -> String:
+	if kl == "":
+		kl = main.my_klasse + (" frei" if main.garage.is_free() else "")
 	var fd: Dictionary = field_of(fid)
-	if fd.has("rkey"):
-		return str(fd["rkey"])
-	return "F%d" % fid
+	return "%s/%s" % [str(fd["rkey"]) if fd.has("rkey") else "F%d" % fid, kl]
+
+
+## KI-Gegner: ein Fahrzeug derselben Klasse, wenn möglich auch Bus gegen Bus oder PKW gegen PKW
+func _ai_model(kl: String) -> int:
+	var gut: Array = []
+	var alle: Array = []
+	for i in range(Models.LIST.size()):
+		if Stats.klasse(i, {}) == kl:
+			alle.append(i)
+			if Models.is_bus(i) == Models.is_bus(main.bus.vehicle):
+				gut.append(i)
+	if not gut.is_empty():
+		return gut[randi() % gut.size()]
+	return alle[randi() % alle.size()] if not alle.is_empty() else 0
+
+
+## Perfektes Rennen (PKW, zählt für Diamant): gewonnen ohne einen Unfall. Eigene Strecken zählen nicht.
+func _perfekt() -> String:
+	if int(race.get("kind", 3)) == 3 or main.bus.impacts != int(race.get("imp", -1)) or Models.is_bus(main.bus.vehicle):
+		return ""
+	return "  ·  " + main.garage.add_perfect(main.bus.vehicle) if not main.garage.is_free() else ""
 
 
 ## Eigene Zeit eintragen und im LAN an alle schicken
@@ -897,7 +946,7 @@ func _record(secs: float) -> void:
 	if race.is_empty() or secs <= 0.0:
 		return
 	var fid: int = int(race.get("field", 0))
-	var e := {"t": snappedf(secs, 0.1), "name": str(main.acc["name"]).substr(0, 20), "veh": int(main.bus.vehicle), "date": Records.today()}
+	var e := {"t": snappedf(secs, 0.1), "name": str(main.acc["name"]).substr(0, 20), "veh": int(main.bus.vehicle), "vn": str(main.garage.name_of(main.bus.vehicle)), "date": Records.today()}
 	last_rank = Records.add("race", rkey(fid), e, not main.no_save)
 	if main.bot_mode:
 		print("BESTENLISTE %s: eigene Zeit %.1f s auf %s, Platz %d" % [str(main.acc["name"]), secs, rkey(fid), last_rank])

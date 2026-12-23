@@ -6,16 +6,7 @@ extends RefCounted
 ## Alle Zahlen sind Vorschläge.
 
 const Tuning = preload("res://tuning.gd")
-
-# Leergewicht in kg [vorn, hinten]: Stadtbus, Limousine, Kleinwagen, Gelenkbus. Bei Bussen sitzt der Motor hinten.
-const BASE := [
-	[3900.0, 7100.0],
-	[650.0, 550.0],
-	[550.0, 350.0],
-	[7000.0, 10000.0],
-]
-# Das Gewicht der Teile steht bei den Teilen (tuning.gd, für PKW). Beim Bus sind sie größer:
-const BUS_K := 8.0
+const Models = preload("res://models.gd")
 
 const GRIP_POW := 0.5          # Kurvenhaftung sinkt mit der Wurzel des Mehrgewichts
 const UNDER_K := 1.5           # je 10 Prozentpunkte kopflastiger 15 % weniger Einlenken
@@ -25,25 +16,12 @@ const HIT_MIN := 0.4           # Zusammenstoß zwischen Spielern: Schaden des Sc
 const HIT_MAX := 1.6
 
 
-static func is_bus(kind: int) -> bool:
-	return kind == 0 or kind == 3
-
-
-## Mehrgewicht eines Teils in kg als Vector2(vorn, hinten)
-static func part_kg(kind: int, key: String, lv: int) -> Vector2:
-	var kg: float = float(Tuning.item(key, lv).get("kg", 0.0)) * (BUS_K if is_bus(kind) else 1.0)
-	var f: float = float(Tuning.part(key).get("vorn", 0.5))
-	if key == "motor" and is_bus(kind):
-		f = 0.0
-	return Vector2(kg * f, kg * (1.0 - f))
-
-
-## Masse des ganzen Fahrzeugs als Vector2(vorn, hinten). extra: weitere kg (vorn, hinten) für künftige Teile und Tests
-static func mass(kind: int, tuning: Dictionary, extra := Vector2.ZERO) -> Vector2:
-	var b: Array = BASE[clampi(kind, 0, BASE.size() - 1)]
+## Masse des ganzen Fahrzeugs als Vector2(vorn, hinten). extra: weitere kg (vorn, hinten), z. B. Tests
+static func mass(model: int, tuning: Dictionary, extra := Vector2.ZERO) -> Vector2:
+	var b: Array = Models.of(model)["kg"]
 	var m := Vector2(float(b[0]), float(b[1])) + extra
 	for p in Tuning.PARTS:
-		m += part_kg(kind, p["key"], Tuning.level(tuning, p["key"]))
+		m += Tuning.part_kg(model, p["key"], Tuning.level(tuning, p["key"]))
 	return Vector2(maxf(m.x, 50.0), maxf(m.y, 50.0))
 
 
@@ -56,8 +34,8 @@ static func front_share(m: Vector2) -> float:
 
 
 ## Wirkung im Vergleich zum Serienfahrzeug
-static func effects(kind: int, m: Vector2) -> Dictionary:
-	var m0: Vector2 = mass(kind, {})
+static func effects(model: int, m: Vector2) -> Dictionary:
+	var m0: Vector2 = mass(model, {})
 	var k: float = total(m) / total(m0)
 	var d: float = front_share(m) - front_share(m0)
 	return {
@@ -75,8 +53,8 @@ static func hit_factor(mine: float, other: float) -> float:
 
 
 ## Kurzer Satz für die Garage
-static func hint(kind: int, m: Vector2) -> String:
-	var e: Dictionary = effects(kind, m)
+static func hint(model: int, m: Vector2) -> String:
+	var e: Dictionary = effects(model, m)
 	var out: Array = []
 	var pct: int = roundi((float(e["k"]) - 1.0) * 100.0)
 	if pct >= 1:

@@ -23,6 +23,11 @@ const Records = preload("res://records.gd")
 const Tuning = preload("res://tuning.gd")
 const Weight = preload("res://weight.gd")
 const Stats = preload("res://stats.gd")
+const Models = preload("res://models.gd")
+const GarageScript = preload("res://garage.gd")
+const FuelScript = preload("res://fuel.gd")
+const WerkstattScript = preload("res://werkstatt.gd")
+const MenuScript = preload("res://hauptmenue.gd")
 const JobsScript = preload("res://jobs.gd")
 
 const MAX_LIFE := 100.0
@@ -64,10 +69,10 @@ var clean := true
 # Unfall und Drift und erholt sich langsam. Er bestimmt den Bonus am Halt (Vorschlag).
 const COMFORT_BRAKE := 4.0      # m/s² Verzögerung, ab der es unangenehm wird (Betriebsbremse 3,5 ist noch angenehm)
 const COMFORT_LAT := 3.0        # m/s² Querbeschleunigung, ab der es unangenehm wird
+const PERFECT_COMFORT := 90.0   # % Komfort im Schnitt für eine perfekte Linie (Etappe 41)
 const COMFORT_HIT := 20.0       # je Unfall
 const COMFORT_DRIFT := 25.0     # je Sekunde Drift
 const COMFORT_BACK := 1.5       # je Sekunde ruhiger Fahrt zurück
-const SEATS := [60, 4, 4, 90]  # Plätze: Stadtbus, Auto, Kleinwagen, Gelenkbus
 var comfort := 100.0
 var comfort_v := 0.0
 var comfort_imp := 0
@@ -121,6 +126,8 @@ var map_center := Vector2.ZERO
 var map_size := 2400.0
 var map_center_arg := Vector2.INF   # nur für Screenshots
 var open_lines_menu := false
+var arg_gallery := 0
+var veh_gallery := false     # --fahrzeug-galerie: alle Modelle nebeneinander (Screenshots)
 var skin_gallery := false    # --skin-galerie: alle Lackierungen nebeneinander (für Screenshots)
 var invite_after := -1.0     # Bots: nach so vielen Sekunden alle einladen
 var bot_custom: Array = []      # Bots: eigene Strecke [sx, sz, fx, fz] anlegen und hineinstellen
@@ -134,13 +141,8 @@ var map_edit_start := Vector2.ZERO
 var map_press := Vector2.ZERO
 var board_open := false         # Taste B: Bestenlisten
 var board_label: Label
-var tune_opts: Dictionary = {}  # Etappe 31: Teil -> OptionButton
-var tune_info: Label
-var tune_bars: Control         # Etappe 35: Werte-Balken
-var tune_prev: Array = []      # Vorschau [Platz, Stufe], leer = keine
-var garage_m: Dictionary = {}  # Modell in der Garage (Rückgabe von BusModel.make)
-var arg_preview := ""          # --vorschau=motor:3 (Screenshots)
-var garage_rear_paint = null
+var board_text: Label
+var arg_view := ""             # --werkstatt=Feld:Stufe, "menue", "fahrzeuge", "lack", "plan" (Screenshots)
 var jobs                         # Etappe 32: Aufträge BSZ ET
 # Etappe 33: gemeinsam im LAN
 const TAKT_MIN := 300.0          # m Abstand zum Mitspieler auf derselben Linie, ab dem es Takt ist
@@ -194,19 +196,14 @@ var set_volume: HSlider
 var set_cars: HSlider
 var set_peds: HSlider
 var set_back_to := 0
-var garage_panel: Control
-var garage_list: ItemList
-var garage_info: Label
-var garage_btn: Button
-var garage_vp: SubViewport
-var garage_model: Node3D
-var garage_paint: ShaderMaterial
-var garage_sel := 0
-var garage_w3: Node3D
-var garage_cam: Camera3D
-var garage_veh := 0
-var garage_veh_btns: Array = []
-var garage_from_shop := false
+var garage_panel: Control      # werkstatt.gd: Fahrzeuge und Umbau
+var garage                     # garage.gd: Besitz, Aufbauten, Preise
+var fuel                       # fuel.gd: Tank, Verbrauch, Tankstellen
+var seats_n := 60              # Plätze des aktuellen Fahrzeugs
+var my_klasse := "C"           # Leistungsklasse des aktuellen Fahrzeugs (Etappe 39)
+var tacho_max := 160.0
+var testfahrt: Dictionary = {} # Probefahrt aus der Werkstatt (leer = keine)
+var board_panel: Control
 var shop_panel: Control
 var shop_icon: Control
 var shop_labels: Dictionary = {}
@@ -304,6 +301,7 @@ func _ready() -> void:
 	_bind("map_new_race", [KEY_N])
 	_bind("job", [KEY_O])
 	_bind("tow", [KEY_Z])
+	_bind("fuel", [KEY_F])
 	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
 	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 
@@ -359,11 +357,23 @@ func _ready() -> void:
 
 	bus = BusScript.new()
 	bus.skin = Skins.by_id(str(acc["skin"]))
-	bus.vehicle = 1 if arg_auto else clampi(int(acc.get("vehicle", 0)), 0, 3)
-	if arg_vehicle >= 0:
-		bus.vehicle = arg_vehicle
+	garage = GarageScript.new(self)
+	var veh0: int = 1 if arg_auto else (arg_vehicle if arg_vehicle >= 0 else clampi(int(acc["vehicle"]), 0, Models.LIST.size() - 1))
+	if arg_auto or arg_vehicle >= 0:
+		if not garage.owns_model(veh0):
+			(acc["models"] as Array).append(veh0)      # nur für Tests und Screenshots
+		acc["vehicle"] = veh0
+	elif not garage.owns_model(veh0):
+		acc["vehicle"] = Models.START
+	acc["tuning"] = garage.build(int(acc["vehicle"]))
+	acc["skin"] = garage.skin_of(int(acc["vehicle"]))
+	bus.skin = Skins.by_id(str(acc["skin"]))
+	bus.vehicle = int(acc["vehicle"])
 	if not arg_tuning.is_empty():
 		acc["tuning"] = arg_tuning
+		acc["builds"][bus.vehicle] = arg_tuning.duplicate()
+		for tk in arg_tuning:
+			(acc["parts"] as Array).append(GarageScript.tag(tk, int(arg_tuning[tk])))
 	bus.tuning = (acc["tuning"] as Dictionary).duplicate()
 	bus.bridge_at = city.bridge_road_at
 	add_child(bus)
@@ -386,6 +396,11 @@ func _ready() -> void:
 	pickups = PickupScript.new()
 	add_child(pickups)
 	pickups.setup(self, net, traffic)
+	fuel = FuelScript.new()
+	add_child(fuel)
+	fuel.setup(self, traffic)
+	fuel.on = fm_test == "" and not bot_mode
+	_vehicle_changed()
 	net.message.connect(pickups.on_message)
 	net.joined.connect(func(tok: int, _n: String) -> void: pickups.send_state(tok))
 	race.ai_auto = (bot_mode or fm_test != "") and bot_custom.is_empty()
@@ -434,10 +449,12 @@ func _ready() -> void:
 		get_tree().create_timer(1.0).timeout.connect(_open_lines)
 	if skin_gallery:
 		_build_skin_gallery()
+	if veh_gallery:
+		_build_vehicle_gallery()
+	if arg_view != "":
+		call_deferred("_shot_view")
 	if open_garage:
 		call_deferred("_open_garage", false)
-		if arg_preview != "":
-			call_deferred("_tune_preview", [arg_preview.get_slice(":", 0), int(arg_preview.get_slice(":", 1))])
 	if test_near_stop:
 		call_deferred("_test_near_stop")
 	if test_shop:
@@ -558,9 +575,12 @@ func _parse_args() -> void:
 		elif s == "--test-linien":
 			fm_test = "lines_start"
 		elif s.begins_with("--fahrzeug="):
-			arg_vehicle = clampi(int(s.substr(11)), 0, 3)
-		elif s.begins_with("--vorschau="):
-			arg_preview = s.substr(11)
+			arg_vehicle = clampi(int(s.substr(11)), 0, Models.LIST.size() - 1)
+		elif s.begins_with("--werkstatt="):
+			arg_view = s.substr(12)
+		elif s.begins_with("--fahrzeug-galerie"):
+			veh_gallery = true
+			arg_gallery = int(s.get_slice("=", 1)) if s.contains("=") else 0
 		elif s.begins_with("--tuning="):
 			arg_tuning = Tuning.unpack(Array(s.substr(9).split(",")).map(func(x): return int(x)))
 		elif s == "--test-auftrag":
@@ -584,6 +604,8 @@ func _parse_args() -> void:
 			fm_test = "sweet_start"
 		elif s == "--test-baukasten":
 			fm_test = "build_start"
+		elif s == "--test-werkstatt":
+			fm_test = "shop_start"
 		elif s == "--test-nitro-flaschen":
 			fm_test = "pickups_start"
 		elif s == "--test-rennfelder":
@@ -663,7 +685,9 @@ func _take_shot() -> void:
 ## Konto ------------------------------------------------------------------------
 
 func save_now() -> void:
-	acc["money"] = money
+	acc["money"] = float(testfahrt["money"]) if not testfahrt.is_empty() else money
+	if fuel != null and testfahrt.is_empty():
+		fuel.store()
 	if not no_save:
 		Account.save_account(acc)
 
@@ -927,8 +951,8 @@ func _build_hud() -> void:
 	big_root.add_child(big_over)
 	big_over.draw.connect(_draw_big)
 	var mh := _label(big_root, 15, Color(0.9, 0.9, 0.9))
-	_anchor(mh, 0, 1, 0, 1, 20, -36, 900, -10)
-	mh.text = "Mausrad oder +/-: zoomen   Ziehen: verschieben   Rechtsklick: zum Bus   M: schließen"
+	_anchor(mh, 0, 1, 0, 1, 20, -54, 900, -8)
+	mh.text = "Mausrad oder +/-: zoomen   Ziehen: verschieben   Rechtsklick: zum Bus   M: schließen\nOrange: Tankstelle, grün: Ladesäule (je nach Motor)   Hellblau: Nitro-Flasche   Blau: Haltestelle"
 
 
 func _make_panel(title: String, items: Array, width: float = 440.0) -> Control:
@@ -963,39 +987,11 @@ func _panel_box(p: Control) -> VBoxContainer:
 
 func _build_panels() -> void:
 	# Hauptmenü
-	menu_panel = _make_panel("Bus Simulator Dresden", [])
-	var mv := _panel_box(menu_panel)
-	var sub := Label.new()
-	sub.text = "Freie Fahrt durch die echte Innenstadt"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
-	mv.add_child(sub)
-	var nh := HBoxContainer.new()
-	mv.add_child(nh)
-	var nl := Label.new()
-	nl.text = "Dein Name:"
-	nl.custom_minimum_size = Vector2(110, 0)
-	nh.add_child(nl)
-	name_edit = LineEdit.new()
-	name_edit.text = str(acc["name"])
-	name_edit.max_length = 20
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_edit.text_changed.connect(func(t): acc["name"] = t)
-	nh.add_child(name_edit)
-	for it in [["Allein fahren", _start_round], ["Im LAN fahren (bis 12 Spieler)", _start_lan],
-			["Garage: Fahrzeug und Lackierung", _open_garage.bind(false)], ["Einstellungen", _open_settings.bind(0)],
-			["Anleitung", _show_tut], ["Beenden", _quit]]:
-		var b := Button.new()
-		b.text = it[0]
-		b.custom_minimum_size = Vector2(0, 44)
-		b.pressed.connect(it[1])
-		mv.add_child(b)
-	menu_info = Label.new()
-	menu_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	menu_info.custom_minimum_size = Vector2(400, 0)
-	menu_info.add_theme_color_override("font_color", Color(0.8, 0.82, 0.86))
-	mv.add_child(menu_info)
+	menu_panel = MenuScript.new()
+	ui.add_child(menu_panel)
+	menu_panel.setup(self)
+	menu_info = menu_panel.info
+	name_edit = menu_panel.name_edit
 
 	# Pause
 	pause_panel = _make_panel("Pause", [
@@ -1030,9 +1026,26 @@ func _build_panels() -> void:
 	tv.add_child(tb)
 
 	_build_settings()
-	_build_garage()
+	# Bestenlisten aus dem Hauptmenü
+	board_panel = _make_panel("Bestenlisten", [], 760)
+	var bv := _panel_box(board_panel)
+	var bs := ScrollContainer.new()
+	bs.custom_minimum_size = Vector2(740, 470)
+	bv.add_child(bs)
+	board_text = Label.new()
+	board_text.add_theme_font_size_override("font_size", 16)
+	bs.add_child(board_text)
+	var bb := Button.new()
+	bb.text = "Zurück"
+	bb.custom_minimum_size = Vector2(0, 42)
+	bb.pressed.connect(func(): board_panel.visible = false; _show_menu())
+	bv.add_child(bb)
+	garage_panel = WerkstattScript.new()
+	ui.add_child(garage_panel)
+	garage_panel.setup(self)
 	shop_panel = _build_shop()
 	line_panel = _build_lines_panel()
+	ui.move_child(lbl_toast, -1)      # Meldungen auch über Menü und Werkstatt
 
 
 func _tutorial_text() -> String:
@@ -1048,6 +1061,7 @@ func _tutorial_text() -> String:
 		+ "O: Auftrag vom BSZ Elektrotechnik (Strehlener Platz): Schüler abholen und wegbringen, mit Zeitvorgabe. O noch einmal bricht ab.\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
+		+ "F: tanken oder laden (im Ring an der Säule, im Stand)\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
 		+ "Rechte Maustaste halten: umschauen (im Fahrerplatz den Kopf drehen, sonst um das Fahrzeug kreisen). Mausrad: Abstand. Q / E: Blick nach links / rechts.\n"
 		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
@@ -1064,10 +1078,20 @@ func _tutorial_text() -> String:
 		+ "Unfälle beschädigen Front, Seite, Heck und Motor. Front: Lenkung schwächer, kurz gesperrt. Heck: längerer Bremsweg. Motor: weniger Leistung, ganz kaputt fährt der Bus nicht mehr.\n"
 		+ "Die Seitengrafik oben rechts zeigt den Zustand (grün = gut, rot = kaputt). In der Werkstatt (T) kostet die Reparatur %.1f € je Prozent Schaden.\n" % ECON.REPAIR_PER_PERCENT
 		+ "Alle Teile kaputt: der Bus wird abgeschleppt.\n\n"
+		+ "TANKEN\n"
+		+ "Der grüne Bogen im Tacho zeigt den Tank. Ein Kilometer im Spiel verbraucht so viel wie zehn echte. Tankstellen und Ladesäulen stehen an ihren echten Orten auf der Karte.\n"
+		+ "Mit leerem Tank fährst du nur noch Schritttempo. In Rennen zählt der Sprit nicht, und vor jeder Buslinie tankt der Betriebshof voll (kostet den normalen Preis).\n\n"
+		+ "FAHRZEUGE UND WERKSTATT\n"
+		+ "Unter Fahrzeuge wählst du Bus oder PKW, die Klasse und eines von %d Modellen. In der Werkstatt baust du es um: Jedes Teil passt überall hinein und hat Vor- und Nachteile.\n" % Models.LIST.size()
+		+ "Serienteile deiner Modelle tauschst du kostenlos zwischen ihnen. Einzelne Teile kaufst du, und du bekommst beim Zurückgeben den vollen Preis.\n"
+		+ "Die Probefahrt ist immer kostenlos. In der Freien Werkstatt kostet gar nichts etwas, dafür gibt es eigene Bestenlisten.\n"
+		+ "Baupläne speicherst du unter einem Namen oder gibst sie als Code an Mitschüler weiter.\n\n"
 		+ "LACKIERUNGEN\n"
-		+ "In der Garage (Hauptmenü oder Werkstatt) kannst du Lackierungen kaufen und auswählen.\n\n"
+		+ "Du kaufst sie in der Werkstatt unter Lack, für jedes Modell einzeln. Gold bekommst du, wenn du alle Grundskins des Modells hast.\n"
+		+ "Diamant: Gold und 5 perfekte Linien (Bus: jeder Halt, kein Unfall, Komfort mindestens 90 %) oder 5 perfekte Rennen (PKW: Sieg ohne Unfall).\n\n"
 		+ "RENNEN\n"
 		+ "In der ganzen Stadt liegen Rennfelder (leuchtende Ringe, auf der Karte markiert), jedes mit eigenem Ziel.\n"
+		+ "Dein Umbau bestimmt die Klasse D, C, B, A oder S. In organisierten Rennen fährt nur dieselbe Klasse gegeneinander, die Bestenlisten sind nach Klassen getrennt.\n"
 		+ "Blau: Organisiertes Rennen. Kostet nichts, der Sieger bekommt %d €.\n" % int(ECON.RACE_PRIZE)
 		+ "Rot: Illegales Straßenrennen. Jeder zahlt %d € Einsatz, der Sieger bekommt den ganzen Topf.\n" % int(ECON.RACE_STAKE)
 		+ "Im Feld anhalten. Sobald mindestens zwei Spieler bereit sind, startet ein Countdown. Das Ziel steht am Ring und auf der Karte.\n"
@@ -1076,7 +1100,7 @@ func _tutorial_text() -> String:
 		+ "Bist du allein im Feld, wartest du auf Mitspieler. Mit K fährst du stattdessen gegen einen KI-Gegner (organisiert: %d € Preis).\n" % int(ECON.AI_RACE_PRIZE)
 		+ "Wer das Rennen aufgibt oder die Verbindung trennt, bekommt seinen Einsatz nicht zurück. Verlässt der Rennhost das Spiel, gibt es alles zurück.\n\n"
 		+ "LAN\n"
-		+ "„Im LAN fahren“ sucht automatisch andere Spieler im selben Netz. Windows fragt beim ersten Start nach der Firewall: bitte „Zulassen“ (UDP 7788 und 7789).")
+		+ "„Mit anderen“ sucht automatisch andere Spieler im selben Netz. Windows fragt beim ersten Start nach der Firewall: bitte „Zulassen“ (UDP 7788 und 7789).")
 
 
 func _build_settings() -> void:
@@ -1220,385 +1244,92 @@ func _apply_settings() -> void:
 		pause_panel.visible = true
 
 
-## Garage (Etappe 6): Lackierungen kaufen und auswählen, mit drehender Vorschau
-
-func _build_garage() -> void:
-	garage_panel = _make_panel("Garage: Fahrzeug, Lackierung und Tuning", [], 1220)
-	var v := _panel_box(garage_panel)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 16)
-	v.add_child(hb)
-	garage_list = ItemList.new()
-	garage_list.custom_minimum_size = Vector2(300, 380)
-	garage_list.item_selected.connect(_garage_select)
-	hb.add_child(garage_list)
-	var right := VBoxContainer.new()
-	hb.add_child(right)
-	var vrow := HBoxContainer.new()
-	vrow.add_theme_constant_override("separation", 8)
-	right.add_child(vrow)
-	garage_veh_btns.clear()
-	for vi in range(BusModel.KIND_NAMES.size()):
-		var vb := Button.new()
-		vb.text = BusModel.KIND_NAMES[vi]
-		vb.toggle_mode = true
-		vb.custom_minimum_size = Vector2(0, 38)
-		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.pressed.connect(_garage_vehicle.bind(vi))
-		vrow.add_child(vb)
-		garage_veh_btns.append(vb)
-	garage_vp = SubViewport.new()
-	garage_vp.size = Vector2i(520, 264)
-	garage_vp.own_world_3d = true
-	garage_vp.msaa_3d = Viewport.MSAA_4X
-	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	var w3 := Node3D.new()
-	garage_vp.add_child(w3)
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.14, 0.15, 0.18)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.75, 0.8, 0.9)
-	e.ambient_light_energy = 0.5
-	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.environment = e
-	w3.add_child(env)
-	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-35, -40, 0)
-	key.light_energy = 1.6
-	key.shadow_enabled = true
-	w3.add_child(key)
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-20, 140, 0)
-	fill.light_energy = 0.5
-	w3.add_child(fill)
-	var floor_mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 9.0
-	cyl.bottom_radius = 9.0
-	cyl.height = 0.1
-	floor_mi.mesh = cyl
-	floor_mi.position.y = -0.05
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(0.22, 0.23, 0.26)
-	fm.roughness = 0.35
-	floor_mi.material_override = fm
-	w3.add_child(floor_mi)
-	garage_w3 = w3
-	var gc := Camera3D.new()
-	gc.fov = 42.0
-	w3.add_child(gc)
-	gc.current = true
-	garage_cam = gc
-	garage_veh = bus.vehicle
-	_garage_show_model()
-	add_child(garage_vp)
-	var tr := TextureRect.new()
-	tr.texture = garage_vp.get_texture()
-	tr.custom_minimum_size = Vector2(520, 264)
-	right.add_child(tr)
-	garage_info = Label.new()
-	garage_info.add_theme_font_size_override("font_size", 20)
-	right.add_child(garage_info)
-	garage_btn = Button.new()
-	garage_btn.custom_minimum_size = Vector2(0, 44)
-	garage_btn.pressed.connect(_garage_action)
-	right.add_child(garage_btn)
-	tune_bars = Control.new()
-	tune_bars.custom_minimum_size = Vector2(520, 160)
-	tune_bars.draw.connect(_draw_tune_bars)
-	right.add_child(tune_bars)
-	# Etappe 31: Tuning, dritte Spalte
-	var tcol := VBoxContainer.new()
-	tcol.custom_minimum_size = Vector2(330, 0)
-	tcol.add_theme_constant_override("separation", 6)
-	hb.add_child(tcol)
-	var th := Label.new()
-	th.text = "Tuning"
-	th.add_theme_font_size_override("font_size", 22)
-	tcol.add_child(th)
-	tune_opts.clear()
-	for p in Tuning.PARTS:
-		var row := HBoxContainer.new()
-		var nl := Label.new()
-		nl.text = str(p["name"])
-		nl.custom_minimum_size = Vector2(110, 0)
-		row.add_child(nl)
-		var ob := OptionButton.new()
-		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ob.fit_to_longest_item = false   # sonst wird die Spalte breiter als das Fenster
-		ob.clip_text = true
-		ob.item_selected.connect(_tune_pick.bind(str(p["key"])))
-		row.add_child(ob)
-		tcol.add_child(row)
-		tune_opts[str(p["key"])] = ob
-	tune_info = Label.new()
-	tune_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tune_info.custom_minimum_size = Vector2(320, 0)
-	tune_info.add_theme_font_size_override("font_size", 14)
-	tcol.add_child(tune_info)
-	var back := Button.new()
-	back.text = "Zurück"
-	back.custom_minimum_size = Vector2(0, 42)
-	back.pressed.connect(_close_garage)
-	v.add_child(back)
-
-
-## Tuning-Liste füllen: gekauft/eingebaut/Preis
-func _tune_fill() -> void:
-	var owned: Array = acc["parts"]
-	for p in Tuning.PARTS:
-		var key: String = p["key"]
-		var ob: OptionButton = tune_opts[key]
-		ob.clear()
-		var cur: int = Tuning.level(acc["tuning"], key)
-		var lv: Array = p["teile"]
-		for i in range(lv.size()):
-			var has: bool = i == 0 or owned.has("%s:%d" % [key, i])
-			var txt: String = lv[i]["name"]
-			if i == cur:
-				pass   # der gewählte Eintrag ist der eingebaute (Punkt in der Liste)
-			elif has:
-				txt += "  (gekauft)"
-			else:
-				txt += "  %d €" % int(lv[i]["preis"])
-			var pk: Vector2 = Weight.part_kg(garage_veh, key, i)
-			if absf(pk.x + pk.y) >= 0.5:
-				txt += "  %+d kg" % int(pk.x + pk.y)
-			ob.add_item(txt)
-		ob.select(cur)
-	tune_prev = []
-	tune_bars.queue_redraw()
-	var same := 0
-	if lan:
-		var mine: Array = Tuning.pack(acc["tuning"])
-		for t in net.players:
-			var pl: Dictionary = net.players[t]
-			if pl.get("tune", []) == mine and pl.get("skin", []) == net.my_skin and int(pl.get("veh", -1)) == bus.vehicle:
-				same += 1
-	var gm: Vector2 = Weight.mass(garage_veh, acc["tuning"])
-	tune_info.text = "Gewicht: %s kg, davon vorn %d %%\n%s\n\n" % [_fmt_money(Weight.total(gm)), roundi(Weight.front_share(gm) * 100.0), Weight.hint(garage_veh, gm)]
-	tune_info.text += "Bauplan: %s\n%s\n\nMaus über ein Teil: Vorschau. Klick: kaufen und einbauen. Bei organisierten Rennen gelten Serienwerte." % [
-		Tuning.code(acc["tuning"]), ("So hat es im LAN gerade keiner." if same == 0 else "%d Mitspieler fahren genau dasselbe." % same) if lan else "Im LAN siehst du hier, ob jemand dasselbe fährt."]
-
-
-## Vorschau (Etappe 35): Ist eine Teile-Liste offen, zählt der Eintrag unter der Maus (oder der Pfeiltasten).
-func _tune_poll() -> void:
-	if arg_preview != "":
-		return
-	var want: Array = []
-	for key in tune_opts:
-		var pop: PopupMenu = (tune_opts[key] as OptionButton).get_popup()
-		if pop.visible:
-			var i: int = pop.get_focused_item()
-			if i >= 0 and i != Tuning.level(acc["tuning"], key):
-				want = [key, i]
-	if want != tune_prev:
-		_tune_preview(want)
-
-
-## Vorschau setzen ([] = keine): Balken, Preis und Modell. Gekauft oder eingebaut wird dabei nichts.
-func _tune_preview(want: Array) -> void:
-	tune_prev = want
-	tune_bars.queue_redraw()
-	Tuning.decorate(garage_m, _tune_shown())
-	if want.is_empty():
-		_garage_select(garage_sel)
-		return
-	var it: Dictionary = Tuning.item(want[0], int(want[1]))
-	var has: bool = int(want[1]) == 0 or (acc["parts"] as Array).has("%s:%d" % [want[0], int(want[1])])
-	garage_info.text = "%s    Dein Geld: %s €" % ["Kostet nichts, gehört dir" if has else "Preis: %s €" % _fmt_money(float(it["preis"])), _fmt_money(money)]
-
-
-## Aufbau, den die Garage gerade zeigt: eingebaut oder mit dem Teil aus der Vorschau
-func _tune_shown() -> Dictionary:
-	var t: Dictionary = (acc["tuning"] as Dictionary).duplicate()
-	if not tune_prev.is_empty():
-		t[tune_prev[0]] = int(tune_prev[1])
-	return t
-
-
-## Werte-Balken: ohne Vorschau gegenüber der Serie, mit Vorschau gegenüber dem eingebauten Stand
-func _draw_tune_bars() -> void:
-	var c: Control = tune_bars
-	var f: Font = ThemeDB.fallback_font
-	var preview: bool = not tune_prev.is_empty()
-	var ref: Array = Stats.values(garage_veh, acc["tuning"] if preview else {})
-	var now: Array = Stats.values(garage_veh, _tune_shown())
-	var head := "Werte, verglichen mit Serie"
-	if preview:
-		var it: Dictionary = Tuning.item(tune_prev[0], int(tune_prev[1]))
-		head = "Vorschau: %s %s, verglichen mit jetzt" % [Tuning.part(tune_prev[0])["name"], it["name"]]
-		var x := 0.0
-		for seg in [["+ " + str(it["plus"]) if it.has("plus") else "", Stats.GOOD], ["– " + str(it["minus"]) if it.has("minus") else "", Stats.BAD]]:
-			if str(seg[0]) != "":
-				c.draw_string(f, Vector2(x, 36), seg[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, seg[1])
-				x += f.get_string_size(seg[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
-	c.draw_string(f, Vector2(0, 17), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ACCENT if preview else Color(1, 1, 1))
-	var rows: int = ceili(now.size() / 2.0)
-	var cw: float = (c.size.x - 20.0) * 0.5
-	for i in range(now.size()):
-		var x0: float = (cw + 20.0) * float(i / rows)
-		var y0: float = 44.0 + 23.0 * float(i % rows)
-		var st: Array = Stats.LIST[i]
-		var a: float = float(ref[i]["bar"])
-		var b: float = float(now[i]["bar"])
-		var col: Color = Color(0.8, 0.82, 0.86)
-		var dif: int = int(now[i]["show"]) - int(ref[i]["show"])
-		if dif != 0:
-			col = Stats.GOOD if (dif > 0) == bool(st[2]) else Stats.BAD
-		c.draw_string(f, Vector2(x0, y0 + 11), st[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.78, 0.8, 0.84))
-		var num: String = _fmt_money(float(now[i]["show"])) + (" kg" if st[0] == "kg" else "")
-		if dif != 0:
-			num += "  (%s%s)" % ["+" if dif > 0 else "–", _fmt_money(absf(dif))]
-		c.draw_string(f, Vector2(x0, y0 + 11), num, HORIZONTAL_ALIGNMENT_RIGHT, cw, 13, col)
-		c.draw_rect(Rect2(x0, y0 + 15, cw, 4), Color(1, 1, 1, 0.14))
-		c.draw_rect(Rect2(x0, y0 + 15, cw * minf(a, b) / 100.0, 4), Color(0.85, 0.87, 0.9))
-		if dif != 0:
-			c.draw_rect(Rect2(x0 + cw * minf(a, b) / 100.0, y0 + 15, maxf(2.0, cw * absf(b - a) / 100.0), 4), col)
-
-
-func _tune_pick(i: int, key: String) -> void:
-	var p: Dictionary = Tuning.part(key)
-	var it: Dictionary = Tuning.item(key, i)
-	var owned: Array = acc["parts"]
-	var tag: String = "%s:%d" % [key, i]
-	if i > 0 and not owned.has(tag):
-		var price: float = float(it["preis"])
-		if money < price:
-			toast("Zu wenig Geld für %s %s (%d €)" % [p["name"], it["name"], int(price)])
-			_tune_fill()
-			_tune_preview([])
-			return
-		money -= price
-		owned.append(tag)
-		toast("%s %s gekauft und eingebaut: -%d €" % [p["name"], it["name"], int(price)])
-	else:
-		toast("%s: %s eingebaut" % [p["name"], it["name"]])
-	acc["tuning"][key] = i
-	bus.set_tuning(acc["tuning"])
-	net.my_tuning = Tuning.pack(acc["tuning"])
-	save_now()
-	_garage_show_model()
-	_tune_fill()
-	_garage_select(garage_sel)
-
-
-## Vorschau-Modell und Kamera für das gewählte Fahrzeug (0 Bus, 1 Auto)
-func _garage_show_model() -> void:
-	if garage_model != null:
-		garage_model.queue_free()
-	var cur: Dictionary = Skins.by_id(str(acc["skin"]))
-	var m: Dictionary = BusModel.make(cur, garage_veh)
-	garage_m = m
-	Tuning.decorate(m, acc["tuning"])
-	garage_rear_paint = m.get("rear_paint", null)
-	garage_model = m["root"]
-	if garage_veh == 3:
-		# Gelenkbus: um die Mitte drehen, nicht um die Front
-		var gp := Node3D.new()
-		(m["root"] as Node3D).position.z = -6.6
-		gp.add_child(m["root"])
-		garage_model = gp
-	garage_paint = m["visuals"]["paint"]
-	garage_w3.add_child(garage_model)
-	if garage_veh == 1 or garage_veh == 2:
-		garage_cam.look_at_from_position(Vector3(4.6, 1.7, -3.9), Vector3(0.0, 0.6, 0.0), Vector3.UP)
-	elif garage_veh == 3:
-		garage_cam.look_at_from_position(Vector3(17.0, 7.0, -15.0), Vector3(0.0, 1.0, 0.0), Vector3.UP)
-	else:
-		garage_cam.look_at_from_position(Vector3(9.5, 3.6, -7.5), Vector3(0.0, 1.4, 0.0), Vector3.UP)
-	for i in range(garage_veh_btns.size()):
-		(garage_veh_btns[i] as Button).button_pressed = (i == garage_veh)
-
-
-func _garage_vehicle(k: int) -> void:
-	garage_veh = k
-	acc["vehicle"] = k
-	bus.set_vehicle(k)
-	net.my_vehicle = k
-	_garage_show_model()
-	_garage_select(garage_sel)
-	_tune_fill()
-	save_now()
-	toast("Fahrzeug: %s" % BusModel.KIND_NAMES[k])
-
+## Werkstatt und Fahrzeuge (Etappe 38, werkstatt.gd) -------------------------------------
 
 func _open_garage(from_shop: bool) -> void:
-	garage_from_shop = from_shop
 	menu_panel.visible = false
 	shop_panel.visible = false
-	garage_panel.visible = true
-	garage_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	garage_sel = Skins.index_of(str(acc["skin"]))
-	garage_veh = bus.vehicle
-	_garage_show_model()
-	_garage_fill()
-	garage_list.select(garage_sel)
-	_garage_select(garage_sel)
-	_tune_fill()
+	garage_panel.open(from_shop)
 
 
-func _garage_fill() -> void:
-	garage_list.clear()
-	for s in Skins.LIST:
-		var owned: bool = acc["skins"].has(s["id"])
-		var txt: String = s["name"]
-		if s["id"] == acc["skin"]:
-			txt += "  (aktiv)"
-		elif owned:
-			txt += "  (gekauft)"
-		else:
-			txt += "  %d €" % int(s["price"])
-		garage_list.add_item(txt)
-
-
-func _garage_select(i: int) -> void:
-	garage_sel = i
-	var s: Dictionary = Skins.LIST[i]
-	BusModel.apply_skin(garage_paint, s)
-	if garage_rear_paint != null:
-		BusModel.apply_skin(garage_rear_paint, s)
-	var owned: bool = acc["skins"].has(s["id"])
-	if s["id"] == acc["skin"]:
-		garage_btn.text = "Ist ausgewählt"
-		garage_btn.disabled = true
-	elif owned:
-		garage_btn.text = "Auswählen"
-		garage_btn.disabled = false
-	else:
-		garage_btn.text = "Kaufen für %d €" % int(s["price"])
-		garage_btn.disabled = money < float(s["price"])
-	garage_info.text = "%s    Dein Geld: %s €" % [s["name"], _fmt_money(money)]
-
-
-func _garage_action() -> void:
-	var s: Dictionary = Skins.LIST[garage_sel]
-	if not acc["skins"].has(s["id"]):
-		if money < float(s["price"]):
-			toast("Zu wenig Geld")
-			return
-		money -= float(s["price"])
-		acc["skins"].append(s["id"])
-		toast("%s gekauft: -%d €" % [s["name"], int(s["price"])])
-	acc["skin"] = s["id"]
-	bus.set_skin(s)
-	net.my_skin = Skins.pack(s)
-	save_now()
-	_garage_fill()
-	garage_list.select(garage_sel)
-	_garage_select(garage_sel)
+func _open_werkstatt() -> void:
+	menu_panel.visible = false
+	garage_panel.open(false, true)
 
 
 func _close_garage() -> void:
-	garage_panel.visible = false
-	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if garage_from_shop:
+	var shop: bool = garage_panel.from_shop
+	garage_panel.close()
+	garage.store_build()
+	save_now()
+	if shop:
 		shop_panel.visible = true
 		_update_shop()
 	else:
 		_show_menu()
+
+
+## Fahrzeug, Aufbau und Lackierung aus dem Konto übernehmen (und den Mitspielern schicken)
+func apply_vehicle() -> void:
+	if fuel != null:
+		fuel.store()
+	var v: int = int(acc["vehicle"])
+	bus.tuning = (acc["tuning"] as Dictionary).duplicate()
+	bus.set_vehicle(v)
+	bus.set_tuning(acc["tuning"])
+	bus.set_skin(Skins.by_id(str(acc["skin"])))
+	_vehicle_changed()
+
+
+func _vehicle_changed() -> void:
+	seats_n = Stats.seats(bus.vehicle, bus.tuning)
+	riders = mini(riders, seats_n)
+	my_klasse = Stats.klasse(bus.vehicle, bus.tuning)
+	var top: float = 120.0 + float(bus.fx["top"]) * 3.6 + 30.0
+	tacho_max = 160.0 if top <= 162.0 else ceilf(top / 20.0) * 20.0
+	net.my_vehicle = bus.vehicle
+	net.my_tuning = Tuning.pack(bus.tuning)
+	net.my_skin = Skins.pack(Skins.by_id(str(acc["skin"])))
+	net.send_look()
+	if fuel != null:
+		fuel.refresh()
+
+
+## Probefahrt: Umbau aus der Werkstatt ausprobieren, auch ohne ihn zu kaufen. Geld und Sprit zählen nicht.
+func start_testfahrt(t: Dictionary, slot: String, lv: int) -> void:
+	var from_menu: bool = state == ST_MENU
+	testfahrt = {"money": money, "slot": slot, "lv": lv, "menu": from_menu}
+	garage_panel.close()
+	if from_menu:
+		_start_round()
+	shop_panel.visible = false
+	state = ST_ROUND
+	bus.controlled = true
+	testfahrt["pos"] = bus.global_position
+	testfahrt["yaw"] = bus.rotation.y
+	bus.set_tuning(t)
+	_vehicle_changed()
+	bus.nitro = 100.0
+	toast("Probefahrt mit vollem Nitro. T oder Esc: zurück in die Werkstatt")
+
+
+func end_testfahrt() -> void:
+	var tf: Dictionary = testfahrt
+	testfahrt = {}
+	money = float(tf["money"])
+	bus.repair_all()
+	bus.set_tuning(acc["tuning"])
+	_vehicle_changed()
+	place_bus(tf["pos"], float(tf["yaw"]))
+	bus.speed = 0.0
+	bus.nitro = bus.NITRO_START
+	bus.controlled = false
+	if tf["menu"]:
+		_show_menu()
+		menu_panel.visible = false
+	else:
+		state = ST_SHOP
+	garage_panel.open(not bool(tf["menu"]), true, str(tf["slot"]), int(tf["lv"]))
 
 
 ## Werkstatt ------------------------------------------------------------------------
@@ -1648,7 +1379,7 @@ func _build_shop() -> Control:
 	shop_btn_all.pressed.connect(_repair_all_parts)
 	vb.add_child(shop_btn_all)
 	var paint := Button.new()
-	paint.text = "Lackiererei (Lackierungen)"
+	paint.text = "Fahrzeuge, Umbau und Lack"
 	paint.custom_minimum_size = Vector2(0, 42)
 	paint.pressed.connect(_open_garage.bind(true))
 	vb.add_child(paint)
@@ -1673,8 +1404,7 @@ func _close_shop() -> void:
 	state = ST_ROUND
 	bus.controlled = not race.is_racing() or race.state == race.RUN
 	shop_panel.visible = false
-	garage_panel.visible = false
-	garage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	garage_panel.close()
 	save_now()
 
 
@@ -1763,7 +1493,7 @@ func _draw_damage(c: Control) -> void:
 	var wheel := Color(0.07, 0.07, 0.08)
 	var hub := Color(0.55, 0.56, 0.6)
 	var glass := Color(0.1, 0.13, 0.18)
-	if bus.vehicle == 1 or bus.vehicle == 2:
+	if not Models.is_bus(bus.vehicle):
 		# Auto: Limousine von der Seite (vorne rechts), gleiche Zonen wie beim Bus
 		c.draw_rect(Rect2(w * 0.05, h * 0.5, w * 0.9, h * 0.24), Color(0.25, 0.27, 0.31))
 		c.draw_rect(Rect2(w * 0.12, h * 0.5, w * 0.7, h * 0.24), _dmg_color(float(bus.parts["seite"])))
@@ -1813,19 +1543,19 @@ func _draw_speedo() -> void:
 	var a1 := deg_to_rad(405.0)
 	c.draw_arc(ctr, r - 4.0, a0, a1, 64, Color(1, 1, 1, 0.18), 3.0, true)
 	var f: Font = ThemeDB.fallback_font
-	for v in range(0, 161, 10):
-		var a: float = lerpf(a0, a1, float(v) / 160.0)
+	for v in range(0, int(tacho_max) + 1, 10 if tacho_max <= 160.0 else 20):
+		var a: float = lerpf(a0, a1, float(v) / tacho_max)
 		var dir := Vector2(cos(a), sin(a))
-		var big: bool = v % 20 == 0
+		var big: bool = v % (20 if tacho_max <= 160.0 else 40) == 0
 		c.draw_line(ctr + dir * (r - (16.0 if big else 10.0)), ctr + dir * (r - 4.0), Color(1, 1, 1, 0.8 if big else 0.4), 2.0 if big else 1.0, true)
 		if big:
 			var tp: Vector2 = ctr + dir * (r - 30.0) + Vector2(-11, 5)
 			c.draw_string(f, tp, str(v), HORIZONTAL_ALIGNMENT_CENTER, 22, 12, Color(1, 1, 1, 0.75))
-	# Bereich über 120 km/h (nur mit Nitro) rot markieren
-	c.draw_arc(ctr, r - 6.0, lerpf(a0, a1, 120.0 / 160.0), a1, 16, Color(1.0, 0.3, 0.2, 0.7), 4.0, true)
+	# Bereich über dem eigenen Höchsttempo (nur mit Nitro) rot markieren
+	c.draw_arc(ctr, r - 6.0, lerpf(a0, a1, clampf((120.0 + float(bus.fx["top"]) * 3.6) / tacho_max, 0.0, 1.0)), a1, 16, Color(1.0, 0.3, 0.2, 0.7), 4.0, true)
 	# Fenster für den Extra-Turbo (Nitro hier zünden)
-	var sw0: float = lerpf(a0, a1, bus.SWEET_LO * 3.6 / 160.0)
-	var sw1: float = lerpf(a0, a1, bus.SWEET_HI * 3.6 / 160.0)
+	var sw0: float = lerpf(a0, a1, bus.SWEET_LO * 3.6 / tacho_max)
+	var sw1: float = lerpf(a0, a1, bus.SWEET_HI * 3.6 / tacho_max)
 	c.draw_arc(ctr, r - 6.0, sw0, sw1, 8, Color(1.0, 0.85, 0.2, 0.95), 6.0, true)
 	var nk: float = clampf(float(bus.nitro) / 100.0, 0.0, 1.0)
 	if nitro_fx > 0.01:
@@ -1837,13 +1567,20 @@ func _draw_speedo() -> void:
 			c.draw_arc(ctr, r * 0.42, a0, lerpf(a0, a1, nk), 32, Color(0.3, 0.6, 1.0, 0.35), 14.0, true)
 		c.draw_arc(ctr, r * 0.42, a0, lerpf(a0, a1, nk), 32, nc, 6.0, true)
 	var kmh: float = absf(bus.speed) * 3.6
-	var an: float = lerpf(a0, a1, clampf(kmh / 160.0, 0.0, 1.0))
+	var an: float = lerpf(a0, a1, clampf(kmh / tacho_max, 0.0, 1.0))
 	var nd := Vector2(cos(an), sin(an))
 	c.draw_line(ctr - nd * 12.0, ctr + nd * (r - 14.0), Color(1.0, 0.25, 0.15), 4.0, true)
 	c.draw_circle(ctr, 8.0, Color(0.9, 0.9, 0.9))
 	var txt: String = ("R " if bus.speed < -0.1 else "") + str(int(kmh))
 	c.draw_string(f, ctr + Vector2(-60, r * 0.62), txt, HORIZONTAL_ALIGNMENT_CENTER, 120, 34, Color(1, 1, 1))
 	c.draw_string(f, ctr + Vector2(-60, r * 0.62 + 18), "km/h", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.7))
+	# Tank: Bogen außen um den Nitro-Bogen, grün bis rot
+	var tk: float = fuel.level
+	var tc: Color = Color(1.0, 0.3, 0.2) if tk < 0.15 else (Color(1.0, 0.8, 0.2) if tk < 0.35 else Color(0.35, 0.85, 0.45))
+	c.draw_arc(ctr, r * 0.56, a0, a1, 40, Color(1, 1, 1, 0.12), 4.0, true)
+	if tk > 0.005:
+		c.draw_arc(ctr, r * 0.56, a0, lerpf(a0, a1, tk), 40, tc, 4.0, true)
+	c.draw_string(f, ctr + Vector2(-60, r * 0.24), "%s %d km" % ["Akku" if fuel.strom else "Tank", int(fuel.km_left())], HORIZONTAL_ALIGNMENT_CENTER, 120, 11, tc)
 	var nl: Color = Color(0.7, 0.9, 1.0, 0.6 + 0.4 * nitro_fx) if nitro_fx > 0.01 else Color(1, 1, 1, 0.5)
 	if bus.super_t > 0.0:
 		c.draw_string(f, ctr + Vector2(-70, -r * 0.18), "EXTRA-TURBO", HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(1.0, 0.85, 0.2))
@@ -1875,6 +1612,11 @@ func _draw_mini() -> void:
 			off = off.normalized() * (r - 10.0)
 		c.draw_circle(ctr + off, 6.0, Color(1.0, 0.85, 0.2))
 		c.draw_arc(ctr + off, 6.0, 0, TAU, 16, Color(0, 0, 0, 0.6), 1.5)
+	for fo in fuel.orte:
+		if fo[2] != null and (int(fo[1]) == 1) == fuel.strom:
+			var fo2: Vector2 = _mini_project(fo[0]) - ctr
+			if fo2.length() < r - 6.0:
+				c.draw_rect(Rect2(ctr + fo2 - Vector2(4, 5), Vector2(8, 10)), Color(0.2, 0.85, 0.45) if fuel.strom else Color(1.0, 0.6, 0.1))
 	for k in pickups.nodes:
 		var bo: Vector2 = _mini_project(pickups.nodes[k].position) - ctr
 		if bo.length() < r - 6.0:
@@ -1937,8 +1679,9 @@ func _hide_panels() -> void:
 	pause_panel.visible = false
 	tut_panel.visible = false
 	set_panel.visible = false
-	garage_panel.visible = false
+	garage_panel.close()
 	shop_panel.visible = false
+	board_panel.visible = false
 
 
 func _show_menu() -> void:
@@ -1948,7 +1691,7 @@ func _show_menu() -> void:
 	menu_panel.visible = true
 	beacon.visible = false
 	var s: Dictionary = acc["stats"]
-	menu_info.text = "Konto: %s €   Haltestellen: %d   Rennen gewonnen: %d   Lackierungen: %d" % [_fmt_money(money), int(s["stops"]), int(s["wins"]), acc["skins"].size()] + "\nKarte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Geodaten Sachsen"
+	menu_info.text = "Haltestellen: %d   Linien: %d   Rennen gewonnen: %d von %d   Gefahren: %d km" % [int(s["stops"]), int(s["lines"]), int(s["wins"]), int(s["races"]), int(s["km"])] + "\nKarte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Geodaten Sachsen (dl-de/by-2-0)"
 
 
 func _show_tut() -> void:
@@ -2015,8 +1758,7 @@ func _start_lan() -> void:
 		acc["name"] = name_edit.text.strip_edges()
 	if str(acc["name"]) == "":
 		acc["name"] = _pc_name()
-	net.my_vehicle = bus.vehicle
-	net.my_tuning = Tuning.pack(bus.tuning)
+	_vehicle_changed()
 	var err: String = net.start(str(acc["name"]), Skins.pack(Skins.by_id(str(acc["skin"]))))
 	if err != "":
 		menu_info.text = err
@@ -2102,9 +1844,10 @@ func _try_tow() -> void:
 			return
 		tow_cd[t] = now + 60000
 		net.send_to(int(t), [NetScript.TOW, net.my_name])
-		money += ECON.TOW_PAY
+		var tow_pay: float = ECON.TOW_PAY * float(bus.fx["tow"])
+		money += tow_pay
 		save_now()
-		toast("%s abgeschleppt: +%d €" % [str(pl["name"]), int(ECON.TOW_PAY)])
+		toast("%s abgeschleppt: +%d €" % [str(pl["name"]), int(tow_pay)])
 		if bot_mode:
 			print("ABSCHLEPPEN %s: %s abgeschleppt (Motorschaden %.0f %%), +%d €" % [net.my_name, str(pl["name"]), motor, int(ECON.TOW_PAY)])
 		return
@@ -2142,7 +1885,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("map_toggle") and (state == ST_ROUND or big_map):
 		_toggle_map()
 	elif event.is_action_pressed("pause_game"):
-		if set_panel.visible:
+		if not testfahrt.is_empty() and state == ST_ROUND:
+			end_testfahrt()
+		elif set_panel.visible:
 			_apply_settings()
 		elif tut_panel.visible:
 			_close_tut()
@@ -2154,13 +1899,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_resume()
 		elif state == ST_SHOP:
 			if garage_panel.visible:
-				_close_garage()
+				if not garage_panel.back():
+					_close_garage()
 			elif line_panel.visible:
 				_close_lines()
 			else:
 				_close_shop()
 		elif garage_panel.visible:
-			_close_garage()
+			if not garage_panel.back():
+				_close_garage()
+		elif board_panel.visible:
+			board_panel.visible = false
+			_show_menu()
+	elif not testfahrt.is_empty() and (event.is_action_pressed("line_menu") or event.is_action_pressed("job") or event.is_action_pressed("race_invite")
+			or event.is_action_pressed("race_accept") or event.is_action_pressed("race_ai") or event.is_action_pressed("map_new_race")):
+		toast("Das geht nach der Probefahrt wieder (T beendet sie).")
 	elif event.is_action_pressed("fps_toggle"):
 		fps_on = not fps_on
 	elif event.is_action_pressed("race_invite") and state == ST_ROUND:
@@ -2180,6 +1933,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open_lines()
 	elif event.is_action_pressed("repair") and state == ST_SHOP and not garage_panel.visible and not line_panel.visible:
 		_close_shop()
+	elif event.is_action_pressed("repair") and not testfahrt.is_empty():
+		end_testfahrt()
+	elif event.is_action_pressed("fuel") and state == ST_ROUND:
+		toast(fuel.toggle())
 	elif event.is_action_pressed("repair") and state == ST_ROUND:
 		if race.is_racing():
 			toast("Während des Rennens geht das nicht")
@@ -2354,14 +2111,20 @@ func _fill_board() -> void:
 	var t := "BESTENLISTEN  (B schließt)\n\nRennen (Zeit)\n"
 	var any := false
 	for fd in race.fields:
-		var lst: Array = Records.top("race", race.rkey(int(fd["id"])))
-		if lst.is_empty():
-			continue
-		any = true
-		t += "%s\n" % str(fd["name"])
-		for i in range(mini(3, lst.size())):
-			var e: Dictionary = lst[i]
-			t += "   %d. %s  %s  (%s)\n" % [i + 1, Records.fmt_time(float(e["t"])), str(e["name"]), str(e.get("date", ""))]
+		var kopf := false
+		for frei in ["", " frei"]:
+			for kl in ["S", "A", "B", "C", "D"]:
+				var lst: Array = Records.top("race", race.rkey(int(fd["id"]), kl + frei))
+				if lst.is_empty():
+					continue
+				any = true
+				if not kopf:
+					kopf = true
+					t += "%s\n" % str(fd["name"])
+				for i in range(mini(3, lst.size())):
+					var e: Dictionary = lst[i]
+					var wagen: String = str(e.get("vn", "")) if str(e.get("vn", "")) != "" else Models.name_of(int(e.get("veh", 0)))
+					t += "   %s%s  %d. %s  %s, %s  (%s)\n" % [kl, " (Freie Werkstatt)" if frei != "" else "", i + 1, Records.fmt_time(float(e["t"])), str(e["name"]), wagen, str(e.get("date", ""))]
 	if not any:
 		t += "   noch keine Einträge\n"
 	t += "\nLinien (Punkte aus Zeit und Sicherheit)\n"
@@ -2376,6 +2139,13 @@ func _fill_board() -> void:
 	if not anyl:
 		t += "   noch keine Einträge\n"
 	board_label.text = t
+	board_text.text = t.replace("BESTENLISTEN  (B schließt)\n\n", "")
+
+
+func _open_board() -> void:
+	menu_panel.visible = false
+	_fill_board()
+	board_panel.visible = true
 
 
 func _map_zoom(f: float, local: Vector2) -> void:
@@ -2405,6 +2175,15 @@ func _draw_big() -> void:
 		var v: Vector2 = _map_project(p)
 		if box.has_point(v):
 			c.draw_circle(v, 2.5 * zoom_k, Color(0.4, 0.65, 1.0))
+	for fo in fuel.orte:
+		var fv: Vector2 = _map_project(fo[0])
+		if box.has_point(fv) and (int(fo[1]) == 1) == fuel.strom:
+			var fc: Color = Color(0.2, 0.85, 0.45) if fuel.strom else Color(1.0, 0.6, 0.1)
+			var fr := Rect2(fv - Vector2(4.5, 6.0) * clampf(zoom_k, 1.0, 1.6), Vector2(9.0, 12.0) * clampf(zoom_k, 1.0, 1.6))
+			c.draw_rect(fr, fc)
+			c.draw_rect(fr, Color(1, 1, 1), false, 1.5)
+			if zoom_k > 1.2:
+				c.draw_string(f, fv + Vector2(8, 4), "Laden" if fuel.strom else "Tanken", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, fc.lightened(0.4))
 	for bp3 in pickups.all_spots():
 		var bv: Vector2 = _map_project(bp3)
 		if box.has_point(bv):
@@ -2608,10 +2387,56 @@ func _start_line(i: int, j: int) -> void:
 	_line_beacon()
 	traffic.update(0.0, bus.global_position)
 	_close_lines()
-	toast("Linie %s nach %s: nächster Halt %s" % [lines.ref(), lines.to_name(), lines.next_name()])
+	var tank_c: float = fuel.depot() if fuel.on else 0.0
+	toast("Linie %s nach %s: nächster Halt %s%s" % [lines.ref(), lines.to_name(), lines.next_name(), "   (vollgetankt: %d €)" % int(ceilf(tank_c)) if tank_c >= 1.0 else ""])
 
 
 ## Alle Lackierungen in Reihen auf freiem Feld westlich der Stadt (x -4300, z 2000)
+func _build_vehicle_gallery() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.11, 0.13)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(bg)
+	var von: int = arg_gallery * 12
+	for i in range(von, mini(von + 12, Models.LIST.size())):
+		var k: int = i - von
+		var tr := TextureRect.new()
+		tr.texture = garage_panel.Showroom.thumbnail(self, i, arg_tuning if not arg_tuning.is_empty() else {}, Skins.LIST[(i * 7) % Skins.LIST.size()], Vector2i(312, 218))
+		tr.position = Vector2(8 + (k % 4) * 318, 8 + int(k / 4) * 236)
+		ui.add_child(tr)
+		var lb: Label = _label(ui, 16)
+		lb.text = "%s  (%s)" % [Models.name_of(i), Stats.klasse(i, {})]
+		lb.position = tr.position + Vector2(8, 4)
+
+
+## Menü oder Werkstatt für Screenshots öffnen
+func _shot_view() -> void:
+	match arg_view:
+		"menue":
+			_show_menu()
+		"fahrzeuge":
+			_open_garage(false)
+		"lack", "lack:gold", "lack:diamant":
+			_open_werkstatt()
+			garage_panel._seite(4)
+			if arg_view.contains(":"):
+				garage_panel._skin(Skins.GOLD if arg_view.ends_with("gold") else Skins.DIAMANT)
+		"plan":
+			garage.save_plan("Mein Umbau")
+			_open_werkstatt()
+			garage_panel.plaene = true
+			garage_panel._neu()
+		_:
+			_open_werkstatt()
+			if arg_view.begins_with("seite"):
+				garage_panel._seite(int(arg_view.substr(5)))
+			elif arg_view.contains(":"):
+				garage_panel._slot(arg_view.get_slice(":", 0))
+				garage_panel._vorschau(int(arg_view.get_slice(":", 1)))
+	garage_panel.buehne.yaw = garage_panel.buehne.goal_yaw
+	garage_panel.buehne.pitch = garage_panel.buehne.goal_pitch
+
+
 func _build_skin_gallery() -> void:
 	for i in range(Skins.LIST.size()):
 		var sk: Dictionary = Skins.LIST[i]
@@ -2739,6 +2564,8 @@ func _update_line(dt: float) -> void:
 		stat_add("lines", 1)
 		line_runs += 1
 		msg = "Linie %s geschafft! +%d € Bonus. Jetzt zurück nach %s." % [lines.ref(), int(ECON.LINE_BONUS), lines.dir_data(lines.li, lines.di)["from"]]
+		if str(line_last.get("text", "")) != "":
+			msg += "  " + str(line_last["text"])
 		lines.turn_around()
 		_line_run_start()
 		riders = 0
@@ -2766,16 +2593,21 @@ func _line_record() -> void:
 	var avg: float = float(line_run["csum"]) / float(line_run["ct"]) if float(line_run["ct"]) > 0.0 else comfort
 	var safe: float = clampf(avg - 10.0 * float(bus.impacts - int(line_run["imp"])), 0.0, 100.0)
 	var score: int = Records.line_score(secs, float(line_run["km"]), safe)
-	var e := {"t": snappedf(secs, 0.1), "name": str(acc["name"]).substr(0, 20), "veh": int(bus.vehicle), "date": Records.today(),
+	var e := {"t": snappedf(secs, 0.1), "name": str(acc["name"]).substr(0, 20), "veh": int(bus.vehicle), "vn": str(garage.name_of(bus.vehicle)), "date": Records.today(),
 		"score": score, "safe": snappedf(safe, 1.0)}
 	var rank := 0
 	if not no_save:
-		rank = Records.add("line", str(line_run["key"]), e)
+		var lkey: String = str(line_run["key"]) + (" (Freie Werkstatt)" if garage.is_free() else "")
+		rank = Records.add("line", lkey, e)
 		if lan:
-			net.broadcast([NetScript.RECORD, "line", str(line_run["key"]), e])
+			net.broadcast([NetScript.RECORD, "line", lkey, e])
 	line_last = {"key": line_run["key"], "secs": secs, "safe": safe, "score": score, "rank": rank}
 	print("LINIENWERTUNG %s: %s, Sicherheit %d %%, %d Punkte%s" % [str(line_run["key"]), Records.fmt_time(secs), int(safe), score, (", Platz %d" % rank) if rank > 0 else ""])
 	toast("Linienwertung: %d Punkte (Zeit %s, Sicherheit %d %%)%s" % [score, Records.fmt_time(secs), int(safe), ("  ·  Platz %d" % rank) if rank > 0 else ""])
+	# Perfekte Linie (Bus, zählt für Diamant): jeder Halt bedient, kein Unfall, Komfort im Schnitt mindestens 90 %
+	line_last["perfekt"] = lines.skipped == 0 and bus.impacts == int(line_run["imp"]) and avg >= PERFECT_COMFORT
+	if line_last["perfekt"] and Models.is_bus(bus.vehicle) and not garage.is_free():
+		line_last["text"] = garage.add_perfect(bus.vehicle)
 	line_run = {}
 
 
@@ -2801,7 +2633,10 @@ func _process(dt: float) -> void:
 			_check_hits(dt)
 			if fm_test == "":   # die Fahrtests messen ohne Flaschen
 				pickups.update(dt, bus)
-			if not race.is_racing():
+				fuel.update(dt, bus, race.is_racing() or not testfahrt.is_empty())
+			if not testfahrt.is_empty():
+				race.field_block = 1.0
+			if not race.is_racing() and testfahrt.is_empty():
 				_update_comfort(dt)
 				_update_target(dt)
 			if bus.speed > 0.0:
@@ -2860,9 +2695,10 @@ func _process(dt: float) -> void:
 		bus.set_night(gfx.night, true)
 		Veh.set_night(gfx.night)
 	snd.update(dt, bus)
-	if garage_panel.visible:
-		garage_model.rotation.y += dt * 0.5
-		_tune_poll()
+	# Vollbild-Menüs verdecken die Stadt: dann muss sie nicht gezeichnet werden
+	var voll: bool = menu_panel.visible or garage_panel.visible
+	if get_viewport().disable_3d != voll:
+		get_viewport().disable_3d = voll
 	_update_maps(dt)
 	_update_hud(dt)
 	save_t -= dt
@@ -3140,7 +2976,7 @@ func _update_job(dt: float) -> void:
 		return
 	snd.chime()
 	if str(r["event"]) == "pickup":
-		riders = mini(jobs.pupils + riders, int(SEATS[clampi(bus.vehicle, 0, 3)]))
+		riders = mini(jobs.pupils + riders, seats_n)
 		clean = true
 		_job_beacon()
 	else:
@@ -3166,7 +3002,7 @@ func _update_target(dt: float) -> void:
 	var d: float = Vector2(bus.global_position.x - tp.x, bus.global_position.z - tp.z).length()
 	if d < STOP_RADIUS and absf(bus.speed) < STOP_SPEED:
 		dwell += dt
-		if dwell >= STOP_TIME:
+		if dwell >= STOP_TIME * float(bus.fx["dwell"]):
 			_stop_done()
 	else:
 		dwell = 0.0
@@ -3180,7 +3016,7 @@ func _board(key: int) -> Array:
 	riders -= out
 	var wait: int = int(waiting.get(key, rng.randi_range(0, 8)))
 	waiting.erase(key)
-	var cap: int = int(SEATS[clampi(bus.vehicle, 0, 3)])
+	var cap: int = seats_n
 	var inn: int = mini(wait, cap - riders)
 	riders += inn
 	return [out, inn]
@@ -3238,6 +3074,7 @@ func _update_hud(dt: float) -> void:
 	lbl_money.text = "%s €" % _fmt_money(money)
 	var s: Dictionary = acc["stats"]
 	lbl_stops.text = "Haltestellen heute: %d   gesamt: %d   Fahrgäste %d   Komfort %d %%" % [stops_done, int(s["stops"]), riders, int(comfort)]
+	lbl_stops.text += "   Klasse %s%s" % [my_klasse, "  (Freie Werkstatt)" if garage.is_free() else ""]
 	if lan:
 		lbl_stops.text += "   LAN: %d Spieler%s" % [net.player_count(), ("  Nr. %d" % net.my_number) if net.my_number > 0 else ""]
 	if race.is_racing():
@@ -3258,6 +3095,13 @@ func _update_hud(dt: float) -> void:
 		if d < STOP_RADIUS and absf(bus.speed) < STOP_SPEED:
 			lbl_target.text = "Halten ... %.1f s" % maxf(0.0, STOP_TIME - dwell)
 	lbl_race.text = race.hud_text() if playing else ""
+	if playing and lbl_race.text == "":
+		if not testfahrt.is_empty():
+			lbl_race.text = "PROBEFAHRT   T oder Esc = zurück in die Werkstatt"
+		elif fuel.filling:
+			lbl_race.text = "%s ... %d %%   %d €" % ["Lädt" if fuel.strom else "Tankt", int(fuel.level * 100.0), int(ceilf(fuel.paid))]
+		elif fuel.near >= 0 and (int(fuel.orte[fuel.near][1]) == 1) == fuel.strom and fuel.level < 0.98:
+			lbl_race.text = "%s: anhalten und F drücken (voll: %d €)" % ["Ladesäule" if fuel.strom else "Tankstelle", int(ceilf(fuel.price_full()))]
 	lbl_fps.visible = fps_on
 	if fps_on:
 		lbl_fps.text = "%d FPS   %d Autos   %d Fußgänger" % [Engine.get_frames_per_second(), traffic.cars.size(), traffic.peds.size()]
@@ -3418,7 +3262,7 @@ func _stats_print() -> void:
 		for t in net.players:
 			var pl: Dictionary = net.players[t]
 			if pl.has("model"):
-				seen.append("%s: %s (Fahrzeug %d, Box z %.1f)" % [pl["name"], (pl["model"]["display"] as Label3D).text, int(pl["model"]["kind"]), (pl["model"]["box"] as Vector3).z])
+				seen.append("%s: %s (Fahrzeug %d, Box z %.1f)" % [pl["name"], (pl["model"]["display"] as Label3D).text, int(pl.get("veh", 0)), (pl["model"]["box"] as Vector3).z])
 		print("ANZEIGEN bei %s (eigene: %s): %s" % [net.my_name, bus.display.text if bus.display else "", ", ".join(seen)])
 
 
@@ -3431,6 +3275,12 @@ func _physics_process(dt: float) -> void:
 		fm_test = ""
 		var btest := preload("res://test_baukasten.gd").new()
 		_finish_game(btest.run(self))
+		return
+	if fm_test == "shop_start":
+		fm_test = ""
+		var stest := preload("res://test_werkstatt.gd").new()
+		var sr = await stest.run(self)
+		_finish_game(int(sr) if sr is int else 1)
 		return
 	if fm_test == "pickups_start":
 		fm_test = ""
@@ -3524,23 +3374,25 @@ func _physics_process(dt: float) -> void:
 	if fm_test == "tune_start":
 		_start_round()
 		# Modelle aller Fahrzeuge und Tuning-Optik
-		for k in range(4):
+		for k in range(Models.LIST.size()):
 			var mm: Dictionary = BusModel.make(Skins.LIST[3], k)
 			Tuning.decorate(mm, {"spoiler": 3, "felgen": 3, "fahrwerk": 2})
 			var tn: Node = (mm["root"] as Node).get_node_or_null("Tuning")
 			if mm.has("joint"):
 				tn = (mm["joint"] as Node).get_node_or_null("TuningHeck")
-			print("TUNING Modell %-17s Kollisionsbox %s, Räder %d, Spoiler-Teile %d, tiefer %.2f m, Gelenk %s" % [BusModel.KIND_NAMES[k], str(mm["box"]), (mm["wheels"] as Array).size(), tn.get_child_count() if tn else 0, float(mm.get("tune_low", 0.0)), str(mm.has("joint"))])
+			print("TUNING Modell %-26s Kollisionsbox %s, Räder %d, Spoiler-Teile %d, tiefer %.2f m, Gelenk %s" % [Models.name_of(k), str(mm["box"]), (mm["wheels"] as Array).size(), tn.get_child_count() if tn else 0, float(mm.get("tune_low", 0.0)), str(mm.has("joint"))])
 			(mm["root"] as Node).queue_free()
 		# Kauf in der Garage: zu wenig Geld, dann genug
 		money = 1000.0
-		_tune_pick(3, "motor")
-		var after_poor: int = Tuning.level(acc["tuning"], "motor")
+		var err1: String = garage.buy_part(0, "motor", 3)
+		var after_poor: String = garage.part_source(0, "motor", 3)
 		money = 10000.0
-		_tune_pick(3, "motor")
-		print("TUNING Kauf Motor Stufe 3 (7.000 €): mit 1.000 € eingebaut %d (soll 0); mit 10.000 € eingebaut %d, Geld danach %d €, gekauft %s, Bauplan %s" % [after_poor, Tuning.level(acc["tuning"], "motor"), int(money), str(acc["parts"]), Tuning.code(acc["tuning"])])
-		_tune_pick(0, "motor")
-		_tune_pick(3, "motor")
+		garage.buy_part(0, "motor", 3)
+		garage.set_part(0, "motor", 3)
+		print("TUNING Kauf Motor Stufe 3 (7.000 €): mit 1.000 € „%s“ (%s); mit 10.000 € eingebaut %d, Geld danach %d €, gekauft %s, Bauplan %s" % [err1, "nicht gekauft" if after_poor == "" else "FEHLER", Tuning.level(acc["tuning"], "motor"), int(money), str(acc["parts"]), Tuning.code(0, acc["tuning"])])
+		garage.set_part(0, "motor", 0)
+		garage.buy_part(0, "motor", 3)
+		garage.set_part(0, "motor", 3)
 		print("TUNING zurück auf Serie und wieder Stufe 3: Geld %d € (soll gleich, schon gekauft)" % int(money))
 		fm_cases = [["Serie", {}, true], ["Motor 3, Bremse 2", {"motor": 3, "bremse": 2}, true], ["Motor 3, Bremse 2, organisiertes Rennen", {"motor": 3, "bremse": 2}, false]]
 		fm_case = 0
@@ -3765,13 +3617,12 @@ func _physics_process(dt: float) -> void:
 		print("GELD Reparatur Heck 40 %%: Kosten %.2f € (Rechnung %.2f €), Geld danach %.2f €" % [before - money, ECON.REPAIR_PER_PERCENT * 40.0, money])
 		var skin: Dictionary = Skins.LIST[1]
 		var m0: float = money
-		garage_sel = 1
-		_garage_action()
-		print("SKIN Kauf %s: Preis %d €, Geld vorher %.0f, nachher %.0f, gekauft %s, aktiv %s" % [skin["name"], int(skin["price"]), m0, money, str(acc["skins"]), str(acc["skin"])])
-		garage_sel = Skins.index_of("gold")
+		garage.buy_skin(0, skin["id"])
+		garage.set_skin(0, skin["id"])
+		print("SKIN Kauf %s: Preis %d €, Geld vorher %.0f, nachher %.0f, gekauft %s, aktiv %s" % [skin["name"], int(skin["price"]), m0, money, str(garage.skins_of(0)), str(acc["skin"])])
 		var m1: float = money
-		_garage_action()
-		print("SKIN Kauf ohne genug Geld (Goldstück 8000 €): Geld bleibt %.0f (vorher %.0f), aktiv %s" % [money, m1, str(acc["skin"])])
+		var err2: String = garage.buy_skin(0, "gold")
+		print("SKIN Kauf ohne genug Geld (Goldstück 8000 €): „%s“, Geld bleibt %.0f (vorher %.0f), aktiv %s" % [err2, money, m1, str(acc["skin"])])
 		_finish_game()
 		fm_test = ""
 	elif fm_test == "sweet_go":
@@ -4112,13 +3963,13 @@ func _board_test() -> void:
 	Records.file_override = "user://bestenliste_test.dat"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Records.file_override))
 	Records.loaded = false
-	var r1: int = Records.add("race", "F4", {"t": 140.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
-	var r2: int = Records.add("race", "F4", {"t": 131.5, "name": "Ben", "veh": 1, "date": "21.12.2026"})
-	var r3: int = Records.add("race", "F4", {"t": 150.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
-	var r4: int = Records.add("race", "F4", {"t": 129.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	var r1: int = Records.add("race", "F4/C", {"t": 140.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	var r2: int = Records.add("race", "F4/C", {"t": 131.5, "name": "Ben", "veh": 1, "date": "21.12.2026"})
+	var r3: int = Records.add("race", "F4/C", {"t": 150.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
+	var r4: int = Records.add("race", "F4/C", {"t": 129.0, "name": "Anna", "veh": 0, "date": "21.12.2026"})
 	print("BESTENLISTE Plätze: Anna 140 s → %d (soll 1), Ben 131,5 s → %d (soll 1), Anna 150 s → %d (soll 0, schlechter als ihr Eintrag), Anna 129 s → %d (soll 1)" % [r1, r2, r3, r4])
 	Records.loaded = false
-	var lst: Array = Records.top("race", "F4")
+	var lst: Array = Records.top("race", "F4/C")
 	print("BESTENLISTE nach dem Neuladen: %d Einträge, 1. %s %s, 2. %s %s (soll Anna 2:09.0, Ben 2:11.5)" % [lst.size(), str(lst[0]["name"]), Records.fmt_time(float(lst[0]["t"])), str(lst[1]["name"]), Records.fmt_time(float(lst[1]["t"]))])
 	var raw: PackedByteArray = FileAccess.get_file_as_bytes(Records.file_override)
 	print("BESTENLISTE Datei nicht lesbar: \"Anna\" darin %s (soll false)" % str(raw.get_string_from_ascii().contains("Anna")))
@@ -4127,7 +3978,7 @@ func _board_test() -> void:
 	fh.store_buffer(raw)
 	fh.close()
 	Records.loaded = false
-	print("BESTENLISTE veränderte Datei: Einträge danach %d (soll 0)" % Records.top("race", "F4").size())
+	print("BESTENLISTE veränderte Datei: Einträge danach %d (soll 0)" % Records.top("race", "F4/C").size())
 	var s1: int = Records.line_score(29.0 * 60.0, 16.3, 100.0)
 	var s2: int = Records.line_score(29.0 * 60.0, 16.3, 60.0)
 	var s3: int = Records.line_score(20.0 * 60.0, 16.3, 60.0)

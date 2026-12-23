@@ -25,9 +25,17 @@ const LIST := [
 	{"id": "gold", "name": "Goldstück", "price": 8000, "a": Color(0.85, 0.66, 0.26), "b": Color(0.22, 0.16, 0.06), "c": Color(1.0, 0.95, 0.7), "pattern": 1, "metal": 0.92, "rough": 0.18},
 ]
 
+# Freigeschaltete Lackierungen (Etappe 41), nicht käuflich. Regeln in garage.gd
+const GOLD := "stufe_gold"
+const DIAMANT := "stufe_diamant"
+const SPECIAL := [
+	{"id": GOLD, "name": "Gold", "price": 0, "a": Color(1.0, 0.72, 0.2), "b": Color(0.85, 0.52, 0.1), "c": Color(1.0, 0.93, 0.6), "pattern": 14, "metal": 0.45, "rough": 0.24},
+	{"id": DIAMANT, "name": "Diamant", "price": 0, "a": Color(0.78, 0.9, 1.0), "b": Color(0.45, 0.65, 0.95), "c": Color(1.0, 1.0, 1.0), "pattern": 15, "metal": 0.5, "rough": 0.12},
+]
+
 
 static func by_id(id: String) -> Dictionary:
-	for s in LIST:
+	for s in LIST + SPECIAL:
 		if s["id"] == id:
 			return s
 	return LIST[0]

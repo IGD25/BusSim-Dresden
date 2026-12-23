@@ -14,3 +14,5 @@ const REPAIR_PER_PERCENT := 1.5   # Reparatur: € je Prozent Schaden
 const RACE_PRIZE := 1000.0        # Organisiertes Rennen: fester Preis für den Sieger
 const RACE_STAKE := 200.0         # Illegales Rennen: Einsatz je Teilnehmer, der Sieger bekommt den Topf
 const AI_RACE_PRIZE := 300.0      # Organisiertes Rennen gegen die KI (allein): kleinerer Preis
+const LITER := 1.70               # Etappe 36: € je Liter
+const KWH := 0.55                 # € je kWh an der Ladesäule

@@ -1,5 +1,6 @@
 shader_type spatial;
 // Lack des Busses mit Muster (Skin). Koordinaten im Modell: vorne = -Z, rechts = +X, Boden y = 0.
+// pattern 14 Gold, 15 Diamant (Skin-Stufen, garage.gd)
 // pattern: 0 einfarbig, 1 Streifen, 2 zweifarbig, 3 diagonal, 4 Welle, 5 Rallye, 6 Verlauf, 7 Karo,
 //          8 Limousine (Chromlinie), 9 Gelände, 10 Flammen, 11 Tarnmuster, 12 Neon, 13 Elektro (Lichtband)
 uniform vec3 col_a : source_color = vec3(0.98, 0.78, 0.1);
@@ -97,9 +98,32 @@ void fragment() {
 		if (y > 0.86 && y < 0.97) { c = col_c; emis = col_c * 2.0; }
 		if (z < -5.6 && y > 0.9 && y < 1.1) { c = col_c; emis = col_c * 2.0; }
 	}
+	if (pattern == 14) {
+		// Gold: gebürstetes Metall mit wandernden Lichtstreifen
+		float br = vnoise(vec2(z * 1.5, y * 60.0)) * 0.18 + vnoise(vec2(z * 0.7 + side, y * 1.3)) * 0.35;
+		c = mix(col_b, col_a, clamp(0.35 + br * 1.6, 0.0, 1.0));
+		float s = smoothstep(0.985, 1.0, sin(z * 0.55 + y * 0.35 - TIME * 0.9));
+		c = mix(c, col_c, s * 0.7);
+		emis = col_a * 0.1 + col_c * s * 0.35;
+		if (y > 1.10 && y < 1.15) { c = col_c; }
+	} else if (pattern == 15) {
+		// Diamant: geschliffene Flächen und funkelnde Punkte
+		vec2 q = vec2(z * 2.2 + y * 1.1, y * 2.6 - z * 0.6) + side * 0.4;
+		vec2 id = floor(q);
+		vec2 fr = fract(q);
+		float tri = fr.x > fr.y ? 0.0 : 17.0;
+		float h = hash12(id + tri);
+		c = mix(col_b, col_c, h * h * 0.9 + 0.1);
+		float edge = min(min(fr.x, fr.y), abs(fr.x - fr.y));
+		c = mix(col_c, c, smoothstep(0.0, 0.05, edge));
+		vec2 sp = floor(vec2(z * 26.0, y * 26.0 + side * 9.0));
+		float g = hash12(sp);
+		float fun = step(0.965, g) * pow(abs(sin(TIME * 1.7 + g * 700.0)), 12.0);
+		emis = vec3(0.75, 0.9, 1.0) * (fun * 2.4 + pow(abs(sin(TIME * 0.6 + h * 40.0)), 30.0) * 0.5) + col_a * 0.04;
+	}
 	// Schürze unten etwas dunkler, Dach hell
 	if (y < 0.5) { c *= 0.55; }
-	if (y > 2.98 && pattern != 6) { c = mix(c, vec3(0.92), 0.7); }
+	if (y > 2.98 && pattern != 6 && pattern < 14) { c = mix(c, vec3(0.92), 0.7); }
 	float n = vnoise(lp.zy * 6.0 + lp.x * 3.0);
 	float scratch = step(0.78, vnoise(vec2(lp.z * 14.0, lp.y * 2.0))) * damage;
 	vec3 alb = c;
