@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 23.12.2026 · Version 39 (noch kein Release) · Werkstatt: mehrere Teile planen
+Stand 23.12.2026 · Version 39 · Werkstatt: mehrere Teile planen
 
 Version 39: In der Werkstatt kann man Teile vormerken, mit allen zusammen Probe fahren und unter „Geplant“ den Gesamtpreis sehen (Wunsch von Kjell). Ohne Grafikkarte getestet.
 
