@@ -1616,3 +1616,9 @@ TER.write_bin(OUTDIR + "/terrain.bin")
 with open(OUTDIR + "/city.json", "w") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
 print("Fertig in %.0f s, city.json %.1f MB" % (time.time() - t0, os.path.getsize(OUTDIR + "/city.json") / 1e6))
+
+# Dekoration erst nach der Spiellogik erzeugen. Eigener Zufallsstrom und getrennte Daten.
+from streetlife import furnish
+furnish(OUTDIR, TER, CLIP, drive, SIDEWALK, parking_poly, plaza_poly, pave_poly,
+        bld_union_tree, [p for p, _ in trams] + rails, tree_out, bench_out,
+        lamp_out, signal_out, stop_out, crossings, junction_union)

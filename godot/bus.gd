@@ -91,8 +91,11 @@ var skin = null                # Dictionary aus skins.gd (null = Standard)
 var wheel_angle := 0.0
 var braking := false
 var head_spots: Array = []
-var cockpit: Node3D
+const DriverCab = preload("res://cockpit.gd")
+var cockpit: DriverCab         # Fahrerplatz, erst beim ersten Blick gebaut
+var cockpit_old: Node3D        # einfacher Fahrerplatz (Quad, Panzer, Formelwagen)
 var steer_wheel: Node3D
+var front_angle := 0.0
 var nitro := NITRO_START       # Tankfüllung in %
 var boost_on := false         # true, solange Nitro gerade wirkt (für HUD und Tests)
 var boost_locked := false     # nach leerem Tank: erst nach dem Loslassen von Shift wieder Nitro
@@ -170,8 +173,9 @@ func _build_model() -> void:
 	visuals = m["visuals"]
 	lights = m["lights"]
 	display = m["display"]
-	cockpit = m["cockpit"]
-	steer_wheel = m["steer_wheel"]
+	cockpit = null
+	cockpit_old = m.get("cockpit")
+	steer_wheel = m.get("steer_wheel")
 	head_spots.clear()
 	var sv: Vector3 = m["spot"]
 	for sgn in [-1.0, 1.0]:
@@ -247,8 +251,22 @@ func set_skin(s) -> void:
 
 
 func set_cockpit(on: bool) -> void:
-	if cockpit:
+	if cockpit_old != null:
+		cockpit_old.visible = on
+		return
+	if on and cockpit == null:
+		cockpit = DriverCab.new()
+		model_root.add_child(cockpit)
+		cockpit.build(vehicle, model)
+		cockpit.visible = false
+	if cockpit and cockpit.visible != on:
 		cockpit.visible = on
+		cockpit.set_steering(front_angle)
+		cockpit.interval = 0.0
+		if model.get("innen") != null:
+			(model["innen"] as Node3D).visible = not on
+		if model.has("body_open"):      # PKW: Blech im Fahrgastraum auslassen, die Motorhaube bleibt
+			(visuals["body"] as MeshInstance3D).mesh = model["body_open"] if on else model["body_mesh"]
 
 
 func set_destination(text: String) -> void:
@@ -350,6 +368,17 @@ func _show_dent(mi: MeshInstance3D, k: float) -> void:
 	mi.visible = k > 0.02
 	var s: float = 0.35 + 0.65 * k
 	mi.scale = Vector3(s, s, s)
+
+
+## Exakt derselbe Winkel für Vorderachse und Lenkrad, auch beim Rückwärtsfahren.
+func _apply_steering(angle: float) -> void:
+	front_angle = angle
+	for p in front_pivots:
+		(p as Node3D).rotation.y = angle
+	if cockpit and cockpit.visible:
+		cockpit.set_steering(angle)
+	elif steer_wheel:
+		steer_wheel.rotation.y = angle * 3.65
 
 
 ## Fahrmodell
@@ -503,17 +532,13 @@ func _physics_process(dt: float) -> void:
 		model_root.rotation.z = lerpf(model_root.rotation.z, roll + bank, minf(1.0, dt * 5.0))
 		model_root.rotation.x = lerpf(model_root.rotation.x, pitch, minf(1.0, dt * 8.0))
 
-	for p in front_pivots:
-		var pv: Node3D = p
-		pv.rotation.y = a
+	_apply_steering(a)
 	# Gelenkbus: Nachläufer folgt dem Vorderwagen (Knickwinkel aus der Fahrt, höchstens 50°)
 	if model.has("joint"):
 		art = clampf(art + (-yaw_rate - speed / (2.0 * BusModel.REAR_LEN) * sin(art)) * dt, -deg_to_rad(50.0), deg_to_rad(50.0))
 		(model["joint"] as Node3D).rotation.y = art
 		if model.has("joint2"):
 			(model["joint2"] as Node3D).rotation.y = art * 0.85
-	if steer_wheel:
-		steer_wheel.rotation.y = steer * 2.4
 	wheel_angle = fmod(wheel_angle - speed * dt / 0.5, TAU)
 	for w in wheels:
 		(w as Node3D).rotation.x = wheel_angle

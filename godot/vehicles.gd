@@ -65,11 +65,20 @@ static func _cabin(glass: SurfaceTool, roof: SurfaceTool, w: float, y0: float, t
 	var b2 := Vector3(r, top, z0 + front_run)
 	var c2 := Vector3(r, top, z1 - rear_run)
 	var d2 := Vector3(h, y0, z1)
-	_quad(glass, a2, b2, b, a)       # Frontscheibe
-	_quad(glass, d, c, c2, d2)       # Heckscheibe
-	_quad(glass, a, b, c, d)         # links
-	_quad(glass, d2, c2, b2, a2)     # rechts
-	_quad(roof, b, b2, c2, c)        # Dach
+	# Flächennormalen nach außen, auch von oben im geparkten Zustand sichtbar.
+	_quad(glass, a, b, b2, a2)
+	_quad(glass, d2, c2, c, d)
+	_quad(glass, d, c, b, a)
+	_quad(glass, a2, b2, c2, d2)
+	_quad(roof, b, c, c2, b2)
+	# Die B-Säulen trennen die Seitenscheiben ohne eine weitere Oberfläche.
+	var mid := (z0 + front_run + z1 - rear_run) * 0.5
+	for side in [-1, 1]:
+		var sign_x := float(side)
+		var lower := Vector3((h+0.006)*sign_x,y0,mid)
+		var upper := Vector3((r+0.006)*sign_x,top,mid)
+		var edge := Vector3.BACK*0.05*sign_x
+		_quad(roof,lower-edge,upper-edge,upper+edge,lower+edge)
 
 
 static func car_mesh(kind: int) -> ArrayMesh:
@@ -180,12 +189,15 @@ var arms: MultiMesh
 var torsos: MultiMesh
 var heads: MultiMesh
 var rings: MultiMesh
+var umbrellas: MultiMesh
+var platforms  # optionale Warteschlangen, auch für Testfahrten ohne Stadt nutzbar
 
 
-func _batch(mesh: Mesh, count: int) -> MultiMesh:
+func _batch(mesh: Mesh, count: int, custom := false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
+	mm.use_colors = not custom
+	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = count
 	mm.visible_instance_count = 0
@@ -209,6 +221,10 @@ func _capsule(radius: float, h: float) -> CapsuleMesh:
 func setup(capacity: int) -> void:
 	for kind in range(4):
 		car_batches.append(_batch(car_mesh(kind), capacity))
+	capacity += 24   # zusätzlich maximal 24 Personen an Haltestellen
+	var fabric := ShaderMaterial.new()
+	fabric.shader = preload("res://shaders/streets.gdshader")
+	umbrellas = _batch(preload("res://street_models.gd").new().build(6,fabric),capacity,true)
 	legs = _batch(_capsule(0.075, 0.85), 2 * capacity)
 	arms = _batch(_capsule(0.055, 0.68), 2 * capacity)
 	torsos = _batch(_capsule(0.19, 0.72), capacity)
@@ -250,6 +266,7 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 		car_batches[k].visible_instance_count = counts[k]
 	var n := 0
 	var marked := 0
+	var open := 0
 	for pd in peds:
 		var pos: Vector3 = pd["pos"]
 		if pos.distance_squared_to(center) > PED_RANGE * PED_RANGE:
@@ -264,8 +281,17 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 			marked += 1
 			base = base.translated_local(Vector3.UP * 0.14 * f).rotated_local(Vector3.RIGHT, -PI * 0.5 * f)
 			swing *= 1.0 - f
-		_draw_ped(n, base.scaled_local(Vector3.ONE * pd["size"]), swing, pd["colors"])
+		var xf := base.scaled_local(Vector3.ONE * pd["size"])
+		_draw_ped(n, xf, swing, pd["colors"])
+		if platforms and platforms.rain and pd["fall"] < 0.0:
+			draw_umbrella(open, xf, pd["colors"][1])
+			open += 1
 		n += 1
+	if platforms:
+		var total: Vector2i = platforms.draw(self, n, open)
+		n = total.x
+		open = total.y
+	umbrellas.visible_instance_count = open
 	legs.visible_instance_count = 2 * n
 	arms.visible_instance_count = 2 * n
 	torsos.visible_instance_count = n
@@ -273,7 +299,16 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 	rings.visible_instance_count = marked
 
 
-func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:
+func draw_umbrella(index: int, xf: Transform3D, tint: Color) -> void:
+	umbrellas.set_instance_transform(index, xf)
+	umbrellas.set_instance_custom_data(index, tint.srgb_to_linear())
+
+
+func draw_seated(i: int, root: Transform3D, colors: Array) -> void:
+	_draw_ped(i,root,0.0,colors,true)
+
+
+func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array, sitting := false) -> void:
 	torsos.set_instance_transform(i, root.translated_local(Vector3(0, 1.25, 0)).scaled_local(Vector3(1, 1, 0.7)))
 	torsos.set_instance_color(i, colors[1])
 	heads.set_instance_transform(2 * i, root.translated_local(Vector3(0, 1.73, 0)))
@@ -284,8 +319,13 @@ func _draw_ped(i: int, root: Transform3D, swing: float, colors: Array) -> void:
 		var side := -1.0 if k == 0 else 1.0
 		var hip := root.translated_local(Vector3(side * 0.1, 0.9, 0))
 		var shoulder := root.translated_local(Vector3(side * 0.24, 1.5, 0))
-		legs.set_instance_transform(2 * i + k, hip.rotated_local(Vector3.RIGHT, -side * swing).translated_local(Vector3.DOWN * 0.43))
-		arms.set_instance_transform(2 * i + k, shoulder.rotated_local(Vector3.RIGHT, side * swing * 0.8).translated_local(Vector3.DOWN * 0.32))
+		var leg_angle := 0.79 if sitting else -side * swing
+		var arm_angle := 0.98 if sitting else side * swing * 0.8
+		var leg := hip.rotated_local(Vector3.RIGHT,leg_angle)
+		if sitting:
+			leg = leg.scaled_local(Vector3(1,0.82,1))
+		legs.set_instance_transform(2*i+k,leg.translated_local(Vector3.DOWN*0.43))
+		arms.set_instance_transform(2*i+k,shoulder.rotated_local(Vector3.RIGHT,arm_angle).translated_local(Vector3.DOWN*0.32))
 		legs.set_instance_color(2 * i + k, colors[2])
 		arms.set_instance_color(2 * i + k, colors[1])
 

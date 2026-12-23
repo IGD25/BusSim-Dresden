@@ -290,6 +290,8 @@ func update(dt: float, cam_pos: Vector3) -> void:
 		sky_mat.set_shader_parameter("cloud_offset", cloud_off)
 	if rain and rain.visible:
 		rain.global_position = cam_pos + Vector3(0.0, 16.0, 0.0)
+	if city and city.streets:
+		city.streets.refresh(cam_pos)
 	_update_street_lights(dt, cam_pos)
 
 

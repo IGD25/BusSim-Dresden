@@ -1,10 +1,10 @@
 # Bus Simulator Dresden: Anleitung für die Lehrkraft
 
-Stand 21.12.2026. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
+Stand 23.12.2026, Version 38. Diese Anleitung gehört zu Etappe 15 (Schul-Test). Sie beschreibt, wie das Spiel im Klassenraum gestartet wird, was das Netz braucht und was bei Problemen hilft.
 
 ## Worum geht es
 
-Ein Bus-Simulator im echten Dresden (Innenstadt, Löbtau, Plauen, Südhöhe, Strehlen, Striesen, Blasewitz, Loschwitz, Bühlau bis zum Fernsehturm), gebaut aus freien OpenStreetMap-Daten. Man fährt frei durch die Stadt oder auf einer echten Buslinie (61, 63, 85, 62), steuert Haltestellen an und verdient damit Spielgeld. Bis zu 12 Rechner im selben Netz fahren gemeinsam in derselben Stadt. An 9 Stellen in der Stadt gibt es kurze Rennen um Spielgeld. Echtes Geld, Käufe, Werbung oder Internet gibt es nicht.
+Ein Bus-Simulator im echten Dresden (Innenstadt, Löbtau, Plauen, Südhöhe, Strehlen, Striesen, Blasewitz, Loschwitz, Bühlau bis zum Fernsehturm), gebaut aus freien OpenStreetMap-Daten. Man fährt frei durch die Stadt oder auf einer echten Buslinie (61, 63, 85, 62, 66), steuert Haltestellen an und verdient damit Spielgeld. Bis zu 12 Rechner im selben Netz fahren gemeinsam in derselben Stadt. An 9 Stellen in der Stadt gibt es kurze Rennen um Spielgeld. Echtes Geld, Käufe, Werbung oder Internet gibt es nicht.
 
 ## Was gebraucht wird
 
@@ -18,7 +18,7 @@ Ein Bus-Simulator im echten Dresden (Innenstadt, Löbtau, Plauen, Südhöhe, Str
 1. `BusSim_Dresden.exe` auf jeden PC kopieren (USB-Stick oder Netzlaufwerk). Kommt sie als ZIP, zuerst entpacken.
 2. Doppelklick. Falls Windows „Der Computer wurde durch Windows geschützt“ meldet: „Weitere Informationen“ und dann „Trotzdem ausführen“. Die Datei ist nicht signiert. Ist das an Schul-PCs gesperrt, muss die IT-Abteilung die Datei freigeben.
 3. Im Hauptmenü den eigenen Namen eintragen (wird im Netz angezeigt, bitte keine vollständigen Namen).
-4. „Allein fahren“ oder „Im LAN fahren“ wählen.
+4. „Allein fahren“ oder „Mit anderen“ (LAN) wählen.
 
 ## Netzwerk (LAN)
 
@@ -38,8 +38,9 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 
 ## Daten und Datenschutz
 
-- Fahrzeug: In der Garage kann man zwischen Stadtbus und Auto (Limousine) wechseln. Fahrverhalten ist gleich.
-- Gespeichert wird nur auf dem eigenen PC: Name, Spielgeld, gekaufte Lackierungen, Fahrzeug, Einstellungen.
+- Fahrzeuge: 35 erfundene Modelle ohne Marken (Busse und PKW). Man kauft sie mit Spielgeld und baut sie in der Werkstatt um. Gewicht, Verbrauch und Fahrverhalten ändern sich dabei, das lässt sich gut für Physik oder Technik nutzen. In der „Freien Werkstatt“ ist alles kostenlos.
+- Ein „Panzer“ ist als Spaßfahrzeug dabei. Er hat keine Waffen und kann nicht schießen.
+- Gespeichert wird nur auf dem eigenen PC: Name, Spielgeld, Fahrzeuge, Teile, Umbauten, Lackierungen, Einstellungen.
 - Ort der Datei: `H:\BusSim\spielstand.dat` (nicht lesbar, gegen Schummeln geschützt; wer sie verändert, bekommt ein neues Konto). Der Ordner `BusSim` wird beim ersten Start angelegt. Gibt es auf dem PC kein Laufwerk H: oder darf man dort nicht schreiben, liegt die Datei unter `%APPDATA%\Godot\app_userdata\Bus Simulator Dresden\konto.json`. Welcher Ort gilt, steht im Spiel unter Einstellungen.
 - Ein älterer Spielstand vom `%APPDATA%`-Ort wird beim ersten Start automatisch nach `H:\BusSim` kopiert.
 - Es werden keine Daten ins Internet geschickt. Im LAN sehen die anderen nur den Namen, die Lackierung, die Busposition, die gefahrene Linie und den Kontostand.
@@ -60,9 +61,10 @@ netsh advfirewall firewall add rule name="Bus Simulator Dresden" dir=in action=a
 | N (auf der großen Karte) | Eigenes Rennen: Start und Ziel anklicken |
 | O | Auftrag vom BSZ Elektrotechnik (Schüler abholen und wegbringen) |
 | Z | Im LAN einen Mitspieler mit kaputtem Motor abschleppen |
+| F | Tanken oder laden (an der Säule, im Stand) |
 | T | Werkstatt (nur im Stand) |
 | M | Große Karte |
-| C | Kamera wechseln (hinter dem Bus, weit, Fahrerplatz) |
+| C | Kamera wechseln (hinter dem Bus, weit, Fahrerplatz mit Anzeigen) |
 | Rechte Maustaste (halten) | Umschauen: im Fahrerplatz den Kopf drehen, sonst um den Bus kreisen |
 | Mausrad | Abstand der Kamera hinter dem Bus |
 | Q / E | Blick nach links / rechts, solange gedrückt |
@@ -75,7 +77,7 @@ Beenden: Esc, dann „Hauptmenü“, dann „Beenden“. Alternativ Alt+F4, der 
 
 ## Schul-Test (Etappe 15), Ablauf für etwa 20 Minuten
 
-1. Zwei PCs starten, beide „Im LAN fahren“. Ziel: Innerhalb von etwa 5 Sekunden zeigt jeder Bildschirm „LAN: 2 Spieler“ und den anderen Bus mit Namen.
+1. Zwei PCs starten, beide „Mit anderen“. Ziel: Innerhalb von etwa 5 Sekunden zeigt jeder Bildschirm „LAN: 2 Spieler“ und den anderen Bus mit Namen.
 2. Chat testen (Enter): Die Nachricht erscheint auf beiden Bildschirmen.
 3. F3 drücken: Bildrate und Netzlast werden oben rechts angezeigt. Werte notieren, einmal mit der Grafikstufe „Hoch“, einmal mit „Mittel“ (Einstellungen).
 4. Ein PC wählt mit L eine Linie. Der andere sieht an dessen Bus die Liniennummer und das Ziel.

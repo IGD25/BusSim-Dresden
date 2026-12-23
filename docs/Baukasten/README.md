@@ -2,7 +2,7 @@
 
 Stand 21.12.2026. Diese Kopie ist unabhängig von Google und liegt komplett im Repository. **Ab jetzt gilt diese Kopie**; das Google Sheet wird nicht automatisch nachgezogen und auch nicht von hier gelesen.
 
-Alle Werte sind Vorschläge. Im Spiel ist davon noch nichts gebaut.
+Alle Werte sind Vorschläge. Seit Version 38 ist der Baukasten im Spiel. Dort gelten die Zahlen in `godot/models.gd` (Fahrzeuge) und `godot/tuning.gd` (Teile), die aus diesen Tabellen stammen. Wer hier etwas ändert, muss es dort nachtragen.
 
 ## Tabellen
 
@@ -23,8 +23,8 @@ CSV mit Semikolon und UTF-8. Öffnet in Excel oder LibreOffice, GitHub zeigt sie
 
 - **Leistungsindex** = 30 % Beschleunigung + 25 % Höchstgeschwindigkeit + 20 % Handling + 15 % Bremsen + 10 % Grip bei Nässe, gerundet.
 - **Rennklasse:** D ab 0, C ab 40, B ab 50, A ab 65, S ab 75.
-- **Geld je Halt:** 20 € Grundgeld + 8 € je Fahrgast; höchstens so viele Fahrgäste wie Plätze.
-- **Einzelteile:** zusammen 125 % vom Preis des ganzen Modells.
+- **Geld je Halt:** 20 € Grundgeld + 8 € je Fahrgast; höchstens so viele Fahrgäste wie Plätze. Noch nicht im Spiel, dort gelten weiter 100 € je Halt und 2 € je Fahrgast.
+- **Einzelteile:** zusammen 125 % vom Preis des ganzen Modells. Im Spiel gelten die festen Preise aus dem Teilekatalog.
 - **Reichweite (km)** = Tank / Verbrauch je 100 km × 100.
 
 ## Hinweis

@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden
 
-Klassenprojekt: ein Bus-Simulator im echten Dresden, gebaut mit Godot 4.6.2 aus OpenStreetMap-Daten. Freie Fahrt mit Haltestellen, echte Buslinien (61, 63, 85, 62), Rennen in der ganzen Stadt, Nitro mit Extra-Turbo, 20 Lackierungen, LAN für bis zu 12 Spieler.
+Klassenprojekt: ein Bus-Simulator im echten Dresden, gebaut mit Godot 4.6.2 aus OpenStreetMap-Daten. Freie Fahrt mit Haltestellen, echte Buslinien (61, 63, 85, 62, 66), Rennen in der ganzen Stadt, 35 Fahrzeuge zum Umbauen in der 3D-Werkstatt, Tankstellen und Ladesäulen an echten Orten, LAN für bis zu 12 Spieler.
 
 Hinweise für Claude Code stehen in `CLAUDE.md`, Planung und Stand in `docs/Agenda.md`.
 

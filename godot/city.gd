@@ -5,6 +5,8 @@ extends Node3D
 ## erzeugt und Bäume, Laternen, Ampeln, Bänke und Haltestellen als Instanzen gesetzt.
 
 const TreeKit = preload("res://props.gd")
+const Streets = preload("res://streets.gd")
+var streets: Streets
 const Terrain = preload("res://terrain.gd")
 
 const LAYER_WORLD := 1
@@ -79,6 +81,9 @@ func set_ambience(night_k: float, wet: float) -> void:
 		m.set_shader_parameter("night", night_k)
 		m.set_shader_parameter("wetness", wet)
 	TreeKit.set_night(night_k)
+	if streets:
+		streets.cloth.set_shader_parameter("night", night_k)
+		streets.cloth.set_shader_parameter("wetness", wet)
 
 
 func _index_roads() -> void:
@@ -292,6 +297,8 @@ func _load_chunks(quality: int) -> void:
 
 ## Weit entfernte Gebäude (im Dunst) nicht zeichnen; Ultra und Maximal zeichnen alles
 func set_far_range(quality: int) -> void:
+	if streets:
+		streets.configure(quality)
 	var far_end: float = [1700.0, 2500.0, 3500.0, 0.0, 0.0][clampi(quality, 0, 4)]
 	for n in far_nodes:
 		var mi: MeshInstance3D = n
@@ -395,43 +402,9 @@ func _build_props(quality: int) -> void:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		detail_nodes.append(mmi)
-	# Ampeln
-	if data["signals"].size() > 0:
-		var mm2 := MultiMesh.new()
-		mm2.transform_format = MultiMesh.TRANSFORM_3D
-		mm2.use_custom_data = true
-		mm2.mesh = TreeKit.signal_mesh()
-		mm2.instance_count = data["signals"].size()
-		for i in range(data["signals"].size()):
-			var s: Array = data["signals"][i]
-			mm2.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s[2])), Vector3(float(s[0]), Terrain.at(float(s[0]), float(s[1])), float(s[1]))))
-			# Phase je Kreuzung: Querrichtung um eine halbe Periode versetzt
-			var ph: float = fposmod(float(s[0]) * 0.013 + float(s[1]) * 0.007, 1.0)
-			if absf(sin(float(s[2]))) > 0.7:
-				ph = fposmod(ph + 0.5, 1.0)
-			mm2.set_instance_custom_data(i, Color(ph, 0.0, 0.0, 0.0))
-		var mmi2 := MultiMeshInstance3D.new()
-		mmi2.multimesh = mm2
-		mmi2.layers = LAYER_DETAIL
-		mmi2.visibility_range_end = 500.0
-		mmi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi2)
-	# Bänke (nur ab mittlerer Stufe)
-	if quality >= 1 and data["benches"].size() > 0:
-		var mm3 := MultiMesh.new()
-		mm3.transform_format = MultiMesh.TRANSFORM_3D
-		mm3.mesh = TreeKit.bench_mesh()
-		mm3.instance_count = data["benches"].size()
-		for i in range(data["benches"].size()):
-			var bn: Array = data["benches"][i]
-			var yaw2: float = _yaw_to_road(Vector2(float(bn[0]), float(bn[1])))
-			mm3.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw2), Vector3(float(bn[0]), Terrain.at(float(bn[0]), float(bn[1])) + 0.15, float(bn[1]))))
-		var mmi3 := MultiMeshInstance3D.new()
-		mmi3.multimesh = mm3
-		mmi3.layers = LAYER_DETAIL
-		mmi3.visibility_range_end = 180.0
-		mmi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi3)
+	streets = Streets.new()
+	add_child(streets)
+	streets.setup(self, quality)
 
 
 ## Richtung von p zur nächsten Straße (für Laternen ohne Richtung und Bänke)

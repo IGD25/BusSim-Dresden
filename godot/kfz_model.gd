@@ -76,7 +76,7 @@ static func _quad4(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vecto
 
 
 ## Karosserie aus Querschnitten (Stationen: z, Oberkante, halbe Breite)
-static func _loft(stations: Array, y0: float) -> ArrayMesh:
+static func _loft(stations: Array, y0: float, offen := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ctr := Vector3(0.0, y0 + 0.28, (float(stations[0][0]) + float(stations[stations.size() - 1][0])) * 0.5)
@@ -92,6 +92,8 @@ static func _loft(stations: Array, y0: float) -> ArrayMesh:
 		])
 	for i in range(rings.size() - 1):
 		for k in range(8):
+			if offen and i == 3 and k == 3:
+				continue      # Blick vom Fahrerplatz: kein Blech quer durch den Fahrgastraum
 			var k2: int = (k + 1) % 8
 			_quad4(st, rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2], ctr)
 	for ring in [rings[0], rings[rings.size() - 1]]:
@@ -197,14 +199,17 @@ static func make(skin, typ: String, look: Dictionary) -> Dictionary:
 	if not _cache.has(key):
 		var nase: float = p["nase"]
 		var z_mid: float = maxf(minf(br.x, zr - 0.3) - 0.45, bf.x + 0.3)
-		_cache[key] = _loft([
+		var stationen := [
 			[zf, nase - 0.26, hw - 0.15], [zf + 0.13, nase - 0.1, hw - 0.07], [minf(zf + 0.5, bf.x - 0.08), nase, hw - 0.02],
-			[bf.x, p["haube"], hw], [z_mid, p["gurt"], hw], [zr - 0.22, p["heck"], hw - 0.02], [zr, float(p["heck"]) - 0.08, hw - 0.09]], y0)
+			[bf.x, p["haube"], hw], [z_mid, p["gurt"], hw], [zr - 0.22, p["heck"], hw - 0.02], [zr, float(p["heck"]) - 0.08, hw - 0.09]]
+		_cache[key] = _loft(stationen, y0)
+		_cache[key + "offen"] = _loft(stationen, y0, true)
 	var body := MeshInstance3D.new()
 	body.mesh = _cache[key]
 	body.material_override = paint
 	root.add_child(body)
 	# Kabine
+	var innen: Node3D = null
 	var cctr := Vector3(0.0, (bf.y + tf.y) * 0.5, (tf.x + tr.x) * 0.5)
 	if not open:
 		var st := SurfaceTool.new()
@@ -236,10 +241,12 @@ static func make(skin, typ: String, look: Dictionary) -> Dictionary:
 				_beam(root, Vector3(sg * (wb + 0.005), bf.y - 0.02, zq + 0.05), Vector3(sg * (wt + 0.012), tf.y, zq), 0.06, black)
 	else:
 		# Offen: Innenraum, zwei Sitze, Überrollbügel
-		BusModel._box(root, Vector3(wb * 1.7, 0.05, br.x - bf.x + 0.15), Vector3(0.0, bf.y + 0.01, (bf.x + br.x) * 0.5 + 0.1), black)
+		innen = Node3D.new()      # wird ausgeblendet, wenn der Fahrerplatz zu sehen ist
+		root.add_child(innen)
+		BusModel._box(innen, Vector3(wb * 1.7, 0.05, br.x - bf.x + 0.15), Vector3(0.0, bf.y + 0.01, (bf.x + br.x) * 0.5 + 0.1), black)
 		var leder := BusModel._std(Color(0.32, 0.12, 0.08), 0.6)
 		for sg in [1.0, -1.0]:
-			BusModel._box(root, Vector3(0.46, 0.5, 0.14), Vector3(sg * 0.38, bf.y + 0.22, 0.45), leder, Vector3(-0.2, 0.0, 0.0))
+			BusModel._box(innen, Vector3(0.46, 0.5, 0.14), Vector3(sg * 0.38, bf.y + 0.22, 0.45), leder, Vector3(-0.2, 0.0, 0.0))
 			_beam(root, Vector3(sg * 0.2, bf.y, 0.62), Vector3(sg * 0.2, bf.y + 0.42, 0.6), 0.05, chrome)
 			_beam(root, Vector3(sg * 0.56, bf.y, 0.62), Vector3(sg * 0.56, bf.y + 0.42, 0.6), 0.05, chrome)
 			_beam(root, Vector3(sg * 0.2, bf.y + 0.42, 0.6), Vector3(sg * 0.56, bf.y + 0.42, 0.601), 0.05, chrome)
@@ -377,11 +384,19 @@ static func make(skin, typ: String, look: Dictionary) -> Dictionary:
 			_cyl(root, wr + 0.07, 0.02, Vector3(sx * (hw - 0.004), wr + 0.02, float(wz)), black, Vector3(0.0, 0.0, PI * 0.5))
 			if p.has("breit"):
 				BusModel._box(root, Vector3(0.09, 0.06, wr * 2.3), Vector3(sx * (hw + 0.01), wr * 2.0 + 0.06, float(wz)), paint)
-	var cp: Dictionary = _cockpit(root, wb, bf, tf, tr)
-	var out: Dictionary = _fertig(root, body, paint, glass_front, head_mat, tail_mat, disp, label, w, cp,
+	var out: Dictionary = _fertig(root, body, paint, glass_front, head_mat, tail_mat, disp, label, w, {"node": null, "wheel": null},
 		{"zf": zf, "zr": zr, "hw": hw, "h": tf.y, "y0": y0, "dent_y": (y0 + float(p["nase"])) * 0.5 + 0.05})
-	out["cam_eye"] = Vector3(-0.38, tf.y - 0.17, maxf(tf.x + 0.3, bf.x + 0.75))
-	out["cam_look_y"] = 1.0 if tf.y < 1.6 else 1.3
+	# Augpunkt so hinter der Scheibe, dass der Fahrerplatz (cockpit.gd) in jede Kabine passt
+	var klein: bool = typ in ["kleinwagen", "flitzer"]
+	var ck: float = wb / (0.79 if klein else 0.86)
+	out["cam_eye"] = Vector3(-0.35 * ck, tf.y - 0.161 * ck, tf.x + 0.365 * ck) if klein else Vector3(-0.38 * ck, tf.y - 0.164 * ck, tf.x + 0.445 * ck)
+	out["cam_pitch"] = 10.0 if klein else 8.5
+	out["cab_k"] = ck
+	out["cab_small"] = klein
+	out["cab_open"] = open
+	out["innen"] = innen
+	out["body_mesh"] = _cache[key]
+	out["body_open"] = _cache[key + "offen"]
 	out["chase"] = 0.4 + float(p["l"]) * 0.033 + maxf(0.0, tf.y - 1.4) * 0.15
 	out["hood"] = Vector3(0.0, (float(p["nase"]) + float(p["haube"])) * 0.5, lerpf(zf, bf.x, 0.58))
 	out["roof"] = Vector3(0.0, maxf(tf.y, tr.y) + 0.04, (tf.x + tr.x) * 0.5)
@@ -485,7 +500,7 @@ static func _fertig(root: Node3D, body: Node3D, paint: Material, glass_front: Me
 			"dent_side_l": dent_l, "dent_side_r": dent_r, "smoke": smoke},
 		"lights": {"head": head_mat, "tail": tail_mat, "display": disp}, "display": label,
 		"cockpit": cp["node"], "steer_wheel": cp["wheel"], "flames": fl["node"], "flame_groups": fl["groups"], "flame_light": fl["light"],
-		"big": false, "cam_eye": Vector3(-0.38, 1.2, 0.1), "cam_look_y": 1.0, "chase": 0.55,
+		"big": false, "cam_eye": Vector3(-0.38, 1.2, 0.1), "cam_pitch": 4.0, "chase": 0.55,
 		"box": Vector3(hw * 2.0 + 0.05, h, zr * 2.0 + 0.1), "box_y": h * 0.5 + 0.03, "spot": Vector3(hw * 0.65, dy + 0.1, zf - 0.02),
 		"hit": Vector4(hw + 0.65, zr + 0.8, hw + 0.55, zr + 0.6), "half": Vector2(hw + 0.05, zr + 0.1), "hit_zone": zr * 0.5,
 		"half_w": hw, "rear_z": zr, "front_z": zf, "wing_y": 0.92, "low_y": g["y0"], "tag_y": h + 1.2, "wb": zr * 1.2,
@@ -584,7 +599,7 @@ static func make_panzer(skin) -> Dictionary:
 	var out: Dictionary = _fertig(root, body, paint, u["glass"], head_mat, tail_mat, u["disp"], u["label"], w, cp,
 		{"zf": -3.35, "zr": 3.35, "hw": 1.75, "h": 2.3, "y0": 0.6, "dent_y": 1.0})
 	out["cam_eye"] = Vector3(0.0, 2.75, -0.4)
-	out["cam_look_y"] = 1.8
+	out["cam_pitch"] = 5.0
 	out["chase"] = 0.8
 	out["wing_y"] = 1.55
 	out["hood"] = Vector3(0.0, 1.5, 2.4)
@@ -631,7 +646,7 @@ static func make_formel(skin) -> Dictionary:
 	var out: Dictionary = _fertig(root, body, paint, u["glass"], head_mat, tail_mat, u["disp"], u["label"], w, cp,
 		{"zf": -2.6, "zr": 2.45, "hw": 0.95, "h": 0.98, "y0": 0.18, "dent_y": 0.35})
 	out["cam_eye"] = Vector3(0.0, 0.92, 0.15)
-	out["cam_look_y"] = 0.75
+	out["cam_pitch"] = 3.0
 	out["chase"] = 0.5
 	out["wing_y"] = 0.98
 	out["hood"] = Vector3(0.0, 0.62, 1.1)

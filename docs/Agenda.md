@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 23.12.2026 · Version 37 · Baukasten: Gewicht im Fahrmodell (Etappe 34)
+Stand 23.12.2026 · Version 38 · Baukasten fertig (Etappen 34 bis 42), zusammengeführt mit v32 und v33
+
+Version 38: 35 Fahrzeuge mit eigenen Fahrwerten, 113 Teile, 3D-Werkstatt, neues Hauptmenü, Klassen D bis S, Kraftstoff, Skins je Modell. Dazu das Straßenleben aus v32 und die Fahrerplätze aus v33, die in einem zweiten Zweig entstanden waren. Ohne Grafikkarte und im LAN nur mit Bots getestet, nicht auf echter Hardware.
 
 Version 37: Fahrzeuge und Teile haben ein Gewicht vorn und hinten, das Fahrmodell richtet sich danach. Serienfahrzeuge fahren wie bisher. Auf der Liste: Dreierreihen beim Nitro im Rennen. Ohne Grafikkarte getestet, nicht auf echter Hardware.
 
@@ -11,6 +13,21 @@ Version 35: Nitro soll auf der Straße liegen statt sich selbst aufzufüllen. Ni
 Version 34: Idee „Tagezirkus“ (Tageszyklus vom Host, Nachtrennen, Linienwahl mit Wartenden) eingetragen. Nichts davon gebaut.
 
 Version 33: Baukasten-Entscheidungen eingetragen, Tabellen und Menü-Skizzen nach `docs/Baukasten/` übernommen (unabhängig von Google). Neu: alles in 3D, besseres Hauptmenü. Etappen 34 bis 42, Abschnitt „Plan Baukasten“. Noch nichts davon gebaut.
+
+## Fahrerplätze (aus Release v33, 21.12.2026)
+
+- Stadtbus, Limousine, Kleinwagen und Gelenkbus erhalten dreidimensionale Fahrerplätze. Mit C zwischen den Kameras wechseln, mit Q/E oder der rechten Maustaste umsehen. Der Bordcomputer zeigt die direkte Richtung zum nächsten Ziel. Die Minikarte bleibt in der Fahreransicht links neben dem Lenkrad.
+- Die farbige Marke steht auf zwölf Uhr. Lenkrad und beide Vorderräder folgen dem wirksamen Lenkwinkel nach Geschwindigkeits- und Schadensbegrenzung. Beim Rückwärtsfahren wechselt die Drehrichtung des Fahrzeugs, die Bewegung des Lenkrads bleibt zur Eingabe passend.
+- Nur das eigene Fahrzeug baut beim ersten Wechsel in die Innenansicht eine Kabine auf. Feste Innenraumteile teilen ein Mesh. Die Anzeigen nutzen eine gemeinsame 2D-Textur, die bei Wertänderungen bis zu 15 Mal je Sekunde neu gezeichnet wird. Spiegel und Schalter sind modelliert und haben keine eigene Kamerasicht oder Mausbedienung.
+- Die vorhandene Stadt aus Version 32, Spielstände und Fahrwerte bleiben erhalten. Die Windows-Ausgabe enthält alle 273 Kacheln und fünf Linien.
+
+## Straßenleben (aus Release v32, 21.12.2026)
+
+- Die Standortwahl für parkende Fahrzeuge, Straßenmöbel und Marktstände läuft am Ende von `tools/osm/build_city.py`. Sie nutzt die tatsächlichen Flächen der generierten Karte. Die Ausstattung selbst ist eine gestalterische Ergänzung, keine Bestandsaufnahme. Die fertige Datei heißt `godot/data/streetlife.json`.
+- Die neue Ausstattung ist rein optisch. Die Zahl der Wagen und Fußgänger im Verkehr, Fahrpläne, Kollisionen, LAN und Spielstand bleiben unabhängig davon. Die Wartenden zeigen die Belebung eines Halts und reagieren beim Einsteigen. Sie bilden keine verbindliche Fahrgastzählung ab.
+- Die Gestaltung enthält Akzentfarben, bewegte Banner, Schirme bei Regen und warmes Licht am Abend. Die Leuchten sind Teil des Materials und benötigen keine zusätzlichen Lichtquellen.
+- Vorschlag für die Leistung auf Schulrechnern ist die Stufe Mittel. Die fünf Grafikstufen begrenzen die Umgebung pro Modell. Der Sichtbereich wird nach 12 m Kamerabewegung oder einem Grafikwechsel aktualisiert. Der Test `godot --headless --path godot --script res://test_streets.gd` prüft die Grenzen und das Verhalten bei Ortswechseln.
+- `build/v32-map` erzeugt die Kartendaten in GitHub Actions. `release/v32-windows` verwendet das geprüfte Archiv und baut ausschließlich die Windows-EXE. Der Quellstand für die Karte lässt sich mit dem mitgelieferten OSM-Ausschnitt, `build_city.py` und danach `lines_build.py` reproduzieren.
 
 Version 31 · Spielmechanik (Etappen 25 bis 33) und Dresdner Gebäude aus v30
 
@@ -182,9 +199,9 @@ Mit Kjell abgestimmt. Grafik ist hier ausdrücklich nicht gemeint, nur die Spiel
 
 ## Plan Baukasten: Fahrzeug zusammenbauen mit Kompromissen (Stand 21.12.2026, Version 33)
 
-Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas und verschlechtert etwas anderes. Alle Tabellen und die Menü-Skizzen liegen in [`docs/Baukasten/`](Baukasten/README.md). Gebaut ist Etappe 34 (Gewicht). Zahlen sind Vorschläge.
+Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas und verschlechtert etwas anderes. Alle Tabellen und die Menü-Skizzen liegen in [`docs/Baukasten/`](Baukasten/README.md). Zahlen sind Vorschläge.
 
-**Stand heute:** Die Teile in `tuning.gd` haben seit Etappe 34 ein Gewicht, sonst aber noch keine Nachteile. Tank und Verbrauch gibt es noch nicht. Es gibt 4 Fahrzeuge.
+**Stand heute:** Alle Etappen 34 bis 42 sind umgesetzt (Version 38), siehe „Umsetzung“ unten.
 
 ### Mit Kjell entschieden
 
@@ -199,7 +216,7 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 - **Zwei Menüs:** erst Klasse und Modell, dann die Werkstatt mit Teile-Feldern rund ums Fahrzeug.
 - **Allgemeines Menü:** soll besser werden.
 
-### Hauptmenü (Vorschlag, noch nicht abgestimmt)
+### Hauptmenü (gebaut nach diesem Vorschlag)
 
 - Im Hintergrund das eigene Fahrzeug als 3D-Modell.
 - Große Felder: Fahren, Mit anderen (LAN), Fahrzeuge, Werkstatt, Bestenlisten, Einstellungen.
@@ -211,25 +228,39 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 |---|---|---|---|
 | 34 | Gewicht im Fahrmodell (umgesetzt, Version 37) | Masse vorn und hinten; Beschleunigung, Bremsen, Handling, Hang, Zusammenstöße hängen davon ab. Serienfahrzeuge fahren wie bisher. Test `--test-baukasten` | M |
 | 35 | Teile-Liste und Kompromisse (umgesetzt) | Teile als Liste im Code, die vorhandenen bekommen Nachteile, Werte mit grün/roter Vorschau | M |
-| 36 | Kraftstoff und Tanken | Tank, Verbrauch, Tankstellen und Ladesäulen aus OSM, Anzeige im Tacho | M |
-| 37 | Neue Teile-Plätze | Motor-Varianten, Getriebe, Tank, Reifen, Karosserie; nach und nach bis zum Teilekatalog | L |
-| 38 | 3D-Werkstatt | Menü 1 (Klasse, Modell) und Menü 2 (Teile-Felder am drehbaren 3D-Modell), Baupläne, Probefahrt | L |
-| 39 | Klassen für Rennen und Bestenlisten | Klasse D bis S aus den Werten, Klassengrenzen an Rennfeldern, Bestenliste je Klasse | M |
-| 40 | Neues Hauptmenü | Aufbau wie oben, passend zur Werkstatt | M |
-| 41 | Skin-Stufen | Grundskins je Modell, Gold, Diamant | M |
-| 42 | Karosserie-Teile und neue Modelle in 3D | Erster Satz: 3 Formen, 3 Fronten, 3 Hecks; neue Modelle einzeln dazu | L |
-
-**Reihenfolge (Vorschlag):** 34, 35, 38, 40, 37, 39, 41, 42, 36. So ist die Werkstatt früh zu sehen. Jede Etappe einzeln testbar.
+| 36 | Kraftstoff und Tanken (umgesetzt) | Tank, Verbrauch, Tankstellen und Ladesäulen aus OSM, Anzeige im Tacho | M |
+| 37 | Neue Teile-Plätze (umgesetzt) | Motor-Varianten, Getriebe, Tank, Reifen, Karosserie; nach und nach bis zum Teilekatalog | L |
+| 38 | 3D-Werkstatt (umgesetzt) | Menü 1 (Klasse, Modell) und Menü 2 (Teile-Felder am drehbaren 3D-Modell), Baupläne, Probefahrt | L |
+| 39 | Klassen für Rennen und Bestenlisten (umgesetzt) | Klasse D bis S aus den Werten, Klassengrenzen an Rennfeldern, Bestenliste je Klasse | M |
+| 40 | Neues Hauptmenü (umgesetzt) | Aufbau wie oben, passend zur Werkstatt | M |
+| 41 | Skin-Stufen (umgesetzt, ohne „Meister“) | Grundskins je Modell, Gold, Diamant | M |
+| 42 | Karosserie-Teile und neue Modelle in 3D (umgesetzt) | Erster Satz: 3 Formen, 3 Fronten, 3 Hecks; neue Modelle einzeln dazu | L |
 
 **Offene Fragen**
 
-1. Behält der Bus seinen Motor, wenn man ihn auch in die Limousine einbaut? Vorschlag: ja, ein Umbau ist ein Bauplan.
-2. Kraftstoff für alle Fahrzeuge oder nur fürs Auto? Vorschlag: für alle, mit großem Bustank.
-3. Elektro-Motor mit Ladesäulen: gewünscht?
+1. Der Bus behält seinen Motor, wenn man ihn auch in die Limousine einbaut. So gebaut, passt das?
+2. Kraftstoff gibt es für alle Fahrzeuge, Elektro-Motoren laden an Ladesäulen. Passen Preise und Reichweiten?
+3. Dürfen PKW weiter Buslinien fahren? Im Balance-Tab steht „nur Busse“, im Spiel geht es noch. Für Diamant zählen Linien nur mit dem Bus.
 4. Soll Gewicht auch Zusammenstöße im LAN beeinflussen? Eingebaut als Vorschlag: Der Leichtere nimmt bis zu 1,6-fachen Schaden, der Schwerere mindestens 0,4-fachen. Weggeschoben wird noch niemand.
-5. Reichen 6 Werte auf den ersten Blick (alle 14 unter „Details“)?
-6. Passt der Vorschlag für das Hauptmenü, was soll anders sein?
+5. Reichen 6 Werte auf den ersten Blick (alle 13 unter „Details“)?
+6. Was soll am neuen Hauptmenü anders sein?
 7. Sollen Fahrgäste mitwiegen? 60 Leute sind rund 4,5 t, ein voller Stadtbus wäre dann deutlich träger als ein leerer. Zurzeit wiegen sie nichts.
+8. Große Busse bringen auf der Linie noch kaum mehr Geld: Am Halt warten höchstens 8 Leute, jeder zahlt 2 €. Der Plan (20 € je Halt und 8 € je Fahrgast, mehr Wartende auf vollen Linien) gehört zur Idee „Tagezirkus“ und ist noch nicht gebaut.
+
+### Umsetzung der Etappen 35 bis 42 (Version 38)
+
+- **Fahrzeuge (`models.gd`):** 35 Modelle aus `docs/Baukasten/Fahrzeuge.csv`, jedes mit eigenen Fahrwerten, Gewicht, Motor, Tank und Preis. Der Stadtbus ist der Bezug und fährt genau wie bisher, alle anderen im Verhältnis dazu. Die Limousine braucht jetzt 8,9 s auf 50 km/h, vorher wie der Bus 14,0 s. Neue Spieler besitzen den Stadtbus und kaufen den Rest. Wer schon einen Spielstand hat, behält seine vier Fahrzeuge, Teile und Lackierungen.
+- **Teile (`tuning.gd`):** 113 Teile auf 31 Plätzen, jedes mit Vor- und Nachteil. Einzige Ausnahmen sind Allwetterreifen und Leichtmetallfelgen, die kosten nur Geld. Jedes Teil passt in jedes Modell, nur Sitzreihen und Türen gibt es nur im Bus und Karosserie-Teile nur beim PKW. Doppelt einbauen geht über drei Extra-Plätze (Zusatztank, zweite Nitro-Flasche).
+- **Besitz (`garage.gd`):** Serienteile eigener Modelle sind in allen anderen kostenlos. Einzelne Teile kauft man und gibt sie zum vollen Preis zurück. Ein ganzes Fahrzeug aus Einzelteilen gibt es nicht, weil man immer von einem Modell ausgeht.
+- **Kraftstoff (`fuel.gd`):** 19 Tankstellen und 103 Ladesäulen an ihren echten Orten (OpenStreetMap, ohne Marken), Taste F. 1 km im Spiel verbraucht so viel wie 10 echte. 1,70 € je Liter, 0,55 € je kWh. Leer: 15 km/h. Kein Verbrauch in Rennen und bei der Probefahrt, vor einer Linie tankt der Betriebshof voll. Ohne Geld gibt es 10 % geschenkt. Kürzeste Reichweite 30 km, im Spiel also 3 km.
+- **Werkstatt (`werkstatt.gd`, `showroom.gd`):** Menü 1 mit Klasse und Modell, Menü 2 mit bis zu acht Feldern rund ums drehbare 3D-Modell. Vorschau am Fahrzeug und an den Werten, Hinweise statt Verbote, Probefahrt, Baupläne mit Namen und Code, eigener Fahrzeugname, Freie Werkstatt mit Spielgeld und eigenen Bestenlisten.
+- **Klassen (`stats.gd`, `race.gd`):** Der Leistungsindex bestimmt D bis S. Organisierte Rennen nur in derselben Klasse, auch die KI fährt ein Modell dieser Klasse. Illegale und eigene Rennen sind offen. Bestenlisten je Klasse, alte Zeiten stehen unter C.
+- **Skins:** Grundskins je Modell. Gold: alle 20 des Modells. Diamant: Gold und 5 perfekte Linien (jeder Halt, kein Unfall, Komfort mindestens 90 %) oder 5 perfekte Rennen (Sieg ohne Unfall).
+- **Karosserie:** 3 Formen, 3 Fronten, 3 Hecks für alle PKW, dazu Front und Heck ab Werk.
+- **Fahrerplätze:** Die Kabinen aus v33 passen in 32 Modelle, mit Tank im Bordcomputer. Quad, Panzer und Formelwagen haben einen einfachen Platz und behalten den Tacho am Bildrand.
+- **Netz:** Die Modellnummer steht in den Bits 16 bis 21 des Zustands. Alle brauchen Version 38.
+
+Tests: `--test-baukasten` (Regeln und Messwerte), `--test-werkstatt` (Bedienung mit Mausklicks bei 1280 × 720), `tools/cockpit_check.gd` (Fahrerplätze aller Modelle).
 
 ### Etappe 34: Gewicht im Fahrmodell (umgesetzt)
 
@@ -247,7 +278,6 @@ Alles in `godot/weight.gd`, Bezug ist immer das Serienfahrzeug.
 - **Hecklastiger als Serie (ab 3 Prozentpunkten):** Das Heck bricht in schnellen Kurven aus und kostet Tempo. Lenkung loslassen fängt es.
 - **Heutige Teile:** Motor 3 bringt 80 kg, der Nitro-Tank bis 25 kg, der Rennflügel 16 kg, beim Bus jeweils das Achtfache. Das tiefste Fahrwerk spart 8 kg. Getunte Fahrzeuge sind dadurch etwas langsamer als vorher.
 - **Garage:** zeigt Gewicht, Anteil vorn und einen Hinweis, die Teile zeigen ihre kg.
-- **Organisierte Rennen:** weiter Seriengewicht, bis Etappe 39 die Klassen bringt.
 
 Gemessen mit `--test-baukasten` (Limousine, 50 km/h, Lenkung Normal):
 
@@ -259,7 +289,7 @@ Gemessen mit `--test-baukasten` (Limousine, 50 km/h, Lenkung Normal):
 | Gewicht eines Busmotors vorn | 1.950 kg, 72 % | 22,7 s | 44,6 m | 66,8 m |
 | 350 kg im Heck | 1.550 kg, 42 % | 18,1 s | 35,4 m | 43,5 m, Heck 28° quer |
 
-Der Busmotor zählt hier nur mit seinem Gewicht. Seine Kraft kommt mit den Motor-Varianten (Etappe 37). Zu kaufen gibt es bisher nur die Teile aus Etappe 31, deshalb spürt man kopf- und hecklastig im Spiel noch kaum.
+Diese Werte stammen aus Version 37, damals fuhr die Limousine noch wie der Bus. Heute mit echtem Busdiesel: 1.960 kg, 72 % vorn, 7,8 s auf 50 km/h, Bremsweg 31,5 m, Kurvenradius 50 m statt 28,7 m.
 
 ## Idee „Tagezirkus“ (Kjell, 22.12.2026)
 

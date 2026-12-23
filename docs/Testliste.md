@@ -1,15 +1,76 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 21.12.2026 · Version 30 für Windows und macOS. Vor dem ersten Start bei Bedarf die bisherige `konto.json` sichern.
+Stand 23.12.2026 · Version 38 für Windows x64.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 
+## Neu in Version 38: Baukasten
+
+**Alter Spielstand**
+
+- [ ] Geld, vier Fahrzeuge, Tuning-Teile und Lackierungen sind nach dem Start noch da. Alte Rennzeiten stehen in der Bestenliste unter Klasse C.
+
+**Hauptmenü und Fahrzeuge**
+
+- [ ] Dein Fahrzeug dreht sich im Hauptmenü. Ladezeit bis dahin: ____ s. Läuft das Bild flüssig? ____
+- [ ] Fahrzeuge: Bus und PKW, Klassen links, Modelle unten. Alle 35 einmal ansehen. Welche Form sieht falsch oder langweilig aus? ____
+- [ ] Mit der Maus drehen und zoomen. Ein Modell kaufen und fahren.
+
+**Werkstatt**
+
+- [ ] Jede Seite (Antrieb, Fahren, Karosserie, Innen, Lack) öffnen. Zeigen die Linien auf die richtige Stelle?
+- [ ] Limousine: Busdiesel anklicken. Steht der Hinweis „kopflastig“ da, und wird er kostenlos eingebaut, weil du den Stadtbus besitzt?
+- [ ] Probefahrt mit einem Teil, das du nicht hast. Mit T zurück: Geld und Umbau sind wie vorher.
+- [ ] Umbau als Bauplan speichern, zurück auf Serie, Bauplan laden. Code an einen Mitschüler geben, er übernimmt ihn.
+- [ ] Teil kaufen und zurückgeben: Das Geld ist wieder da.
+- [ ] Freie Werkstatt an und wieder aus: Eigenes Geld und Fahrzeug sind unverändert.
+- [ ] Fühlen sich die Fahrzeuge wirklich verschieden an? Welches ist zu stark, welches zu schwach? ____
+
+**Kraftstoff**
+
+- [ ] Der Tank sinkt beim Fahren. An einer Tankstelle (orange auf der Karte) anhalten und F drücken. Mit Elektro-Motor an einer Ladesäule (grün).
+- [ ] Muss man zu oft oder zu selten tanken? Sind Tankstellen gut zu finden? ____
+- [ ] Tank leer fahren: höchstens 15 km/h.
+- [ ] Stehen Säulen an unmöglichen Stellen (im Haus, auf dem Gehweg)? Wo: ____
+
+**Klassen und Skins**
+
+- [ ] LAN, organisiertes Rennfeld: Zwei Fahrzeuge gleicher Klasse starten gegeneinander. Bei verschiedenen Klassen steht dort, wer nicht passt.
+- [ ] Sind die Rennen in einer Klasse ausgeglichen? Welches Modell gewinnt immer? ____
+- [ ] Bestenliste (B): eine Liste je Klasse.
+- [ ] Lackierung kaufen: Sie gilt nur für dieses Modell. Gold und Diamant kann man ansehen, aber nicht kaufen.
+- [ ] Eine Linie ohne Fehler fahren: Meldung „Perfekte Linie! 1 von 5 für Diamant“.
+- [ ] LAN: Mitspieler sehen Modell, Karosserie, Anbauteile und Klasse.
+
+## Innenraum und Lenkung
+
+- In der Werkstatt nacheinander Stadtbus, Limousine, Kleinwagen und Gelenkbus auswählen. Aus der ersten Außenansicht zweimal C drücken und über Q/E oder mit der rechten Maustaste umsehen. Beim Wechsel zurück dürfen keine Innenraumteile vor der Außenkamera stehen.
+- A oder Pfeil links bewegt die Markierung gegen den Uhrzeigersinn, D oder Pfeil rechts im Uhrzeigersinn. Vorwärts und rückwärts fahren und beide Tasten loslassen. Die Markierung muss mit den Vorderrädern in die Mitte zurückkehren.
+- Bei Stillstand, Vorwärts- und Rückwärtsfahrt auf N, D und R achten. Tempo, Nitro und Ziel kontrollieren. Regen einstellen und danach wieder ausschalten. Die Wischer sollen ihren Durchlauf beenden und in Ruheposition bleiben.
+- Automatischer Test mit Godot aus dem Projektstamm über `godot --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite`. Die Sichtprobe in GitHub Actions rendert zusätzlich Innen- und Außenansichten. Die EXE wird auf zwei Windows-Runnern ohne Grafikfenster geprüft.
+
+## Version 32
+
+Stand 21.12.2026 · Version 32 für Windows x64.
+
+## Straßenleben und Leistung
+
+- [ ] Vom Altmarkt die Wilsdruffer Straße entlangfahren. Blumenkästen, Fahrräder und Banner stehen außerhalb der Fahrbahn. Die Ampeln sind auch nach einem Ortswechsel in der Nähe sichtbar.
+- [ ] Am Altmarkt die Kamera drehen. Die Marktdächer und Sonnenschirme haben wechselnde Farben, das Licht wird abends warm.
+- [ ] Bei Regen mit eingeschalteten Fußgängern eine Haltestelle anfahren. Draußen tragen Fußgänger Schirme. Beim Einsteigen verlassen Wartende ihre Plätze, sofern der Bus noch Platz hat.
+- [ ] Fußgänger auf null stellen, dann wieder aktivieren. Grafik von Niedrig auf Hoch und zurück wechseln. Prüfen, ob Details auch ohne Neustart angepasst werden.
+- [ ] Mit F3 die gleiche Strecke wie in v31 bei identischer Auflösung, Verkehrsdichte, Tageszeit und Grafikstufe vergleichen. Bildrate und längste Aussetzer erfassen. Bei Nacht und Regen wiederholen.
+
+## Bisherige Tests
+
+Vor dem ersten Start bei Bedarf die bisherige `konto.json` sichern.
+
 Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was passiert ist, was du erwartet hast. Fehlermeldungen bitte abfotografieren oder kopieren.
 
-## Neu: Gewicht (Baukasten, Etappe 34)
+## Gewicht (Etappe 34)
 
-- [ ] Garage: Unter „Tuning“ stehen Gewicht, Anteil vorn und ein Hinweis. Beim Wechsel zwischen Bus und Auto ändern sie sich, die Teile zeigen ihre kg.
-- [ ] Serienfahrzeug: fährt sich genau wie vorher.
+- [ ] Werkstatt: rechts stehen Gewicht, Anteil vorn und ein Hinweis, die Teile zeigen ihre kg.
+- [ ] Der Stadtbus ab Werk fährt sich genau wie vorher.
 - [ ] Mit Motor 3, großem Nitro-Tank und Rennflügel: Ist das Fahrzeug spürbar schwerer, aber noch klar schneller als Serie? ____
 - [ ] LAN: Kleinwagen und Bus stoßen zusammen. Der Kleinwagen nimmt mehr Schaden. Fair oder zu viel? ____
 
@@ -28,7 +89,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] Das ZIP entpacken, dann die EXE starten (nicht direkt aus dem ZIP-Fenster).
 - [ ] Mehrmals mit Motorgeräusch bei trockenem Wetter und Regen starten und über das Menü oder das Fenster schließen. Der Prozess soll ohne Fehlermeldung enden.
 - [ ] Windows-Warnung „geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“.
-- [ ] Hauptmenü erscheint: Name, Allein fahren, Im LAN fahren, Garage, Einstellungen, Anleitung, Beenden.
+- [ ] Hauptmenü erscheint: Name, Allein fahren, Mit anderen, Fahrzeuge, Werkstatt, Bestenlisten, Einstellungen, Anleitung, Beenden.
 - [ ] Den Namen ändern, Spiel beenden, neu starten: Der Name ist noch da.
 - [ ] Anleitung lässt sich scrollen. Sie erklärt Buslinien, Extra-Turbo, Rennfelder und Einladung (I/J).
 - [ ] Ladezeit bis zum Menü notieren: ____ Sekunden.
@@ -40,9 +101,7 @@ Haken setzen, was klappt. Bei Abweichung kurz notieren: was du gemacht hast, was
 - [ ] LAN: Nach einem Rennen stehen die Zeiten auch auf den anderen PCs in der Bestenliste (B).
 - [ ] Komfort: oben im HUD. Handbremse oder scharfe Kurve: Komfort fällt. Ruhig fahren: steigt wieder. Am Halt: Meldung mit Aus- und Einsteigern und Komfort, Bonus passt dazu.
 - [ ] Linie bis zum Ende fahren: Meldung „Linienwertung … Punkte“, Eintrag unter B.
-- [ ] Garage: Kleinwagen und Gelenkbus auswählen. Gelenkbus knickt in Kurven am Gelenk. Sieht das gut aus? ____
-- [ ] Tuning: Motor, Spoiler, Felgen kaufen. Geld sinkt, Spoiler und Felgen sind am Fahrzeug zu sehen, Beschleunigung spürbar stärker. Bei organisierten Rennen wieder Serie (Meldung „Serienwerte“).
-- [ ] LAN: Mitspieler sehen Fahrzeug, Spoiler und Felgen. In der Garage steht, ob jemand dasselbe fährt.
+- [ ] Gelenkbus fahren. Er knickt in Kurven am Gelenk. Sieht das gut aus? ____
 - [ ] O drücken: Auftrag vom BSZ ET. Lila Ziel auf der Karte, oben Zeit. Abholen (2 s halten), hinbringen: Geld und Meldung. Zu spät: halbe Bezahlung. Passen Ziele und Zeit? ____
 - [ ] LAN, zwei PCs auf derselben Linie mit etwas Abstand: Am Halt „Takt mit … +30 €“.
 - [ ] LAN: Ein Spieler fährt seinen Motor kaputt (rote Motoranzeige). Der andere fährt hin und drückt Z: „abgeschleppt“, der Motor läuft wieder, der Helfer bekommt 100 €.

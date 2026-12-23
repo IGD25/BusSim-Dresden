@@ -26,11 +26,19 @@
 | `godot/project.godot`, `main.tscn` | Godot-Projekt, Hauptszene |
 | `godot/main.gd` | Spielablauf, Menüs, HUD, Karte, Kamera, Tests und Kommandozeilen-Schalter |
 | `godot/bus.gd` | Fahrmodell, Schaden, Nitro, Extra-Turbo, Lenkstufen (`HANDLING`) |
-| `godot/bus_model.gd` | Busmodell aus Code (Karosserie, Fahrerplatz, Flammen); `make(skin, kind)` wählt Bus (0) oder Auto (1) |
+| `godot/models.gd` | Fahrzeugliste: 35 Modelle mit Klasse, Werten, Gewicht, Motor, Tank, Serienteilen, Form. Die Nummer steht im Spielstand und geht ins Netz: nur hinten anhängen |
+| `godot/bus_model.gd` | Busse aus Code (Länge, Höhe, Oberdeck, Gelenke); `make(skin, model, look)` baut jedes Modell und liefert ein Dictionary mit Maßen, Kamera, Trefferflächen |
 | `godot/terrain.gd` | Gelände: Höhenraster (`data/terrain.bin`) und Brückendecks (`city.json` → `bridges`). `at`, `surface(x, z, hint)`, `top`, `tilt`. Wird von Bus, KI, Verkehr, Netz und Stadt genutzt |
 | `tools/osm/terrain.py` | Gelände im Stadtbau: Höhen, Brückenketten (`Decks`), Zerschneiden am 20-m-Raster und Auflegen (`drape`) |
 | `tools/osm/terrain_prep.py` | DGM1-Kacheln → `tools/osm/data/hoehe_basis.npz` (20-m-Raster in Spielkoordinaten) |
-| `godot/car_model.gd` | Auto-Modell (Limousine) mit denselben Schlüsseln wie das Busmodell; Maße, Kamera und Trefferflächen stehen im Rückgabe-Dictionary |
+| `godot/kfz_model.gd` | PKW, Kleinbusse, Quad, Panzer, Formelwagen aus Maßen (`TYPEN`), mit denselben Schlüsseln wie das Busmodell |
+| `godot/anbau.gd`, `vehicle_trim.gd` | sichtbare Teile aus der Werkstatt am Modell; feste Anbauteile der Busse |
+| `godot/cockpit.gd`, `instruments.gd` | Fahrerplatz mit Anzeigen für alle Modelle (Werte `cab_*`, `cam_eye`, `cam_pitch` im Modell). Quad, Panzer, Formelwagen haben einen einfachen in `kfz_model.gd` |
+| `godot/tuning.gd`, `stats.gd` | Teile (31 Plätze, Wirkung, Bauplan-Code); Werte-Balken, Leistungsindex, Klassen D bis S |
+| `godot/garage.gd` | Regeln für Besitz, Tausch, Kauf, Baupläne, Skins, Freie Werkstatt (ohne Oberfläche) |
+| `godot/werkstatt.gd`, `hauptmenue.gd`, `showroom.gd`, `ui_stil.gd` | Fahrzeugwahl und Werkstatt, Hauptmenü, 3D-Bühne, gemeinsamer Stil. Klick-Test in `test_werkstatt.gd` |
+| `godot/fuel.gd` | Tank, Verbrauch, Tankstellen und Ladesäulen (`data/tankstellen.json` aus `tools/osm/fuel_build.py`) |
+| `godot/streets.gd`, `street_models.gd`, `platforms.gd` | Straßenleben: Stadtmobiliar, parkende Autos, Wartende (`data/streetlife.json` aus `tools/osm/streetlife.py`) |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
 | `godot/traffic.gd`, `vehicles.gd` | Straßengraph, KI-Autos, Fußgänger, Straßenbahnen, MultiMesh. `data/zebras.json` enthält die Übergänge aus dem Stadtbau. Tests in `test_traffic.gd` |
 | `godot/ai_driver.gd` | KI-Fahrer: A* auf dem Straßengraph, Wegfolgen, Halte |
@@ -41,7 +49,7 @@
 | `godot/net.gd` | LAN (ENet, Broadcast-Suche, Zustände, Nachrichten) |
 | `godot/gfx.gd`, `props.gd`, `sound.gd` | Licht, Himmel, Wetter, Grafikstufen, Requisiten, erzeugte Töne |
 | `godot/economy.gd`, `skins.gd`, `account.gd` | Geldwerte, Lackierungen, Speicherstand (`H:\BusSim\spielstand.dat`, geschützt mit HMAC, `Account.save_blob`/`load_blob` auch für weitere Dateien; ohne Laufwerk H: `user://`; `--speicher=ORDNER`) |
-| `godot/shaders/` | Fassaden, Dächer, Boden, Wasser, Himmel, Laub, Ampeln, Buslack (14 Muster), Nitro |
+| `godot/shaders/` | Fassaden, Dächer, Boden, Wasser, Himmel, Laub, Ampeln, Buslack (16 Muster, davon Gold und Diamant), Nitro |
 | `godot/data/city.json`, `lines.json` | Straßen, Haltestellen, Bäume usw. und Linien (erzeugt) |
 | `godot/data/chunks/` | 273 Kacheln mit 600 m Kantenlänge (erzeugt, nicht im Git, siehe README) |
 | `tools/osm/` | Python-Pipeline: Ausschnitt schneiden, Stadt bauen, Linien bauen |
@@ -56,12 +64,14 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster)
+  - Schneller mit `--fixed-fps 60` vor `--path`, Ergebnis gleich. Mehrere Tests nebeneinander brauchen je ein eigenes `--speicher=ORDNER`.
+  - Fahrerplätze aller Modelle: `GODOT --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite` (mit `--modelle=0,22` nur diese; mit Grafik auch Bilder nach `$BUSSIM_BILDER`). Straßenleben: `GODOT --headless --path godot --script res://test_streets.gd`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`
 - LAN mit Bots auf einem Rechner: `GODOT --headless --path godot -- --bot --lan --name=A --field=4 --at-field --quit-after=60`. Weitere Schalter: `--stats=10`, `--leave-if-host=20`, `--leave-in-race=20`, `--park=x,z`, `--no-jitter`, `--linie=85`, `--einladen-nach=10`, `--einladung-annehmen`, `--motor-kaputt`, `--abschleppen-nach=25` (mit `--linie=85` fährt ein Bot die Linie mit Halten ab)
-- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad), `--fahrzeug=0..3`, `--tuning=M,B,N,S,F,R`
+- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad), `--fahrzeug=0..34`, `--fahrzeug-galerie=0..2`, `--werkstatt=menue|fahrzeuge|lack|lack:gold|plan|seite0..4|motor:7`, `--tuning=M,B,N,S,F,R`
 - Stadt neu bauen (etwa 8 Minuten, etwa 7 GB Arbeitsspeicher): `python tools/osm/build_city.py`, danach `python tools/osm/lines_build.py`, danach importieren
 - Linien neu aus OSM lesen (braucht den Sachsen-Auszug): `python tools/osm/lines_extract.py`
 - Größeren Kartenausschnitt schneiden (braucht den Sachsen-Auszug): Grenzen in `tools/osm/cut.py` anpassen, `python tools/osm/cut.py`
@@ -70,11 +80,11 @@
 
 - Geld: `economy.gd`. Fahrmodell, Nitro, Extra-Turbo, Lenkstufen: Konstanten oben in `bus.gd`.
 - Freie Kamera (Empfindlichkeit, Grenzen, Mausrad): `LOOK_*` und `ZOOM_*` oben in `main.gd`. Mausbewegung über `screen_relative`, sonst hängt die Empfindlichkeit an der Fenstergröße.
-- Fahrzeuge: `BusModel.KIND_NAMES` (0 Bus, 1 Auto, 2 Kleinwagen, 3 Gelenkbus), im Zustand Bits 5 und 6. Tuning: `tuning.gd` (`PARTS`, `effects`, `decorate`), Gewicht dazu in `weight.gd` (`BASE`, `PART_KG`). Nach Änderungen an Fahrzeug oder Teilen `bus.refresh_fx()`. Die Stufen stehen als Liste im HELLO.
+- Fahrzeuge: `LIST` in `models.gd` (0 Stadtbus, 1 Limousine, 2 Kleinwagen, 3 Gelenkbus, dann die übrigen), im Zustand Bits 16 bis 21. Teile: `PARTS` in `tuning.gd` (Preis, kg, `wirkung`, Plus, Minus), Klassengrenzen in `stats.gd`, Kraftstoff in `fuel.gd`. Neue Plätze und Teile nur hinten anhängen. Nach Änderungen an Fahrzeug oder Teilen `bus.refresh_fx()`. Die Stufen stehen als Liste im HELLO.
 - Aufträge BSZ ET: `jobs.gd` (`PLACES`, Bezahlung, Zeitvorgabe).
 - Bestenlisten: `records.gd` (`bestenliste.dat`), eigene Strecken: `custom_defs` in `race.gd` (`strecken.dat`, Feldnummern ab 100, Art 3).
 - Rennfelder: `FIELD_DEFS` in `race.gd`. Die Feldnummer ist die Position in der Liste plus 1 und geht so ins Netz. Neue Felder nur hinten anhängen.
-- Lackierungen: `LIST` in `skins.gd` (nach Preis sortiert), Muster in `shaders/bus_paint.gdshader`.
+- Lackierungen: `LIST` in `skins.gd` (nach Preis sortiert), Muster in `shaders/bus_paint.gdshader`. Gold und Diamant stehen in `SPECIAL`.
 - Linien: `LINES` in `tools/osm/lines_build.py` (Relation, erster und letzter Halt).
 - Kartenfläche: `AREAS` (Rechtecke) in `tools/osm/build_city.py`, passend dazu die Grenzen in `cut.py` und `AREAS` in `lines_build.py`.
 
@@ -89,7 +99,7 @@
 
 - Broadcast-Suche auf UDP 7789, Spiel über ENet auf UDP 7788. Für mehrere Instanzen auf einem PC Ausweichports 7790 bis 7812.
 - Vollvernetzt: Von zwei Rechnern verbindet sich der mit der kleineren Kennung. Godot verweigert `connect_to_host` auf einem ENetConnection, der schon Peers hat, deshalb gibt es je ausgehender Verbindung einen eigenen Host.
-- Zustand 15-mal pro Sekunde: `[STATE, nr, x, y, z, yaw, tempo, lenkung, front, seite, heck, motor, flags, ms, geld, linie]`. flags: Bit 0 Nitro, Bit 1 Bremse, Bit 4 Extra-Turbo, Bits 5 und 6 Fahrzeug, Bits 8 bis 15 Rennfeld.
+- Zustand 15-mal pro Sekunde: `[STATE, nr, x, y, z, yaw, tempo, lenkung, front, seite, heck, motor, flags, ms, geld, linie]`. flags: Bit 0 Nitro, Bit 1 Bremse, Bit 4 Extra-Turbo, Bits 8 bis 15 Rennfeld, Bits 16 bis 21 Fahrzeugmodell.
 - Nachrichtentypen (enum in `net.gd`): HELLO, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD, TOW, NITRO_TAKE, NITRO_GOT, NITRO_SYNC. Neue Typen nur hinten anhängen.
 - Bus gegen Bus rechnet der Spieler mit der kleineren Nummer. Unter 1,5 m/s gibt es keinen Schaden, durchlässige Busse (Geisterstart) zählen nicht.
 - Alle Spieler brauchen dieselbe Version.
