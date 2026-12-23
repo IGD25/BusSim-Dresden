@@ -1,6 +1,6 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 23.12.2026 · Version 38 für Windows x64.
+Stand 23.12.2026 · Version 39 für Windows x64.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
 
@@ -21,7 +21,10 @@ Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FP
 - [ ] Jede Seite (Antrieb, Fahren, Karosserie, Innen, Lack) öffnen. Zeigen die Linien auf die richtige Stelle?
 - [ ] Limousine: Busdiesel anklicken. Steht der Hinweis „kopflastig“ da, und wird er kostenlos eingebaut, weil du den Stadtbus besitzt?
 - [ ] Probefahrt mit einem Teil, das du nicht hast. Mit T zurück: Geld und Umbau sind wie vorher.
-- [ ] Umbau als Bauplan speichern, zurück auf Serie, Bauplan laden. Code an einen Mitschüler geben, er übernimmt ihn.
+- [ ] Drei Teile auf verschiedenen Seiten „Vormerken“. Unten steht „Geplant: 3 Teile“ mit dem Gesamtpreis, das Fahrzeug zeigt alle drei.
+- [ ] Geplant öffnen, „Probefahrt mit allen Teilen“, mit T zurück: Die Liste ist noch da. Spiel beenden und neu starten: immer noch da.
+- [ ] „Alles kaufen und einbauen“: Der Gesamtpreis wird abgezogen, alle Teile sind drin. Mit zu wenig Geld ist der Knopf gesperrt.
+- [ ] Umbau als Bauplan speichern, zurück auf Serie, Bauplan laden. Code an einen Mitschüler geben, er übernimmt ihn. Was ihm fehlt, steht bei ihm unter „Geplant“.
 - [ ] Teil kaufen und zurückgeben: Das Geld ist wieder da.
 - [ ] Freie Werkstatt an und wieder aus: Eigenes Geld und Fahrzeug sind unverändert.
 - [ ] Fühlen sich die Fahrzeuge wirklich verschieden an? Welches ist zu stark, welches zu schwach? ____

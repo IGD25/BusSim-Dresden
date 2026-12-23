@@ -3,6 +3,7 @@ extends RefCounted
 ## - Jedes Modell hat seinen eigenen Aufbau. Gekaufte Teile passen in alle Modelle und lassen sich frei tauschen.
 ## - Serienteile eigener Modelle gibt es in allen anderen kostenlos (Kjell: wer ein Modell besitzt, tauscht frei).
 ## - Gekaufte Teile kann man zum vollen Preis zurückgeben.
+## - Teile kann man vormerken („Geplant“), zusammen Probe fahren und auf einmal kaufen. Das bleibt je Modell gespeichert.
 ## - Freie Werkstatt: alles kostenlos, mit eigenen Aufbauten, Spielgeld und eigenen Bestenlisten, ohne Skin-Fortschritt.
 ## - Lackierungen kauft man je Modell. Gold: alle Grundskins des Modells. Diamant: Gold und 5 perfekte Linien (Bus)
 ##   oder Rennen (PKW) mit diesem Modell.
@@ -109,6 +110,8 @@ func set_part(m: int, key: String, lv: int) -> void:
 	var t: Dictionary = build(m)
 	t[key] = lv
 	_builds()[m] = t
+	if not is_free():
+		unplan(m, key)
 	if m == int(acc()["vehicle"]):
 		acc()["tuning"] = t.duplicate()
 		main.apply_vehicle()
@@ -116,6 +119,8 @@ func set_part(m: int, key: String, lv: int) -> void:
 
 func reset_build(m: int) -> void:
 	_builds()[m] = Tuning.fresh()
+	if not is_free():
+		clear_planned(m)
 	if m == int(acc()["vehicle"]):
 		acc()["tuning"] = Tuning.fresh()
 		main.apply_vehicle()
@@ -172,14 +177,85 @@ func sell_part(key: String, lv: int) -> bool:
 	return true
 
 
+# --- Geplant: vorgemerkte Teile je Modell --------------------------------------------
+
+## Vorgemerkte Teile {Platz: Stufe}, ohne alles, was schon eingebaut ist. In der Freien Werkstatt leer (dort kostet nichts).
+func planned(m: int) -> Dictionary:
+	var out: Dictionary = {}
+	if is_free():
+		return out
+	var p: Dictionary = (acc()["planned"] as Dictionary).get(m, {})
+	var b: Dictionary = build(m)
+	for q in Tuning.PARTS:
+		var key: String = q["key"]
+		if p.has(key):
+			var lv: int = Tuning.level(p, key)
+			if lv != int(b[key]) and Tuning.fits(m, key, lv):
+				out[key] = lv
+	return out
+
+
+## Aufbau mit allen vorgemerkten Teilen
+func planned_build(m: int) -> Dictionary:
+	var t: Dictionary = build(m)
+	t.merge(planned(m), true)
+	return t
+
+
+func plan_part(m: int, key: String, lv: int) -> void:
+	var p: Dictionary = planned(m)
+	p[key] = lv
+	acc()["planned"][m] = p
+	acc()["planned"][m] = planned(m)      # Eingebautes fällt heraus
+
+
+func unplan(m: int, key: String) -> void:
+	var p: Dictionary = planned(m)
+	p.erase(key)
+	acc()["planned"][m] = p
+
+
+func clear_planned(m: int) -> void:
+	(acc()["planned"] as Dictionary).erase(m)
+
+
+## Was die Teile kosten, die man noch nicht hat
+func cost(m: int, t: Dictionary) -> float:
+	var sum := 0.0
+	for key in t:
+		var lv: int = Tuning.level(t, key)
+		if Tuning.fits(m, key, lv) and part_source(m, key, lv) == "":
+			sum += float(Tuning.item(key, lv)["preis"])
+	return sum
+
+
+## Alles Geplante kaufen und einbauen, ganz oder gar nicht. Ergebnis: "" oder was fehlt
+func buy_planned(m: int) -> String:
+	var p: Dictionary = planned(m)
+	var c: float = cost(m, p)
+	if main.money < c:
+		return "Dir fehlen %d € für alle geplanten Teile." % int(ceilf(c - main.money))
+	for key in p:
+		buy_part(m, key, int(p[key]))
+	var t: Dictionary = build(m)
+	t.merge(p, true)
+	_builds()[m] = t
+	clear_planned(m)
+	if m == int(acc()["vehicle"]):
+		acc()["tuning"] = t.duplicate()
+		main.apply_vehicle()
+	return ""
+
+
 # --- Baupläne ------------------------------------------------------------------------
 
+## Speichert, was in der Werkstatt zu sehen ist: Aufbau mit vorgemerkten Teilen
 func save_plan(n: String) -> void:
 	n = n.strip_edges().substr(0, 24)
 	var v: int = int(acc()["vehicle"])
 	if n == "":
 		n = "%s %d" % [name_of(v), (acc()["plans"] as Array).size() + 1]
-	var p := {"name": n, "model": v, "tuning": (acc()["tuning"] as Dictionary).duplicate(), "skin": acc()["skin"]}
+	var p := {"name": n, "model": v, "tuning": planned_build(v), "skin": acc()["skin"]}
 	for i in range((acc()["plans"] as Array).size()):
 		if acc()["plans"][i]["name"] == n:
 			acc()["plans"][i] = p
@@ -187,21 +263,25 @@ func save_plan(n: String) -> void:
 	(acc()["plans"] as Array).append(p)
 
 
-## Bauplan laden. Fehlende Teile bleiben Serie. Ergebnis: "" oder was fehlt
+## Bauplan laden. Fehlende Teile kommen auf die Liste „Geplant“. Ergebnis: "" oder was fehlt
 func load_plan(p: Dictionary) -> String:
 	var m: int = int(p["model"])
 	if not owns_model(m):
 		return "Dafür brauchst du das Modell %s." % Models.name_of(m)
 	var fehlt: Array = []
+	var offen: Dictionary = {}
 	var t: Dictionary = Tuning.fresh()
 	for key in t:
 		var lv: int = Tuning.level(p["tuning"], key)
 		if lv > 0 and Tuning.fits(m, key, lv):
 			if part_source(m, key, lv) == "":
 				fehlt.append("%s %s" % [Tuning.part(key)["name"], Tuning.item(key, lv)["name"]])
+				offen[key] = lv
 			else:
 				t[key] = lv
 	_builds()[m] = t
+	if not is_free():
+		acc()["planned"][m] = offen
 	if has_skin(m, str(p.get("skin", ""))):
 		acc()["skin_m"][m] = p["skin"]
 	use_model(m)

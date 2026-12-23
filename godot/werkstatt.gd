@@ -20,6 +20,7 @@ const SEITEN := [
 	["Innen", ["sitze", "tueren", "extra1", "hupe", "extra2", "extra3"]],
 	["Lack", []],
 ]
+const PLAN := Color(0.45, 0.8, 1.0)      # Farbe für vorgemerkte Teile
 const BLICK := {"motor": 0.55, "aufladung": 0.4, "getriebe": 1.2, "antrieb": 1.1, "tank": 2.2, "nitro": 2.6, "kuehlung": 0.2, "auspuff": 2.75,
 	"lenkung": 0.7, "lenkrad": 0.9, "fahrwerk": 1.45, "spoiler": 2.5, "reifen": 1.2, "bremse": 1.3, "stabi": 1.0, "felgenart": 1.35, "felgen": 1.35,
 	"front": 0.3, "form": 1.45, "scheiben": 0.8, "heck": 2.8, "stoss": 0.45, "licht": 0.45, "material": 1.5, "boden": 1.7,
@@ -38,6 +39,7 @@ var slot := ""                 # geöffnetes Feld
 var prev := -1                 # Stufe in der Vorschau, -1 = keine
 var prev_skin := ""
 var plaene := false
+var geplant := false           # Liste „Geplant“: vorgemerkte Teile mit Gesamtpreis
 var details := false
 var ui: Control                # wird bei jedem Wechsel neu aufgebaut
 var linien: Control
@@ -74,7 +76,7 @@ func setup(m) -> void:
 
 
 ## Öffnen. teil: direkt in Menü 2 mit diesem Feld (z. B. nach der Probefahrt)
-func open(shop: bool, in_werkstatt := false, teil := "", stufe := -1) -> void:
+func open(shop: bool, in_werkstatt := false, teil := "", stufe := -1, liste := false) -> void:
 	from_shop = shop
 	visible = true
 	buehne.set_active(true)
@@ -86,6 +88,7 @@ func open(shop: bool, in_werkstatt := false, teil := "", stufe := -1) -> void:
 	prev = stufe
 	prev_skin = ""
 	plaene = false
+	geplant = liste
 	if slot != "":
 		for i in range(SEITEN.size()):
 			if (SEITEN[i][1] as Array).has(slot):
@@ -104,8 +107,9 @@ func close() -> void:
 
 ## Esc: eine Ebene zurück. false = ganz schließen
 func back() -> bool:
-	if plaene:
+	if plaene or geplant:
 		plaene = false
+		geplant = false
 	elif slot != "" or prev_skin != "":
 		slot = ""
 		prev = -1
@@ -120,7 +124,7 @@ func back() -> bool:
 
 
 func _process(_dt: float) -> void:
-	if visible and teile and slot == "" and seite < 4 and not plaene:
+	if visible and teile and slot == "" and seite < 4 and not plaene and not geplant:
 		linien.queue_redraw()
 
 
@@ -142,14 +146,14 @@ func _neu() -> void:
 		_fahrzeuge()
 
 
-## Modell auf der Bühne: eigener Aufbau oder mit dem Teil aus der Vorschau
+## Modell auf der Bühne: eigener Aufbau, dazu alles Geplante und das Teil aus der Vorschau
 func _modell() -> void:
 	var sk: String = prev_skin if prev_skin != "" else g.skin_of(model)
 	buehne.show_model(model, _aufbau(), Skins.by_id(sk))
 
 
 func _aufbau() -> Dictionary:
-	var t: Dictionary = g.build(model)
+	var t: Dictionary = g.planned_build(model) if teile else g.build(model)
 	if slot != "" and prev >= 0:
 		t[slot] = prev
 	return t
@@ -185,6 +189,7 @@ func _frei() -> void:
 	klasse = Models.of(model)["klasse"]
 	slot = ""
 	prev = -1
+	geplant = false      # dort kostet nichts, also gibt es keine Einkaufsliste
 	main.toast("Freie Werkstatt an: alles kostenlos, eigene Bestenlisten." if g.is_free() else "Freie Werkstatt aus: dein eigenes Konto gilt wieder.")
 	main.save_now()
 	_neu()
@@ -329,7 +334,13 @@ func _in_werkstatt() -> void:
 
 func _werte_kopf(v: VBoxContainer) -> void:
 	var neu: Dictionary = _aufbau()
-	var alt: Dictionary = g.build(model) if slot != "" and prev >= 0 else ({} if teile else g.build(model))
+	var plan: bool = teile and not g.planned(model).is_empty()
+	var alt: Dictionary = g.build(model)
+	if slot != "" and prev >= 0:         # nur die Wirkung dieses einen Teils zeigen
+		alt = g.planned_build(model)
+		alt[slot] = Tuning.level(g.build(model), slot)
+	elif teile and not plan:
+		alt = {}
 	var kl: String = Stats.klasse(model, neu)
 	var kl0: String = Stats.klasse(model, alt)
 	var hb := HBoxContainer.new()
@@ -342,8 +353,10 @@ func _werte_kopf(v: VBoxContainer) -> void:
 	badge.add_theme_stylebox_override("normal", Stil.sb(Stil.KL_FARBE[kl], Color(0, 0, 0, 0), 0, 5, 4))
 	hb.add_child(badge)
 	var sub := "Index %d" % Stats.index(model, neu)
-	if kl != kl0 and slot != "":
+	if kl != kl0 and (slot != "" or plan):
 		sub += "  ·  bisher Klasse %s" % kl0
+	elif plan and slot == "":
+		sub += "  ·  mit Geplantem"
 	elif teile and slot == "":
 		sub += "  ·  gegen Serie"
 	var zeile := HBoxContainer.new()
@@ -379,12 +392,14 @@ func _werte_kopf(v: VBoxContainer) -> void:
 
 func _werkstatt() -> void:
 	var lack: bool = seite == 4
-	var liste: bool = slot != "" or lack or plaene
+	var liste: bool = slot != "" or lack or plaene or geplant
 	buehne.shift = Vector2(0.04 if liste else -0.02, 0.0)
 	buehne.weit = 1.35 if liste else 1.0
 	for i in range(SEITEN.size()):
 		_add(Stil.button(SEITEN[i][0], _seite.bind(i), 1 if i == seite else 0, 15), [0, 0, 0, 0], [16, 66 + 60 * i, 124, 120 + 60 * i])
-	if plaene:
+	if geplant:
+		_geplant_liste()
+	elif plaene:
 		_plan_liste()
 	elif lack:
 		_lack_liste()
@@ -402,9 +417,9 @@ func _werkstatt() -> void:
 	if slot != "" and prev >= 0:
 		_kauf_block(v)
 	else:
-		var hint: String = Weight.hint(model, Weight.mass(model, g.build(model)))
+		var hint: String = Weight.hint(model, Weight.mass(model, _aufbau()))
 		v.add_child(Stil.label(hint, 13, Stil.GRAU, true))
-		var fu: Dictionary = Stats.fuel(model, g.build(model))
+		var fu: Dictionary = Stats.fuel(model, _aufbau())
 		v.add_child(Stil.label("%s: %s %s, %s %s je 100 km" % ["Akku" if fu["strom"] else "Tank", Stil.money(fu["tank"]), "kWh" if fu["strom"] else "Liter",
 			("%.1f" % float(fu["v100"])).replace(".", ","), "kWh" if fu["strom"] else "l"], 13, Stil.GRAU, true))
 		var name_row := HBoxContainer.new()
@@ -417,9 +432,13 @@ func _werkstatt() -> void:
 		ed.text_changed.connect(func(t: String): g.set_name(model, t))
 		name_row.add_child(ed)
 	# Fuß
-	_add(Stil.button("Fahrzeuge", func(): slot = ""; prev = -1; plaene = false; teile = false; buehne.auto = true; _neu()), [0, 1, 0, 1], [16, -60, 156, -16])
-	_add(Stil.button("Baupläne ▲", func(): plaene = not plaene; slot = ""; prev = -1; _neu(), 2 if plaene else 1, 18), [0.5, 1, 0.5, 1], [-250, -60, -40, -16])
-	_add(Stil.button("Zurück auf Serie", _serie), [0.5, 1, 0.5, 1], [-28, -60, 152, -16])
+	_add(Stil.button("Fahrzeuge", func(): slot = ""; prev = -1; plaene = false; geplant = false; teile = false; buehne.auto = true; _neu()), [0, 1, 0, 1], [16, -60, 156, -16])
+	_add(Stil.button("Baupläne ▲", func(): plaene = not plaene; geplant = false; slot = ""; prev = -1; _neu(), 2 if plaene else 0), [0.5, 1, 0.5, 1], [-470, -60, -330, -16])
+	if not g.is_free():
+		var n: int = g.planned(model).size()
+		_add(Stil.button("Geplant ▲" if n == 0 else "Geplant: %d Teil%s, %s €" % [n, "" if n == 1 else "e", Stil.money(g.cost(model, g.planned(model)))],
+			func(): if geplant: back() else: _geplant_auf(), 2 if geplant else (1 if n > 0 else 0)), [0.5, 1, 0.5, 1], [-320, -60, -50, -16])
+	_add(Stil.button("Zurück auf Serie", _serie), [0.5, 1, 0.5, 1], [-40, -60, 140, -16])
 	_add(Stil.button("Fertig", main._close_garage, 0, 18), [1, 1, 1, 1], [-336, -60, -16, -16])
 
 
@@ -429,16 +448,18 @@ func _seite(i: int) -> void:
 	prev = -1
 	prev_skin = ""
 	plaene = false
+	geplant = false
 	buehne.turn_to([0.85, 1.1, 0.7, 1.35, 0.8][i])
 	_neu()
 
 
 func _serie() -> void:
 	g.reset_build(model)
+	geplant = false
 	slot = ""
 	prev = -1
 	main.save_now()
-	main.toast("Zurück auf Serie. Deine Teile behältst du.")
+	main.toast("Zurück auf Serie, auch ohne Geplantes. Deine Teile behältst du.")
 	_neu()
 
 
@@ -451,7 +472,8 @@ func _felder() -> void:
 			ok = ok or Tuning.fits(model, k, lv)
 		if ok:
 			keys.append(k)
-	var t: Dictionary = g.build(model)
+	var t: Dictionary = g.planned_build(model)
+	var plan: Dictionary = g.planned(model)
 	var oben: int = ceili(keys.size() / 2.0)
 	keys = _ordnen(keys, oben)
 	for i in range(keys.size()):
@@ -469,7 +491,7 @@ func _felder() -> void:
 		var a: Label = Stil.label(Tuning.part(k)["name"], 16)
 		Stil.place(a, [0, 0, 1, 0], [10, 6, -8, 30])
 		b.add_child(a)
-		var e: Label = Stil.label(Tuning.item_name(model, k, lv), 13, Stil.GELB if lv > 0 else Stil.GRAU)
+		var e: Label = Stil.label(("Geplant: " if plan.has(k) else "") + Tuning.item_name(model, k, lv), 13, PLAN if plan.has(k) else (Stil.GELB if lv > 0 else Stil.GRAU))
 		e.clip_text = true
 		Stil.place(e, [0, 1, 1, 1], [10, -28, -8, -6])
 		b.add_child(e)
@@ -601,11 +623,12 @@ func _teil_liste() -> void:
 	lst.add_theme_constant_override("separation", 5)
 	sc.add_child(lst)
 	var cur: int = Tuning.level(g.build(model), slot)
+	var plan: int = int(g.planned(model).get(slot, -1))
 	var teil: Array = Tuning.part(slot)["teile"]
 	for lv in range(teil.size()):
 		if not Tuning.fits(model, slot, lv):
 			continue
-		var b: Button = Stil.button("", _vorschau.bind(lv), 2 if lv == prev or (prev < 0 and lv == cur) else 0)
+		var b: Button = Stil.button("", _vorschau.bind(lv), 2 if lv == prev or (prev < 0 and lv == (plan if plan >= 0 else cur)) else 0)
 		b.custom_minimum_size.y = 50
 		lst.add_child(b)
 		var a: Label = Stil.label(Tuning.item_name(model, slot, lv), 15)
@@ -618,6 +641,9 @@ func _teil_liste() -> void:
 		if lv == cur:
 			st = "eingebaut"
 			col = Stats.GOOD
+		elif lv == plan:
+			st = "geplant" + ("  ·  %s €" % Stil.money(float(teil[lv]["preis"])) if src == "" else "")
+			col = PLAN
 		elif src == "":
 			st = Stil.money(float(teil[lv]["preis"])) + " €"
 			col = Stil.HELL
@@ -632,7 +658,7 @@ func _teil_liste() -> void:
 		var s: Label = Stil.label(st, 13, col)
 		Stil.place(s, [0, 1, 1, 1], [10, -25, -8, -4])
 		b.add_child(s)
-	v.add_child(Stil.label("Kein Teil ist gesperrt. Anklicken zeigt die Folgen, gekauft wird erst mit dem Knopf rechts.", 12, Stil.GRAU, true))
+	v.add_child(Stil.label("Anklicken zeigt die Folgen, hier ist alles kostenlos." if g.is_free() else "Anklicken zeigt die Folgen. „Vormerken“ sammelt mehrere Teile für die Probefahrt, bezahlt wird erst beim Kaufen.", 12, Stil.GRAU, true))
 
 
 func _vorschau(lv: int) -> void:
@@ -669,7 +695,12 @@ func _kauf_block(v: VBoxContainer) -> void:
 		b.disabled = src == "" and main.money < preis
 		v.add_child(b)
 		if b.disabled:
-			v.add_child(Stil.label("Dir fehlen %s €. Die Probefahrt ist kostenlos." % Stil.money(preis - main.money), 13, Stil.GRAU, true))
+			v.add_child(Stil.label("Dir fehlen %s €. Vormerken und Probefahrt kosten nichts." % Stil.money(preis - main.money), 13, Stil.GRAU, true))
+		if not g.is_free():
+			var drin: bool = int(g.planned(model).get(slot, -1)) == prev
+			var vb: Button = Stil.button("Vorgemerkt ✓  entfernen" if drin else "Vormerken", _vormerken.bind(drin), 2 if drin else (1 if b.disabled else 0), 15)
+			vb.custom_minimum_size.y = 36
+			v.add_child(vb)
 	if src == "gekauft":
 		v.add_child(Stil.button("Zurückgeben: +%s €" % Stil.money(float(it["preis"])), _verkaufen, 0, 14))
 
@@ -685,6 +716,16 @@ func _einbauen() -> void:
 	_neu()
 
 
+func _vormerken(weg: bool) -> void:
+	if weg:
+		g.unplan(model, slot)
+	else:
+		g.plan_part(model, slot, prev)
+		main.toast("Vorgemerkt: %s %s. Zusammen %s €" % [Tuning.part(slot)["name"], Tuning.item_name(model, slot, prev), Stil.money(g.cost(model, g.planned(model)))])
+	main.save_now()
+	_neu()
+
+
 func _verkaufen() -> void:
 	if g.sell_part(slot, prev):
 		main.toast("%s zurückgegeben: +%s €" % [Tuning.item(slot, prev)["name"], Stil.money(float(Tuning.item(slot, prev)["preis"]))])
@@ -693,7 +734,111 @@ func _verkaufen() -> void:
 
 
 func _probefahrt() -> void:
-	main.start_testfahrt(_aufbau(), slot, prev)
+	main.start_testfahrt(_aufbau(), slot, prev, geplant)
+
+
+# --- Geplant: vorgemerkte Teile ------------------------------------------------------
+
+func _geplant_auf() -> void:
+	geplant = true
+	plaene = false
+	slot = ""
+	prev = -1
+	prev_skin = ""
+	buehne.turn_to(0.85)
+	_neu()
+
+
+func _geplant_liste() -> void:
+	var p: PanelContainer = Stil.panel()
+	_add(p, [0, 0, 0, 1], [134, 66, 480, -76])
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	p.add_child(v)
+	v.add_child(Stil.label("Geplant für %s" % g.name_of(model), 18))
+	var plan: Dictionary = g.planned(model)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	_rolle(sc, "geplant")
+	var lst := VBoxContainer.new()
+	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lst.add_theme_constant_override("separation", 5)
+	sc.add_child(lst)
+	if plan.is_empty():
+		lst.add_child(Stil.label("Noch nichts vorgemerkt. Öffne ein Feld, klicke ein Teil an und dann auf „Vormerken“. Hier siehst du danach alle Teile zusammen, den Gesamtpreis und kannst mit allen Probe fahren.", 14, Stil.GRAU, true))
+		return
+	for k in plan:
+		var lv: int = int(plan[k])
+		var row := HBoxContainer.new()
+		lst.add_child(row)
+		var b: Button = Stil.button("", _aus_plan.bind(k, lv), 0)
+		b.custom_minimum_size.y = 46
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+		var a: Label = Stil.label(Tuning.item_name(model, k, lv), 15)
+		a.clip_text = true
+		Stil.place(a, [0, 0, 1, 0], [10, 3, -96, 25])
+		b.add_child(a)
+		var s: Label = Stil.label(Tuning.part(k)["name"], 12, Stil.GRAU)
+		s.clip_text = true
+		Stil.place(s, [0, 1, 1, 1], [10, -22, -96, -3])
+		b.add_child(s)
+		var src: String = g.part_source(model, k, lv)
+		var q: Label = Stil.label("%s €" % Stil.money(float(Tuning.item(k, lv)["preis"])) if src == "" else "hast du", 14, Stil.HELL if src == "" else Stats.GOOD)
+		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		Stil.place(q, [1, 0, 1, 1], [-100, 2, -10, -2])
+		b.add_child(q)
+		row.add_child(Stil.button("✕", func(): g.unplan(model, k); main.save_now(); _neu(), 0, 13))
+	var c: float = g.cost(model, plan)
+	var sum := HBoxContainer.new()
+	v.add_child(sum)
+	var l: Label = Stil.label("Gesamtpreis", 18)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum.add_child(l)
+	sum.add_child(Stil.label("%s €" % Stil.money(c), 20, Stil.GELB))
+	var kb: Button = Stil.button("ALLES KAUFEN UND EINBAUEN" if c > 0.0 else "ALLES EINBAUEN", _alles_kaufen, 1, 17)
+	kb.custom_minimum_size.y = 42
+	kb.disabled = main.money < c
+	v.add_child(kb)
+	if kb.disabled:
+		v.add_child(Stil.label("Dir fehlen %s €. Die Liste bleibt gespeichert." % Stil.money(ceilf(c - main.money)), 13, Stil.GRAU, true))
+	v.add_child(Stil.button("Probefahrt mit allen Teilen", _probefahrt, 0, 15))
+	var r := HBoxContainer.new()
+	v.add_child(r)
+	var bp: Button = Stil.button("Als Bauplan speichern", _geplant_sichern, 0, 14)
+	bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(bp)
+	r.add_child(Stil.button("Alle entfernen", func(): g.clear_planned(model); main.save_now(); _neu(), 0, 14))
+
+
+## Teil aus der Liste öffnen, mit Vorschau und Erklärung
+func _aus_plan(k: String, lv: int) -> void:
+	geplant = false
+	for i in range(SEITEN.size()):
+		if (SEITEN[i][1] as Array).has(k):
+			seite = i
+	_slot(k)
+	_vorschau(lv)
+
+
+func _alles_kaufen() -> void:
+	var n: int = g.planned(model).size()
+	var err: String = g.buy_planned(model)
+	main.toast(err if err != "" else "%d Teil%s eingebaut" % [n, "" if n == 1 else "e"])
+	if err == "":
+		geplant = false
+	main.save_now()
+	_neu()
+
+
+func _geplant_sichern() -> void:
+	g.save_plan("")
+	main.toast("Gespeichert unter Baupläne: %s" % main.acc["plans"][-1]["name"])
+	main.save_now()
+	_neu()
 
 
 # --- Lack und Skins ------------------------------------------------------------------
@@ -819,7 +964,9 @@ func _plan_liste() -> void:
 		var pl: Dictionary = main.acc["plans"][i]
 		var row := HBoxContainer.new()
 		lst.add_child(row)
-		var b: Button = Stil.button("%s\n%s, Klasse %s" % [pl["name"], Models.name_of(int(pl["model"])), Stats.klasse(int(pl["model"]), pl["tuning"])], _plan_laden.bind(i), 0, 14)
+		var fehlt: float = g.cost(int(pl["model"]), pl["tuning"]) if g.owns_model(int(pl["model"])) else 0.0
+		var b: Button = Stil.button("%s\n%s, Klasse %s%s" % [pl["name"], Models.name_of(int(pl["model"])), Stats.klasse(int(pl["model"]), pl["tuning"]), ", noch %s €" % Stil.money(fehlt) if fehlt > 0.0 else ""], _plan_laden.bind(i), 0, 14)
+		b.clip_text = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
@@ -833,16 +980,24 @@ func _plan_liste() -> void:
 	ce.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r2.add_child(ce)
 	r2.add_child(Stil.button("Übernehmen", func(): _code_laden(ce.text), 0, 15))
-	v.add_child(Stil.button("Code von diesem Umbau kopieren", _plan_code.bind(model, g.build(model)), 0, 14))
+	v.add_child(Stil.button("Code von diesem Umbau kopieren", _plan_code.bind(model, g.planned_build(model)), 0, 14))
 
 
 func _plan_laden(i: int) -> void:
 	var pl: Dictionary = main.acc["plans"][i]
 	var err: String = g.load_plan(pl)
 	model = int(main.acc["vehicle"])
-	main.toast("Bauplan „%s“ eingebaut." % pl["name"] if err == "" else err)
+	_nach_plan("Bauplan „%s“ eingebaut." % pl["name"], err)
 	main.save_now()
 	_neu()
+
+
+## Fehlende Teile eines Bauplans stehen danach unter „Geplant“, die Liste geht gleich auf
+func _nach_plan(ok: String, err: String) -> void:
+	main.toast(ok if err == "" else err)
+	if err != "" and not g.planned(model).is_empty():
+		plaene = false
+		geplant = true
 
 
 func _plan_code(m: int, t: Dictionary) -> void:
@@ -860,6 +1015,6 @@ func _code_laden(text: String) -> void:
 	model = int(main.acc["vehicle"])
 	bus_seite = Models.is_bus(model)
 	klasse = Models.of(model)["klasse"]
-	main.toast("Bauplan übernommen: %s" % Models.name_of(int(d["model"])) if err == "" else err)
+	_nach_plan("Bauplan übernommen: %s" % Models.name_of(int(d["model"])), err)
 	main.save_now()
 	_neu()

@@ -131,6 +131,31 @@ func run(m) -> int:
 	_pruefe(is_equal_approx(main.money, 10000.0) and Tuning.item("motor", int(main.bus.tuning["motor"]))["name"] == "Achtzylinder", "Achtzylinder gekauft")
 	await _klick(_knopf(w, "Zurückgeben"))
 	_pruefe(is_equal_approx(main.money, 17000.0) and int(main.bus.tuning["motor"]) == 0, "zurückgegeben: Geld wieder da, Serienmotor drin")
+	# Geplant: drei Teile vormerken, zusammen Probe fahren, Preis sehen, kaufen
+	for x in [["motor", "Achtzylinder"], ["reifen", "Sport"], ["bremse", "Rennbremse"]]:
+		w._slot(x[0])
+		w._vorschau(_teil(x[0], x[1]))
+		await _warte()
+		await _klick(_knopf(w, "Vormerken"))
+	_pruefe(g.planned(1).size() == 3 and is_equal_approx(main.money, 17000.0) and _knopf(w, "Geplant: 3 Teile, 11.800 €") != null, "3 Teile vorgemerkt, unten steht der Gesamtpreis")
+	await _klick(_knopf(w, "Geplant: 3"))
+	_pruefe(w.geplant and _label(w, "Gesamtpreis") and _label(w, "11.800 €") and _passt(w.ui).is_empty(), "Menü „Geplant“ mit Gesamtpreis, alles im Fenster %s" % str(_passt(w.ui)))
+	await _klick(_knopf(w, "Probefahrt mit allen Teilen"))
+	var tt: Dictionary = main.bus.tuning
+	_pruefe(not main.testfahrt.is_empty() and int(tt["motor"]) == _teil("motor", "Achtzylinder") and int(tt["reifen"]) == _teil("reifen", "Sport") and int(tt["bremse"]) == 2, "Probefahrt mit allen drei Teilen")
+	await _taste(KEY_ESCAPE)
+	_pruefe(w.visible and w.geplant and g.planned(1).size() == 3 and is_equal_approx(main.money, 17000.0) and int(main.bus.tuning["motor"]) == 0, "zurück in „Geplant“, Liste noch da, nichts bezahlt")
+	await _klick(_knopf(w, "Als Bauplan speichern"))
+	_pruefe((main.acc["plans"] as Array).size() == 1 and int(main.acc["plans"][0]["tuning"]["motor"]) == _teil("motor", "Achtzylinder"), "Geplantes als Bauplan gespeichert")
+	(main.acc["plans"] as Array).clear()
+	await _klick(_knopf(w, "✕"))
+	_pruefe(g.planned(1).size() == 2, "ein Teil von der Liste genommen")
+	await _klick(_knopf(w, "ALLES KAUFEN"))
+	_pruefe(g.planned(1).is_empty() and not w.geplant and is_equal_approx(main.money, 12200.0) and int(main.bus.tuning["reifen"]) == _teil("reifen", "Sport") and int(main.bus.tuning["bremse"]) == 2, "Rest auf einmal gekauft und eingebaut (%.0f €)" % main.money)
+	for x in [["reifen", "Sport"], ["bremse", "Rennbremse"]]:
+		g.sell_part(x[0], _teil(x[0], x[1]))
+	w._slot("motor")
+	await _warte()
 	# Esc-Weg
 	await _taste(KEY_ESCAPE)
 	_pruefe(w.slot == "" and w.teile, "Esc: zurück zu den Feldern")
@@ -150,9 +175,9 @@ func run(m) -> int:
 	_pruefe((main.acc["plans"] as Array).size() == 1, "Bauplan gespeichert: %s" % str((main.acc["plans"] as Array).map(func(p): return p["name"])))
 	w._code_laden(Tuning.code(0, {"spoiler": 1}))
 	await _warte()
-	_pruefe(int(main.acc["vehicle"]) == 0 and w.model == 0, "Code eines Mitschülers übernommen")
+	_pruefe(int(main.acc["vehicle"]) == 0 and w.model == 0 and w.geplant and g.planned(0) == {"spoiler": 1}, "Code eines Mitschülers: was fehlt, steht unter „Geplant“")
 	await _klick(_knopf(w, "Freie Werkstatt"))
-	_pruefe(g.is_free(), "Freie Werkstatt an")
+	_pruefe(g.is_free() and not w.geplant and _knopf(w, "Geplant") == null, "Freie Werkstatt an, ohne Einkaufsliste")
 	# Liste bleibt gerollt, wenn man weiter unten ein Teil anklickt
 	w.model = 1
 	w.teile = true
@@ -203,6 +228,34 @@ func run(m) -> int:
 					for x in _passt(w.ui):
 						schlecht.append("%s %s: %s" % [k, Tuning.item(k, lv)["name"], x])
 	_pruefe(schlecht.is_empty(), "%d Vorschauen: alles im Fenster %s" % [n, str(schlecht.slice(0, 4))])
+	# Volle Liste: alle Plätze vorgemerkt, auch ohne Geld
+	g.set_free(false)
+	main.money = 100.0
+	g.use_model(1)
+	w.model = 1
+	w.slot = ""
+	w.prev = -1
+	for p in Tuning.PARTS:
+		if Tuning.fits(1, p["key"], 1):
+			g.plan_part(1, p["key"], 1)
+	w._geplant_auf()
+	await _warte()
+	_pruefe(_passt(w.ui).is_empty(), "%d Teile auf der Liste, zu wenig Geld: alles im Fenster %s" % [g.planned(1).size(), str(_passt(w.ui))])
+	w._aus_plan("motor", 1)
+	await _warte()
+	_pruefe(_passt(w.ui).is_empty() and _knopf(w, "Vorgemerkt ✓") != null, "Teil aus der Liste geöffnet %s" % str(_passt(w.ui)))
+	schlecht.clear()
+	for s in range(4):      # jedes Teil ohne Geld: drei Knöpfe und ein Hinweis brauchen am meisten Platz
+		w.seite = s
+		for k in w.SEITEN[s][1]:
+			for lv in range((Tuning.part(k)["teile"] as Array).size()):
+				if Tuning.fits(1, k, lv):
+					w.slot = k
+					w._vorschau(lv)
+					await _warte(1)
+					for x in _passt(w.ui):
+						schlecht.append("%s %s: %s" % [k, Tuning.item(k, lv)["name"], x])
+	_pruefe(schlecht.is_empty(), "alle Vorschauen ohne Geld: alles im Fenster %s" % str(schlecht.slice(0, 4)))
 	w.details = true
 	w._neu()
 	await _warte()

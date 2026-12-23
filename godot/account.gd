@@ -145,6 +145,7 @@ static func fresh(default_name: String) -> Dictionary:
 		"skins_m": {}, "skin_m": {},  # gekaufte und gewählte Lackierung je Modell
 		"perfect": {},                # perfekte Linien oder Rennen je Modell
 		"plans": [],                  # Baupläne
+		"planned": {},                # vorgemerkte Teile je Modell: {Modell: {"motor": 7}}
 		"fuel": {},                   # Tankinhalt je Modell (0 bis 1)
 		"free": false, "free_builds": {}, "free_money": 0.0, "own_vehicle": 0,
 		"stats": {"stops": 0, "lines": 0, "races": 0, "wins": 0, "jobs": 0, "km": 0.0, "earned": 0.0},
@@ -172,7 +173,7 @@ static func load_account(default_name: String) -> Dictionary:
 	# Bekannte Felder übernehmen, fehlende mit Standardwerten auffüllen
 	for k in acc:
 		if d.has(k):
-			if k in ["builds", "names", "skins_m", "skin_m", "perfect", "fuel", "free_builds"]:
+			if k in ["builds", "names", "skins_m", "skin_m", "perfect", "fuel", "free_builds", "planned"]:
 				if d[k] is Dictionary:
 					acc[k] = d[k]
 				continue

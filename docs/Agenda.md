@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 23.12.2026 · Version 38 · Baukasten fertig (Etappen 34 bis 42), zusammengeführt mit v32 und v33
+Stand 23.12.2026 · Version 39 (noch kein Release) · Werkstatt: mehrere Teile planen
+
+Version 39: In der Werkstatt kann man Teile vormerken, mit allen zusammen Probe fahren und unter „Geplant“ den Gesamtpreis sehen (Wunsch von Kjell). Ohne Grafikkarte getestet.
 
 Version 38: 35 Fahrzeuge mit eigenen Fahrwerten, 113 Teile, 3D-Werkstatt, neues Hauptmenü, Klassen D bis S, Kraftstoff, Skins je Modell. Dazu das Straßenleben aus v32 und die Fahrerplätze aus v33, die in einem zweiten Zweig entstanden waren. Ohne Grafikkarte und im LAN nur mit Bots getestet, nicht auf echter Hardware.
 
@@ -254,6 +256,7 @@ Idee von Kjell: wie der Waffenbaukasten in Shootern. Jedes Teil verbessert etwas
 - **Besitz (`garage.gd`):** Serienteile eigener Modelle sind in allen anderen kostenlos. Einzelne Teile kauft man und gibt sie zum vollen Preis zurück. Ein ganzes Fahrzeug aus Einzelteilen gibt es nicht, weil man immer von einem Modell ausgeht.
 - **Kraftstoff (`fuel.gd`):** 19 Tankstellen und 103 Ladesäulen an ihren echten Orten (OpenStreetMap, ohne Marken), Taste F. 1 km im Spiel verbraucht so viel wie 10 echte. 1,70 € je Liter, 0,55 € je kWh. Leer: 15 km/h. Kein Verbrauch in Rennen und bei der Probefahrt, vor einer Linie tankt der Betriebshof voll. Ohne Geld gibt es 10 % geschenkt. Kürzeste Reichweite 30 km, im Spiel also 3 km.
 - **Werkstatt (`werkstatt.gd`, `showroom.gd`):** Menü 1 mit Klasse und Modell, Menü 2 mit bis zu acht Feldern rund ums drehbare 3D-Modell. Vorschau am Fahrzeug und an den Werten, Hinweise statt Verbote, Probefahrt, Baupläne mit Namen und Code, eigener Fahrzeugname, Freie Werkstatt mit Spielgeld und eigenen Bestenlisten.
+- **Geplant (Version 39):** „Vormerken“ sammelt Teile je Modell, das Fahrzeug und die Werte zeigen sie gleich mit. Das Menü „Geplant“ listet sie mit Einzelpreis und Gesamtpreis. Teile, die man schon hat, kosten dort nichts. Von dort Probefahrt mit allen, alles auf einmal kaufen (ganz oder gar nicht) oder als Bauplan speichern. Die Liste steht im Spielstand (`planned`). Fehlende Teile eines Bauplans oder Codes kommen automatisch auf die Liste. In der Freien Werkstatt gibt es sie nicht.
 - **Klassen (`stats.gd`, `race.gd`):** Der Leistungsindex bestimmt D bis S. Organisierte Rennen nur in derselben Klasse, auch die KI fährt ein Modell dieser Klasse. Illegale und eigene Rennen sind offen. Bestenlisten je Klasse, alte Zeiten stehen unter C.
 - **Skins:** Grundskins je Modell. Gold: alle 20 des Modells. Diamant: Gold und 5 perfekte Linien (jeder Halt, kein Unfall, Komfort mindestens 90 %) oder 5 perfekte Rennen (Sieg ohne Unfall).
 - **Karosserie:** 3 Formen, 3 Fronten, 3 Hecks für alle PKW, dazu Front und Heck ab Werk.

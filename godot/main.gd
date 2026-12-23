@@ -1085,6 +1085,7 @@ func _tutorial_text() -> String:
 		+ "FAHRZEUGE UND WERKSTATT\n"
 		+ "Unter Fahrzeuge wählst du Bus oder PKW, die Klasse und eines von %d Modellen. In der Werkstatt baust du es um: Jedes Teil passt überall hinein und hat Vor- und Nachteile.\n" % Models.LIST.size()
 		+ "Serienteile deiner Modelle tauschst du kostenlos zwischen ihnen. Einzelne Teile kaufst du, und du bekommst beim Zurückgeben den vollen Preis.\n"
+		+ "Mit Vormerken sammelst du mehrere Teile. Unter Geplant siehst du den Gesamtpreis, fährst mit allen Probe und kaufst sie auf einmal. Die Liste bleibt gespeichert.\n"
 		+ "Die Probefahrt ist immer kostenlos. In der Freien Werkstatt kostet gar nichts etwas, dafür gibt es eigene Bestenlisten.\n"
 		+ "Baupläne speicherst du unter einem Namen oder gibst sie als Code an Mitschüler weiter.\n\n"
 		+ "LACKIERUNGEN\n"
@@ -1297,9 +1298,9 @@ func _vehicle_changed() -> void:
 
 
 ## Probefahrt: Umbau aus der Werkstatt ausprobieren, auch ohne ihn zu kaufen. Geld und Sprit zählen nicht.
-func start_testfahrt(t: Dictionary, slot: String, lv: int) -> void:
+func start_testfahrt(t: Dictionary, slot: String, lv: int, geplant := false) -> void:
 	var from_menu: bool = state == ST_MENU
-	testfahrt = {"money": money, "slot": slot, "lv": lv, "menu": from_menu}
+	testfahrt = {"money": money, "slot": slot, "lv": lv, "menu": from_menu, "geplant": geplant}
 	garage_panel.close()
 	if from_menu:
 		_start_round()
@@ -1330,7 +1331,7 @@ func end_testfahrt() -> void:
 		menu_panel.visible = false
 	else:
 		state = ST_SHOP
-	garage_panel.open(not bool(tf["menu"]), true, str(tf["slot"]), int(tf["lv"]))
+	garage_panel.open(not bool(tf["menu"]), true, str(tf["slot"]), int(tf["lv"]), bool(tf["geplant"]))
 
 
 ## Werkstatt ------------------------------------------------------------------------
@@ -2427,6 +2428,11 @@ func _shot_view() -> void:
 			_open_werkstatt()
 			garage_panel.plaene = true
 			garage_panel._neu()
+		"geplant":
+			for q in [["motor", 7], ["reifen", 1], ["bremse", 2], ["spoiler", 2]]:
+				garage.plan_part(bus.vehicle, q[0], q[1])
+			_open_werkstatt()
+			garage_panel._geplant_auf()
 		_:
 			_open_werkstatt()
 			if arg_view.begins_with("seite"):

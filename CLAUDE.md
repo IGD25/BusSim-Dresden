@@ -35,7 +35,7 @@
 | `godot/anbau.gd`, `vehicle_trim.gd` | sichtbare Teile aus der Werkstatt am Modell; feste Anbauteile der Busse |
 | `godot/cockpit.gd`, `instruments.gd` | Fahrerplatz mit Anzeigen für alle Modelle (Werte `cab_*`, `cam_eye`, `cam_pitch` im Modell). Quad, Panzer, Formelwagen haben einen einfachen in `kfz_model.gd` |
 | `godot/tuning.gd`, `stats.gd` | Teile (31 Plätze, Wirkung, Bauplan-Code); Werte-Balken, Leistungsindex, Klassen D bis S |
-| `godot/garage.gd` | Regeln für Besitz, Tausch, Kauf, Baupläne, Skins, Freie Werkstatt (ohne Oberfläche) |
+| `godot/garage.gd` | Regeln für Besitz, Tausch, Kauf, Geplantes (`planned`), Baupläne, Skins, Freie Werkstatt (ohne Oberfläche) |
 | `godot/werkstatt.gd`, `hauptmenue.gd`, `showroom.gd`, `ui_stil.gd` | Fahrzeugwahl und Werkstatt, Hauptmenü, 3D-Bühne, gemeinsamer Stil. Klick-Test in `test_werkstatt.gd` |
 | `godot/fuel.gd` | Tank, Verbrauch, Tankstellen und Ladesäulen (`data/tankstellen.json` aus `tools/osm/fuel_build.py`) |
 | `godot/streets.gd`, `street_models.gd`, `platforms.gd` | Straßenleben: Stadtmobiliar, parkende Autos, Wartende (`data/streetlife.json` aus `tools/osm/streetlife.py`) |
@@ -71,7 +71,7 @@
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`
 - LAN mit Bots auf einem Rechner: `GODOT --headless --path godot -- --bot --lan --name=A --field=4 --at-field --quit-after=60`. Weitere Schalter: `--stats=10`, `--leave-if-host=20`, `--leave-in-race=20`, `--park=x,z`, `--no-jitter`, `--linie=85`, `--einladen-nach=10`, `--einladung-annehmen`, `--motor-kaputt`, `--abschleppen-nach=25` (mit `--linie=85` fährt ein Bot die Linie mit Halten ab)
-- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad), `--fahrzeug=0..34`, `--fahrzeug-galerie=0..2`, `--werkstatt=menue|fahrzeuge|lack|lack:gold|plan|seite0..4|motor:7`, `--tuning=M,B,N,S,F,R`
+- Screenshots: `GODOT --path godot -- --start --shot=bild.png --shot-after=8`, dazu `--cam=x,y,z,zx,zy,zz`, `--cam-bus=...`, `--time=0..3`, `--wet=1`, `--cammode=2`, `--bigmap`, `--map-size=11000`, `--map-center=x,z`, `--linie=63/2`, `--linienmenue`, `--nitro-fx`, `--turbo-fx`, `--skin-galerie`, `--garage`, `--quality=0..4`, `--look=drehung,neigung` (freie Kamera in Grad), `--fahrzeug=0..34`, `--fahrzeug-galerie=0..2`, `--werkstatt=menue|fahrzeuge|lack|lack:gold|plan|geplant|seite0..4|motor:7`, `--tuning=M,B,N,S,F,R`
 - Stadt neu bauen (etwa 8 Minuten, etwa 7 GB Arbeitsspeicher): `python tools/osm/build_city.py`, danach `python tools/osm/lines_build.py`, danach importieren
 - Linien neu aus OSM lesen (braucht den Sachsen-Auszug): `python tools/osm/lines_extract.py`
 - Größeren Kartenausschnitt schneiden (braucht den Sachsen-Auszug): Grenzen in `tools/osm/cut.py` anpassen, `python tools/osm/cut.py`

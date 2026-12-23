@@ -373,16 +373,37 @@ func _besitz() -> void:
 	_pruefe(g.sell_part("motor", v8) and is_equal_approx(main.money, 7000.0) and g.build(1)["motor"] == 0 and g.build(0)["motor"] == 0 and not g.sell_part("motor", v8), "zurückgegeben zum vollen Preis, überall ausgebaut")
 	var err: String = g.load_plan(acc["plans"][0])
 	_pruefe(err.contains("Achtzylinder") and g.build(1)["motor"] == 0, "Bauplan ohne das Teil: „%s“" % err)
+	# Geplant: mehrere Teile vormerken, Gesamtpreis, alles auf einmal
+	_pruefe(int(g.planned(1).get("motor", -1)) == v8, "fehlendes Teil des Bauplans steht unter „Geplant“")
+	g.clear_planned(1)
+	var pl := {"motor": v8, "reifen": _teil("reifen", "Sport"), "bremse": 2, "tank": bd * 0}
+	for k in pl:
+		g.plan_part(1, k, int(pl[k]))
+	_pruefe(g.planned(1).size() == 3 and is_equal_approx(g.cost(1, g.planned(1)), 11800.0), "3 Teile geplant, Gesamtpreis %.0f € (7.000 + 1.800 + 3.000)" % g.cost(1, g.planned(1)))
+	_pruefe(g.build(1)["motor"] == 0 and g.planned_build(1)["motor"] == v8 and int(bus.tuning["motor"]) == 0, "geplant heißt nicht eingebaut")
+	g.plan_part(1, "motor", bd)
+	_pruefe(is_equal_approx(g.cost(1, g.planned(1)), 4800.0), "Teile aus eigenen Modellen kosten im Plan nichts")
+	g.plan_part(1, "motor", v8)
+	main.money = 11000.0
+	err = g.buy_planned(1)
+	_pruefe(err.contains("800") and is_equal_approx(main.money, 11000.0) and g.build(1)["reifen"] == 0 and g.planned(1).size() == 3, "zu wenig Geld: nichts gekauft, Plan bleibt („%s“)" % err)
+	main.money = 12000.0
+	_pruefe(g.buy_planned(1) == "" and is_equal_approx(main.money, 200.0) and g.build(1)["motor"] == v8 and g.build(1)["bremse"] == 2 and g.planned(1).is_empty() and int(bus.tuning["reifen"]) == int(pl["reifen"]), "alles gekauft und eingebaut")
+	g.sell_part("motor", v8)
+	g.plan_part(1, "spoiler", 2)
+	g.plan_part(0, "fahrwerk", 1)
 	# Freie Werkstatt
 	main.money = 1234.0
 	g.set_part(1, "motor", bd)
 	g.set_free(true)
+	_pruefe(g.planned(1).is_empty(), "in der Freien Werkstatt gibt es keine Einkaufsliste")
 	_pruefe(g.owns_model(33) and g.part_source(1, "motor", v8) == "frei" and g.build(1)["motor"] == 0 and main.money != 1234.0, "Freie Werkstatt: alles kostenlos, eigene Aufbauten und eigenes Spielgeld")
 	g.use_model(_id("Formelwagen"))
 	g.set_part(_id("Formelwagen"), "motor", _teil("motor", "Panzerdiesel"))
 	_pruefe(main.race.rkey(4).ends_with(" frei") and g.add_perfect(1) == "" and g.perfect_count(1) == 0, "eigene Bestenliste (%s), kein Fortschritt für Skins" % main.race.rkey(4))
 	g.set_free(false)
 	_pruefe(is_equal_approx(main.money, 1234.0) and int(acc["vehicle"]) == 1 and g.build(1)["motor"] == bd and not g.owns_model(_id("Formelwagen")), "zurück: Geld, Fahrzeug und Umbau wie vorher")
+	_pruefe(g.planned(1) == {"spoiler": 2} and g.planned(0) == {"fahrwerk": 1}, "Geplantes bleibt je Modell erhalten")
 	# Skins je Modell
 	main.money = 1.0e6
 	_pruefe(g.buy_skin(1, Skins.LIST[1]["id"]) == "" and g.has_skin(1, Skins.LIST[1]["id"]) and not g.has_skin(0, Skins.LIST[1]["id"]), "Lackierung gilt nur für das Modell")
@@ -403,7 +424,7 @@ func _besitz() -> void:
 	Account.save_blob(datei, acc)
 	var r: Dictionary = Account.load_blob(datei)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(datei))
-	_pruefe(r["ok"] and r["data"]["builds"] == acc["builds"] and r["data"]["skins_m"] == acc["skins_m"] and r["data"]["names"][1] == "Kjell GT" and r["data"]["plans"] == acc["plans"], "Spielstand: Umbauten, Skins, Name und Baupläne bleiben erhalten")
+	_pruefe(r["ok"] and r["data"]["builds"] == acc["builds"] and r["data"]["skins_m"] == acc["skins_m"] and r["data"]["names"][1] == "Kjell GT" and r["data"]["plans"] == acc["plans"] and r["data"]["planned"] == acc["planned"], "Spielstand: Umbauten, Skins, Name, Baupläne und Geplantes bleiben erhalten")
 	# Alter Spielstand (vor Etappe 37)
 	var alt := {"name": "Kjell", "money": 500.0, "vehicle": 3, "skin": "elbe", "skins": ["dresden", "elbe"], "tuning": {"motor": 3, "spoiler": 2}, "parts": ["motor:3", "spoiler:2"]}
 	Account._baukasten(alt)
