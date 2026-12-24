@@ -140,6 +140,8 @@ func part_source(m: int, key: String, lv: int) -> String:
 		return "frei"
 	if (acc()["parts"] as Array).has(tag(key, lv)):
 		return "gekauft"
+	if (acc()["salvage"] as Array).has(tag(key, lv)):
+		return "ausgebaut"
 	if int(Tuning.item(key, lv)["preis"]) == 0:
 		return "kostenlos"
 	if Tuning.serie_level(m, key) == lv:
@@ -148,6 +150,51 @@ func part_source(m: int, key: String, lv: int) -> String:
 		if Tuning.serie_level(int(o), key) == lv:
 			return "aus " + Models.name_of(int(o))
 	return ""
+
+
+## Bei einem Spender zählen die tatsächlich verbauten Teile einschließlich Serienmotor.
+static func donor_parts(car: Dictionary) -> Dictionary:
+	var result := {}
+	var m: int = car["model"]
+	for part in Tuning.PARTS:
+		var key: String = part["key"]
+		var lv := Tuning.level(car["tuning"], key)
+		if lv == 0:
+			lv = Tuning.serie_level(m, key)
+		if lv > 0 and Tuning.fits(m, key, lv) and Tuning.item(key, lv)["preis"] > 0:
+			result[key] = lv
+	return result
+
+
+## Einlagern behält auch zwei Autos desselben Typs als getrennte Spender.
+func dismantle(index: int) -> int:
+	var cars: Array = acc()["donors"]
+	if is_free() or index < 0 or index >= cars.size():
+		return 0
+	var items: Dictionary = donor_parts(cars[index])
+	var stock: Array = acc()["salvage"]
+	var before := stock.size()
+	for key in items:
+		var id := tag(key, items[key])
+		if not stock.has(id):
+			stock.append(id)
+	cars.remove_at(index)
+	return stock.size() - before
+
+
+func keep_car(index: int) -> bool:
+	var cars: Array = acc()["donors"]
+	if is_free() or index < 0 or index >= cars.size():
+		return false
+	var car: Dictionary = cars[index]
+	var m: int = car["model"]
+	if owns_model(m):
+		return false
+	cars.remove_at(index)
+	acc()["models"].append(m)
+	acc()["fuel"][m] = car["fuel"]
+	use_model(m)
+	return true
 
 
 func buy_part(m: int, key: String, lv: int) -> String:

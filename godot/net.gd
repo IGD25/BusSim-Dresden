@@ -24,7 +24,7 @@ const MAX_PLAYERS := 12
 const STATE_RATE := 1.0 / 15.0
 const INTERP_DELAY := 120.0      # ms: Fremde Busse werden mit dieser Verzögerung gezeigt (glatt)
 
-enum { HELLO = 1, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD, TOW, NITRO_TAKE, NITRO_GOT, NITRO_SYNC }
+enum { HELLO = 1, STATE, CHAT, BUSHIT, NUM, PING, PONG, RACE_PROPOSE, RACE_GO, RACE_FINISH, RACE_RESULT, RACE_ABORT, BYE, RACE_LEAVE, RACE_INVITE, RECORD, TOW, NITRO_TAKE, NITRO_GOT, NITRO_SYNC, PARKING }
 
 signal joined(token: int, pname: String)
 signal left(token: int, pname: String)
@@ -326,9 +326,13 @@ func _send_state(bus) -> void:
 	if bus.super_t > 0.0:
 		flags |= 16          # Extra-Turbo
 	flags |= (int(bus.vehicle) & 63) << 16   # Fahrzeug: Nummer in models.gd
-	_broadcast([STATE, my_number, p.x, p.y, p.z, bus.rotation.y, bus.speed, bus.steer,
+	var packet := [STATE, my_number, p.x, p.y, p.z, bus.rotation.y, bus.speed, bus.steer,
 		parts["front"], parts["seite"], parts["heck"], parts["motor"], flags, now_ms(), int(bus.get_meta("money", 0)),
-		int(bus.get_meta("line", 0))], false)
+		int(bus.get_meta("line", 0))]
+	if world and world.walk.walking:
+		packet.append(world.walk.position)
+		packet.append(world.walk.rotation.y)
+	_broadcast(packet, false)
 
 
 func _on_disconnect(peer: ENetPacketPeer) -> void:
@@ -387,6 +391,10 @@ func _on_msg(peer: ENetPacketPeer, d: Array) -> void:
 			pl["field"] = (int(d[12]) >> 8) & 255
 			pl["money"] = int(d[14])
 			pl["line"] = int(d[15]) if d.size() > 15 else 0
+			pl["walking"] = d.size() >= 18 and d[16] is Vector3 and d[16].is_finite() and d[17] is float
+			if pl["walking"]:
+				pl["foot"] = d[16]
+				pl["heading"] = d[17]
 			var buf: Array = pl["buf"]
 			buf.append([now_ms(), Vector3(d[2], d[3], d[4]), float(d[5]), float(d[6]), float(d[7]),
 				[float(d[8]), float(d[9]), float(d[10]), float(d[11])], int(d[12])])
@@ -537,11 +545,22 @@ func update_remotes(dt: float) -> void:
 		if pose.is_empty():
 			continue
 		node.visible = true
+		var tag: Label3D = pl["tag"]
+		var walking: bool = pl.get("walking", false)
+		if not walking and pl.has("foot_pos"):
+			pl.erase("foot_pos")
+			tag.position = Vector3(0, pl["model"]["tag_y"], 0)
 		var tl: Vector2 = Terrain.tilt(pose[0], float(pose[1]), float(pl["model"]["wb"]), 2.2)
 		node.global_transform = Transform3D(Basis.from_euler(Vector3(tl.x, float(pose[1]), tl.y)), pose[0])
 		var veh_now: int = (int(pose[5]) >> 16) & 63
 		if veh_now != int(pl.get("veh", 0)):
 			_swap_remote_vehicle(tok, veh_now)
+		if walking:
+			var last: Vector3 = pl.get("foot_pos", pl["foot"])
+			var here: Vector3 = last.lerp(pl["foot"], minf(1.0, dt * 14.0))
+			pl["step"] = float(pl.get("step", 0.0)) + last.distance_to(here) * 2.8
+			pl["foot_pos"] = here
+			tag.global_position = here + Vector3.UP * 2.3
 		var m: Dictionary = pl["model"]
 		var spd: float = float(pose[2])
 		pl["spin"] = fmod(float(pl.get("spin", 0.0)) - spd * dt / 0.5, TAU)
@@ -565,7 +584,6 @@ func update_remotes(dt: float) -> void:
 		fk = move_toward(fk, fg, dt * (2.0 if fk > fg else 8.0))
 		pl["flame"] = fk
 		BusModel.set_flames(m, fk)
-		var tag: Label3D = pl["tag"]
 		tag.text = "%s  (%d)  %s" % [pl["name"], int(pl["number"]), klasse_of(tok)]
 
 

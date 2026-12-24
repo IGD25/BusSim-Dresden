@@ -1,6 +1,6 @@
 extends Node3D
 ## Modelle für den KI-Verkehr: vier Autotypen und Fußgänger mit einfacher Laufbewegung.
-## Autos: ein Mesh je Typ mit Oberflächen 0 Lack, 1 Glas, 2 Schwarz (Räder, Stoßfänger), 3 Lichter.
+## Autos: ein Mesh je Typ mit Oberflächen 0 Lack, 1 Glas, 2 Schwarz, 3 Licht, 4 Metall, 5 Rücklicht.
 
 const CAR_RANGE := 400.0
 const PED_RANGE := 200.0
@@ -108,12 +108,29 @@ static func car_mesh(kind: int) -> ArrayMesh:
 	black_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var light_st := SurfaceTool.new()
 	light_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trim := SurfaceTool.new()
+	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tail := SurfaceTool.new()
+	tail.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hw := Wd * 0.5
 	_slab(paint_st, -hw, hw, y0, y1, -L * 0.5, L * 0.5, 0.12)
 	_cabin(glass_st, paint_st, Wd * 0.92, y1 - 0.02, top, cz0, cz1, spec[7], spec[8])
 	# Stoßfänger
 	_slab(black_st, -hw - 0.01, hw + 0.01, y0 - 0.02, y0 + 0.22, -L * 0.5 - 0.04, -L * 0.5 + 0.25, 0.02)
 	_slab(black_st, -hw - 0.01, hw + 0.01, y0 - 0.02, y0 + 0.22, L * 0.5 - 0.25, L * 0.5 + 0.04, 0.02)
+	# Blenden, Türgriffe und Spiegel bleiben auch aus Fußgängerhöhe zu erkennen.
+	for side in [-1.0, 1.0]:
+		var x: float = side * (hw + 0.008)
+		_slab(trim, x - 0.009, x + 0.009, y0 + 0.11, y0 + 0.15, -1.0, 1.0, 0.0)
+		_slab(black_st, x - 0.13, x + 0.13, y1, y1 + 0.13, cz0 + 0.13, cz0 + 0.30, 0.03)
+		_slab(trim, x - 0.1, x + 0.1, y1 + 0.02, y1 + 0.11, cz0 + 0.30, cz0 + 0.31, 0.0)
+		var divider: float = (cz0 + spec[7] + cz1 - spec[8]) * 0.5
+		for z in [divider - 0.20, cz1 - 0.37]:
+			_slab(trim, x - 0.015, x + 0.015, y1 - 0.24, y1 - 0.20, z - 0.10, z + 0.10, 0.0)
+		_slab(black_st, x - 0.01, x + 0.01, y0 + 0.16, y1 - 0.12, divider - 0.007, divider + 0.007, 0.0)
+		_slab(trim, x - 0.009, x + 0.009, y1 - 0.15, y1 - 0.12, cz0, cz1, 0.0)
+		_slab(trim, -0.24, 0.24, y0 + 0.045, y0 + 0.16, side * (L * 0.5 + 0.05) - 0.005, side * (L * 0.5 + 0.05) + 0.005, 0.0)
+	_slab(black_st, -0.38, 0.38, y1 - 0.35, y1 - 0.12, -L * 0.5 - 0.014, -L * 0.5, 0.0)
 	# Räder
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.33
@@ -132,15 +149,23 @@ static func car_mesh(kind: int) -> ArrayMesh:
 			for k in idx:
 				black_st.set_normal(xf.basis * n[k])
 				black_st.add_vertex(xf * v[k])
+			var hub := Vector3(signf(px) * (hw + 0.024), 0.33, pz)
+			for j in range(12):
+				var a := Vector3.UP.rotated(Vector3.RIGHT, j * TAU / 12.0)
+				var b := Vector3.UP.rotated(Vector3.RIGHT, (j + 1) * TAU / 12.0)
+				var inner := 0.05 if j % 2 == 0 else 0.175
+				_quad(trim, hub + a * inner, hub + b * inner, hub + b * 0.20, hub + a * 0.20)
 	# Scheinwerfer vorn, Rücklichter hinten
 	for sx in [-hw + 0.3, hw - 0.3]:
 		_slab(light_st, sx - 0.2, sx + 0.2, y1 - 0.3, y1 - 0.12, -L * 0.5 - 0.02, -L * 0.5 + 0.02, 0.0)
-		_slab(light_st, sx - 0.2, sx + 0.2, y1 - 0.3, y1 - 0.12, L * 0.5 - 0.02, L * 0.5 + 0.02, 0.0)
+		_slab(tail, sx - 0.2, sx + 0.2, y1 - 0.3, y1 - 0.12, L * 0.5 - 0.02, L * 0.5 + 0.02, 0.0)
 	var mesh := ArrayMesh.new()
 	paint_st.commit(mesh)
 	glass_st.commit(mesh)
 	black_st.commit(mesh)
 	light_st.commit(mesh)
+	trim.commit(mesh)
+	tail.commit(mesh)
 	var paint := _tinted(0.28, 0.35)
 	paint.clearcoat_enabled = true
 	paint.clearcoat = 0.7
@@ -149,6 +174,10 @@ static func car_mesh(kind: int) -> ArrayMesh:
 	mesh.surface_set_material(1, _glass())
 	mesh.surface_set_material(2, _std(Color(0.04, 0.04, 0.045), 0.7))
 	mesh.surface_set_material(3, light_mat())
+	var metal := _std(Color("bcc6d0"), 0.27, 0.42)
+	metal.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(4, metal)
+	mesh.surface_set_material(5, _std(Color("c22621"), 0.19))
 	_meshes[kind] = mesh
 	return mesh
 
@@ -184,6 +213,7 @@ const PANTS := [Color(0.15, 0.17, 0.25), Color(0.1, 0.1, 0.1), Color(0.35, 0.3, 
 const HAIR := [Color(0.1, 0.07, 0.05), Color(0.35, 0.22, 0.1), Color(0.75, 0.6, 0.35), Color(0.5, 0.5, 0.5)]
 
 var car_batches: Array[MultiMesh] = []
+var players: Dictionary = {}
 var legs: MultiMesh
 var arms: MultiMesh
 var torsos: MultiMesh
@@ -221,7 +251,7 @@ func _capsule(radius: float, h: float) -> CapsuleMesh:
 func setup(capacity: int) -> void:
 	for kind in range(4):
 		car_batches.append(_batch(car_mesh(kind), capacity))
-	capacity += 24   # zusätzlich maximal 24 Personen an Haltestellen
+	capacity += 24 + 12   # Wartende und Mitspieler zu Fuß
 	var fabric := ShaderMaterial.new()
 	fabric.shader = preload("res://shaders/streets.gdshader")
 	umbrellas = _batch(preload("res://street_models.gd").new().build(6,fabric),capacity,true)
@@ -267,6 +297,12 @@ func draw_traffic(cars: Array, peds: Array, center: Vector3) -> void:
 	var n := 0
 	var marked := 0
 	var open := 0
+	for player in players.values():
+		if not player.has("foot_pos"):
+			continue
+		var root := Transform3D(Basis(Vector3.UP, player["heading"]), player["foot_pos"])
+		_draw_ped(n, root, sin(player["step"]) * 0.48, [SKINS[0], Color("12b4af"), PANTS[0], HAIR[1]])
+		n += 1
 	for pd in peds:
 		var pos: Vector3 = pd["pos"]
 		if pos.distance_squared_to(center) > PED_RANGE * PED_RANGE:

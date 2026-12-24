@@ -47,6 +47,8 @@ const ST_PAUSE := 3
 
 var state := ST_MENU
 var city
+var walk := preload("res://freilauf.gd").new()
+var yards := preload("res://werkhoefe.gd").new()
 var traffic
 var bus
 var net
@@ -180,6 +182,10 @@ var life_bar: ProgressBar
 var big_root: Control
 var big_rect: TextureRect
 var big_over: Control
+var map_shops: VBoxContainer
+var map_info: VBoxContainer
+var map_location: Label
+var map_route: Label
 var top_box: Control
 var menu_panel: Control
 var menu_info: Label
@@ -302,6 +308,8 @@ func _ready() -> void:
 	_bind("job", [KEY_O])
 	_bind("tow", [KEY_Z])
 	_bind("fuel", [KEY_F])
+	_bind("interact", [KEY_G])
+	_bind("navigate", [KEY_V])
 	_bind("map_zoom_in", [KEY_EQUAL, KEY_KP_ADD, KEY_PLUS])
 	_bind("map_zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 
@@ -382,6 +390,9 @@ func _ready() -> void:
 	bus.rotation.y = city.spawn_yaw
 	bus.snap_to_ground()
 	bus.set_handling(int(acc["settings"].get("steer", 1)))
+	add_child(yards)
+	add_child(walk)
+	walk.setup(self)
 
 	net = NetScript.new()
 	net.world = self
@@ -403,6 +414,9 @@ func _ready() -> void:
 	fuel.on = fm_test == "" and not bot_mode
 	_vehicle_changed()
 	net.message.connect(pickups.on_message)
+	net.message.connect(walk.on_message)
+	if traffic.view:
+		traffic.view.players = net.players
 	net.joined.connect(func(tok: int, _n: String) -> void: pickups.send_state(tok))
 	race.ai_auto = (bot_mode or fm_test != "") and bot_custom.is_empty()
 	net.message.connect(race.on_message)
@@ -607,6 +621,8 @@ func _parse_args() -> void:
 			fm_test = "build_start"
 		elif s == "--test-werkstatt":
 			fm_test = "shop_start"
+		elif s == "--test-freilauf":
+			fm_test = "walk_start"
 		elif s == "--test-nitro-flaschen":
 			fm_test = "pickups_start"
 		elif s == "--test-rennfelder":
@@ -878,13 +894,14 @@ func _build_hud() -> void:
 	_anchor(speedo, 0, 1, 0, 1, 14, -244, 244, -14)
 	ui.add_child(speedo)
 	speedo.draw.connect(_draw_speedo)
-	lbl_hint = _label(ui, 13, Color(0.85, 0.85, 0.85, 0.8))
-	_anchor(lbl_hint, 0, 1, 0, 1, 256, -34, 900, -14)
-	lbl_hint.text = "L Linie   T Werkstatt   M Karte   C Kamera   Rechte Maus umschauen   H Hupe   Esc Menü"
+	lbl_hint = _label(ui, 14)
+	_anchor(lbl_hint, 0.5, 1, 0.5, 1, -355, -40, 355, -9)
+	lbl_hint.add_theme_stylebox_override("normal", _sb(Color(0.035, 0.055, 0.07, 0.84), 6, 5))
+	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# Unten Mitte: Straßenname
 	lbl_street = _label(ui, 20, Color(0.95, 0.95, 0.95))
-	_anchor(lbl_street, 0.5, 1, 0.5, 1, -300, -64, 300, -36)
+	_anchor(lbl_street, 0.5, 1, 0.5, 1, -300, -72, 300, -44)
 	lbl_street.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# Unten rechts: runde Mini-Karte
@@ -937,7 +954,7 @@ func _build_hud() -> void:
 	big_root.gui_input.connect(_on_map_input)
 	ui.add_child(big_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.04, 0.85)
+	dim.color = Color("101721")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big_root.add_child(dim)
@@ -948,12 +965,38 @@ func _build_hud() -> void:
 	big_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big_root.add_child(big_rect)
 	big_over = Control.new()
+	big_over.clip_contents = true
 	big_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big_root.add_child(big_over)
 	big_over.draw.connect(_draw_big)
+	map_shops = VBoxContainer.new()
+	map_shops.add_theme_constant_override("separation", 6)
+	big_root.add_child(map_shops)
+	_label(map_shops, 23, yards.TEAL).text = "Werkstätten"
+	for i in range(yards.SITES.size()):
+		var button := preload("res://ui_stil.gd").button("", _navigate.bind(i), 0, 15)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size = Vector2(260, 50)
+		map_shops.add_child(button)
+	map_info = VBoxContainer.new()
+	map_info.add_theme_constant_override("separation", 13)
+	map_info.custom_minimum_size.x = 244
+	big_root.add_child(map_info)
+	_label(map_info, 24, ACCENT).text = "Dresden"
+	map_location = _label(map_info, 17)
+	map_route = _label(map_info, 16, yards.TEAL)
+	for line in [map_location, map_route]:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_info.add_child(HSeparator.new())
+	for item in [["W    Werkstatt und Garage", yards.TEAL], ["●    Haltestelle", Color("8fbaff")],
+			["●    Nitro", Color("46e3ff")], ["■    Tankstelle", Color("ffaf49")],
+			["■    Ladesäule", Color("51de89")], ["◯    Organisiertes Rennen", Color("56c9ff")],
+			["◯    Illegales Rennen", Color("ff8170")], ["◯    Eigene Strecke", Color("65ef91")]]:
+		_label(map_info, 16, item[1]).text = item[0]
 	var mh := _label(big_root, 15, Color(0.9, 0.9, 0.9))
-	_anchor(mh, 0, 1, 0, 1, 20, -54, 900, -8)
-	mh.text = "Mausrad oder +/-: zoomen   Ziehen: verschieben   Rechtsklick: zum Bus   M: schließen\nOrange: Tankstelle, grün: Ladesäule (je nach Motor)   Hellblau: Nitro-Flasche   Blau: Haltestelle"
+	_anchor(mh, 0, 1, 1, 1, 10, -54, -10, -6)
+	mh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mh.text = "Mausrad oder +/- zoomen   ·   Ziehen verschiebt die Karte   ·   Rechtsklick zentriert   ·   M schließen\nW anklicken für Werkstattroute   ·   V nächste Werkstatt   ·   N eigenes Rennen"
 
 
 func _make_panel(title: String, items: Array, width: float = 440.0) -> Control:
@@ -1063,6 +1106,8 @@ func _tutorial_text() -> String:
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
 		+ "F: tanken oder laden (im Ring an der Säule, im Stand)\n"
+		+ "G: im Stand aussteigen, am eigenen Fahrzeug einsteigen oder in freier Fahrt ein geparktes Auto klauen. Zu Fuß mit WASD gehen, mit Shift rennen, mit Q/E oder gedrückter rechter Maustaste drehen. R bringt dich zurück.\n"
+		+ "V: Weg zur nächsten Werkstatt. Auf der Karte kannst du ein W anklicken. Dort im Stand T drücken, um das Auto einzulagern. Unter Garage kannst du es als Serienwagen übernehmen oder für das Teilelager zerlegen. R bricht eine Überführung ab.\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
 		+ "Rechte Maustaste halten: umschauen (im Fahrerplatz den Kopf drehen, sonst um das Fahrzeug kreisen). Mausrad: Abstand. Q / E: Blick nach links / rechts.\n"
 		+ "R: Bus zurücksetzen   Esc: Pause   F3: Bildrate   Enter: Chat (LAN)   Tab: Spielerliste (LAN)\n\n"
@@ -1291,7 +1336,7 @@ func _vehicle_changed() -> void:
 	tacho_max = 160.0 if top <= 162.0 else ceilf(top / 20.0) * 20.0
 	net.my_vehicle = bus.vehicle
 	net.my_tuning = Tuning.pack(bus.tuning)
-	net.my_skin = Skins.pack(Skins.by_id(str(acc["skin"])))
+	net.my_skin = Skins.pack(bus.skin)
 	net.send_look()
 	if fuel != null:
 		fuel.refresh()
@@ -1599,10 +1644,16 @@ func _draw_mini() -> void:
 	c.draw_colored_polygon(arrow, Color(1.0, 0.3, 0.2))
 	c.draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color(1, 1, 1), 1.5, true)
 	var tgt := Vector3.INF
-	if lines.active and not race.is_racing():
+	if yards.target >= 0 and not race.is_racing():
+		yards.draw_route(c, _mini_project, true)
+	elif lines.active and not race.is_racing() and not walk.walking:
 		_draw_mini_route(c, ctr, r)
 	if race.is_racing():
 		tgt = race.finish
+	elif walk.walking:
+		tgt = bus.position
+	elif yards.target >= 0:
+		tgt = Vector3.INF
 	elif lines.active:
 		var nx: Vector2 = lines.next_xy()
 		tgt = Vector3(nx.x, 0.0, nx.y)
@@ -1629,11 +1680,19 @@ func _draw_mini() -> void:
 			var pl: Dictionary = net.players[t]
 			var node: Node3D = pl["node"]
 			if node and node.visible:
-				var o: Vector2 = _mini_project(node.global_position) - ctr
+				var o: Vector2 = _mini_project(pl.get("foot_pos", node.global_position)) - ctr
 				if o.length() < r - 6.0:
 					c.draw_circle(ctr + o, 5.0, Color(0.3, 0.8, 1.0))
+	if not race.is_racing():
+		yards.draw_markers(c, _mini_project, true)
+	if walk.walking and city.streets and walk.can_steal():
+		for car in city.streets.parked:
+			var spot := _mini_project(car[4].origin)
+			if spot.distance_to(ctr) < r - 6:
+				c.draw_circle(spot, 4, yards.INK)
+				c.draw_circle(spot, 2.8, Color.WHITE)
 	var f: Font = ThemeDB.fallback_font
-	var n_dir: Vector2 = _mini_project(bus.global_position + Vector3(0, 0, -1000.0)) - ctr
+	var n_dir: Vector2 = _mini_project(walk.player().position + Vector3(0, 0, -1000.0)) - ctr
 	var np: Vector2 = ctr + n_dir.normalized() * (r - 12.0)
 	c.draw_string(f, np + Vector2(-6, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
 
@@ -1664,9 +1723,9 @@ func _draw_mini_route(c: Control, ctr: Vector2, r: float) -> void:
 
 
 func _mini_project(p: Vector3) -> Vector2:
-	var bp: Vector3 = bus.global_position
+	var bp: Vector3 = walk.player().position
 	var rel := Vector2(p.x - bp.x, p.z - bp.z)
-	var yaw: float = bus.rotation.y
+	var yaw: float = walk.player().rotation.y
 	var x: float = rel.x * cos(yaw) - rel.y * sin(yaw)
 	var z: float = rel.x * sin(yaw) + rel.y * cos(yaw)
 	var scale: float = mini_over.size.x / mini_cam.size
@@ -1741,6 +1800,8 @@ func _finish_game(exit_code: int = 0) -> void:
 
 
 func _start_round() -> void:
+	if city.streets:
+		city.streets.reset_cars()
 	state = ST_ROUND
 	bus.nitro = bus.NITRO_START
 	seen_impacts = bus.impacts
@@ -1771,6 +1832,7 @@ func _start_lan() -> void:
 
 
 func _back_to_menu() -> void:
+	walk.restore(false)
 	if race.is_racing():
 		race.give_up()
 	if lan:
@@ -1781,6 +1843,7 @@ func _back_to_menu() -> void:
 
 
 func _pause() -> void:
+	_end_look()
 	state = ST_PAUSE
 	if not lan:
 		bus.controlled = false
@@ -1790,7 +1853,7 @@ func _pause() -> void:
 
 func _resume() -> void:
 	state = ST_ROUND
-	bus.controlled = not race.is_racing() or race.state == race.RUN
+	bus.controlled = not walk.walking and (not race.is_racing() or race.state == race.RUN)
 	pause_panel.visible = false
 	set_panel.visible = false
 	tut_panel.visible = false
@@ -1866,6 +1929,10 @@ func on_towed(helper: String) -> void:
 
 
 func _tow_bus() -> void:
+	if not walk.delivery.is_empty():
+		walk.restore(false)
+		toast("Überführung abgebrochen · Zurück im eigenen Fahrzeug")
+		return
 	bus.repair_all()
 	_reset_bus()
 	toast("Bus abgeschleppt und zum Start gebracht")
@@ -1918,6 +1985,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		toast("Das geht nach der Probefahrt wieder (T beendet sie).")
 	elif event.is_action_pressed("fps_toggle"):
 		fps_on = not fps_on
+	elif event.is_action_pressed("navigate") and state == ST_ROUND and not race.is_racing():
+		var here: Vector3 = walk.player().position
+		_navigate(yards.nearest(here) if yards.target < 0 or not walk.delivery.is_empty() else -1)
+	elif event.is_action_pressed("interact") and state == ST_ROUND and not big_map:
+		walk.interact()
+	elif event.is_action_pressed("board") and (state == ST_ROUND or board_open):
+		board_open = not board_open
+		if board_open:
+			_fill_board()
+		board_label.visible = board_open
+	elif event.is_action_pressed("players") and lan:
+		list_open = not list_open
+	elif event.is_action_pressed("camera") and state == ST_ROUND and not walk.walking:
+		_cycle_camera()
+	elif event.is_action_pressed("horn") and state == ST_ROUND and not walk.walking:
+		snd.horn()
+	elif big_map and event.is_action_pressed("map_zoom_in"):
+		_map_zoom(0.8, big_rect.size * 0.5)
+	elif big_map and event.is_action_pressed("map_zoom_out"):
+		_map_zoom(1.25, big_rect.size * 0.5)
+	elif event.is_action_pressed("chat") and state == ST_ROUND and lan:
+		_open_chat()
+	elif event.is_action_pressed("fuel") and state == ST_ROUND and not walk.walking:
+		toast(fuel.toggle())
+	elif event.is_action_pressed("reset_bus") and state == ST_ROUND and not race.is_racing():
+		if walk.walking or not walk.delivery.is_empty():
+			walk.restore(false)
+			toast("Zurück im eigenen Fahrzeug")
+		else:
+			_reset_bus()
+	elif event.is_action_pressed("repair") and state == ST_ROUND and testfahrt.is_empty():
+		if race.is_racing():
+			toast("Während des Rennens geht das nicht")
+		elif walk.walking or not walk.delivery.is_empty() or yards.at_site(bus.position):
+			walk.workshop()
+		elif absf(bus.speed) < 1.0:
+			_open_shop()
+		else:
+			toast("Zum Reparieren anhalten")
+	elif state == ST_ROUND and (walk.walking or not walk.delivery.is_empty()):
+		return
 	elif event.is_action_pressed("race_invite") and state == ST_ROUND:
 		race.send_invite()
 	elif event.is_action_pressed("race_accept") and state == ST_ROUND:
@@ -1937,19 +2045,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_shop()
 	elif event.is_action_pressed("repair") and not testfahrt.is_empty():
 		end_testfahrt()
-	elif event.is_action_pressed("fuel") and state == ST_ROUND:
-		toast(fuel.toggle())
-	elif event.is_action_pressed("repair") and state == ST_ROUND:
-		if race.is_racing():
-			toast("Während des Rennens geht das nicht")
-		elif absf(bus.speed) < 1.0:
-			_open_shop()
-		else:
-			toast("Zum Reparieren anhalten")
-	elif event.is_action_pressed("reset_bus") and state == ST_ROUND and not race.is_racing():
-		_reset_bus()
-	elif event.is_action_pressed("chat") and state == ST_ROUND and lan:
-		_open_chat()
 	elif event.is_action_pressed("map_new_race") and big_map and state == ST_ROUND:
 		if map_edit > 0:
 			map_edit = 0
@@ -1975,23 +2070,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				bus.set_destination("Sonderfahrt")
 			toast(jobs.start(bus.global_position))
 			_job_beacon()
-	elif event.is_action_pressed("board") and (state == ST_ROUND or board_open):
-		board_open = not board_open
-		if board_open:
-			_fill_board()
-		board_label.visible = board_open
-	elif event.is_action_pressed("players") and lan:
-		list_open = not list_open
-	elif event.is_action_pressed("camera") and state == ST_ROUND:
-		cam_mode = (cam_mode + 1) % 3
-		acc["settings"]["cam"] = cam_mode
-		toast(["Kamera: hinter dem Fahrzeug", "Kamera: weit", "Kamera: Fahrerplatz"][cam_mode])
-	elif event.is_action_pressed("horn") and state == ST_ROUND:
-		snd.horn()
-	elif big_map and event.is_action_pressed("map_zoom_in"):
-		_map_zoom(0.8, big_rect.size * 0.5)
-	elif big_map and event.is_action_pressed("map_zoom_out"):
-		_map_zoom(1.25, big_rect.size * 0.5)
+
+
+func _cycle_camera() -> void:
+	cam_mode = (cam_mode + 1) % 3
+	acc["settings"]["cam"] = cam_mode
+	toast(["Kamera: hinter dem Fahrzeug", "Kamera: weit", "Kamera: Fahrerplatz"][cam_mode])
 
 
 ## Chat
@@ -2007,7 +2091,7 @@ func _close_chat() -> void:
 	chat_open = false
 	chat_edit.visible = false
 	chat_edit.release_focus()
-	bus.controlled = state == ST_ROUND and (not race.is_racing() or race.state == race.RUN)
+	bus.controlled = not walk.walking and state == ST_ROUND and (not race.is_racing() or race.state == race.RUN)
 
 
 func _on_chat_submit(t: String) -> void:
@@ -2023,7 +2107,9 @@ func _on_chat(pname: String, text: String) -> void:
 		chat_lines.pop_front()
 
 
-func _on_joined(_tok: int, pname: String) -> void:
+func _on_joined(tok: int, pname: String) -> void:
+	if city.streets and not city.streets.taken.is_empty():
+		net.send_to(tok, [NetScript.PARKING, PackedVector2Array(city.streets.taken.keys())])
 	toast("%s fährt jetzt mit" % pname)
 	_on_chat("LAN", "%s ist dabei" % pname)
 
@@ -2046,10 +2132,15 @@ func _on_bus_hit(rel: float, lp: Vector3) -> void:
 ## Große Karte (Etappe 8): Zoom mit Mausrad oder +/-, Verschieben durch Ziehen
 
 func _toggle_map() -> void:
+	_end_look()
 	big_map = not big_map
 	big_root.visible = big_map
+	map_drag = false
 	if big_map:
-		map_center = Vector2(bus.global_position.x, bus.global_position.z)
+		var here := walk.player().position
+		map_center = Vector2(here.x, here.z)
+		if yards.target >= 0 and not race.is_racing():
+			_fit_workshop_route()
 		if map_center_arg != Vector2.INF:
 			map_center = map_center_arg
 		map_dirty = true
@@ -2063,6 +2154,49 @@ func _layout_map() -> void:
 	big_rect.size = Vector2(side, side)
 	big_over.position = big_rect.position
 	big_over.size = big_rect.size
+	map_shops.visible = big_rect.position.x >= 284 and not race.is_racing() and map_edit == 0
+	map_shops.position = Vector2((big_rect.position.x - 260) * 0.5, 24)
+	map_info.visible = big_rect.position.x >= 284
+	map_info.position = Vector2(big_rect.position.x + side + (big_rect.position.x - 244) * 0.5, 24)
+	map_location.text = city.street_at(walk.player().position)
+	map_location.visible = map_location.text != ""
+	map_route.visible = yards.target >= 0 and not race.is_racing()
+	if map_route.visible:
+		var distance := 0.0
+		for j in range(1, yards.route.size()):
+			distance += yards.route[j].distance_to(yards.route[j - 1])
+		map_route.text = "Zur Werkstatt\n%s\n%s Fahrtweg" % [yards.SITES[yards.target][3], _fmt_dist(distance)]
+	if not map_shops.visible:
+		return
+	for i in range(yards.SITES.size()):
+		var button: Button = map_shops.get_child(i + 1)
+		button.text = "%02d   %s\n        %s" % [i + 1, yards.SITES[i][3], _fmt_dist(walk.player().position.distance_to(yards.road_points[i]))]
+		preload("res://ui_stil.gd").style(button, 1 if yards.target == i else 0)
+
+
+func _fit_workshop_route() -> void:
+	var here := walk.player().position
+	var box := Rect2(Vector2(here.x, here.z), Vector2.ZERO)
+	for p in yards.route:
+		box = box.expand(p)
+	map_center = box.get_center()
+	map_size = clampf(maxf(box.size.x, box.size.y) * 1.24, 440, MAP_MAX)
+
+
+func _navigate(i: int) -> void:
+	if race.is_racing() or map_edit != 0:
+		return
+	if i == yards.target and walk.delivery.is_empty():
+		i = -1
+	yards.navigate(i, walk.player().position, traffic)
+	if i >= 0:
+		if big_map:
+			_fit_workshop_route()
+		else:
+			toast("Werkstatt · " + yards.SITES[i][3])
+	else:
+		toast("Werkstattroute beendet")
+	map_dirty = true
 
 
 func _on_map_input(ev: InputEvent) -> void:
@@ -2079,8 +2213,14 @@ func _on_map_input(ev: InputEvent) -> void:
 				map_press = mb.position
 			elif map_edit > 0 and mb.position.distance_to(map_press) < 6.0:
 				_map_edit_click(_map_unproject(local))
+			elif mb.position.distance_to(map_press) < 6.0 and Rect2(Vector2.ZERO, big_rect.size).has_point(local):
+				for i in range(yards.road_points.size()):
+					if local.distance_to(_map_project(yards.road_points[i])) < 16:
+						_navigate(i)
+						break
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			map_center = Vector2(bus.global_position.x, bus.global_position.z)
+			var p := walk.player().position
+			map_center = Vector2(p.x, p.z)
 			map_dirty = true
 	elif ev is InputEventMouseMotion and map_drag:
 		var mm: InputEventMouseMotion = ev
@@ -2173,6 +2313,23 @@ func _draw_big() -> void:
 	var f: Font = ThemeDB.fallback_font
 	var zoom_k: float = clampf(2400.0 / map_size, 0.6, 3.0)
 	var box := Rect2(Vector2.ZERO, c.size)
+	var names := {}
+	var labels: Array[Rect2] = []
+	if map_size <= 3300 and not lines.active and not race.is_racing():
+		for i in range(city.stop_pos.size()):
+			var point := _map_project(city.stop_pos[i])
+			if not box.has_point(point):
+				continue
+			var title: String = city.stop_names[i]
+			if names.has(title):
+				continue
+			var rect := Rect2(point + Vector2(6, -10), f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13))
+			if not box.encloses(rect) or labels.any(func(r: Rect2): return r.intersects(rect)):
+				continue
+			labels.append(rect.grow(14.0))
+			names[title] = true
+			c.draw_string_outline(f, rect.position + Vector2(0, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, yards.INK)
+			c.draw_string(f, rect.position + Vector2(0, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	for p in city.stop_pos:
 		var v: Vector2 = _map_project(p)
 		if box.has_point(v):
@@ -2235,7 +2392,7 @@ func _draw_big() -> void:
 		var jp: Vector2 = _map_project(city.stop_pos[jobs.target()])
 		c.draw_circle(jp, 9.0, Color(0.75, 0.45, 1.0))
 		c.draw_string(f, jp + Vector2(12, 5), "Auftrag: " + jobs._name(jobs.target()), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.9, 0.8, 1.0))
-	if next_stop >= 0 and not lines.active and not jobs.active and not race.is_racing() and box.has_point(_map_project(city.stop_pos[next_stop])):
+	if next_stop >= 0 and yards.target < 0 and not walk.walking and not lines.active and not jobs.active and not race.is_racing() and box.has_point(_map_project(city.stop_pos[next_stop])):
 		var tp: Vector2 = _map_project(city.stop_pos[next_stop])
 		c.draw_circle(tp, 8.0, Color(1.0, 0.85, 0.2))
 		c.draw_string(f, tp + Vector2(10, 5), str(city.stop_names[next_stop]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.9, 0.5))
@@ -2244,14 +2401,21 @@ func _draw_big() -> void:
 			var pl: Dictionary = net.players[t]
 			var node: Node3D = pl["node"]
 			if node and node.visible:
-				var pp: Vector2 = _map_project(node.global_position)
-				_draw_player_arrow(c, pp, node.rotation.y, Color(0.3, 0.8, 1.0))
+				var pp: Vector2 = _map_project(pl.get("foot_pos", node.global_position))
+				_draw_player_arrow(c, pp, pl["heading"] if pl.has("foot_pos") else node.rotation.y, Color(0.3, 0.8, 1.0))
 				c.draw_string(f, pp + Vector2(12, -8), str(pl["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.9, 1.0))
 	if not race.ai.is_empty():
 		var an: Node3D = race.ai["node"]
 		_draw_player_arrow(c, _map_project(an.global_position), an.rotation.y, Color(0.9, 0.2, 0.2))
-	var bpp: Vector2 = _map_project(bus.global_position)
-	_draw_player_arrow(c, bpp, bus.rotation.y, Color(1.0, 0.3, 0.2))
+	if not race.is_racing():
+		yards.draw_route(c, _map_project, false)
+		yards.draw_markers(c, _map_project, false)
+	if walk.walking:
+		var vehicle_pos := _map_project(bus.position)
+		_draw_player_arrow(c, vehicle_pos, bus.rotation.y, ACCENT)
+		c.draw_string(f, vehicle_pos + Vector2(12, 16), Models.name_of(bus.vehicle), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ACCENT)
+	var bpp: Vector2 = _map_project(walk.player().position)
+	_draw_player_arrow(c, bpp, walk.player().rotation.y, Color(1.0, 0.3, 0.2))
 	c.draw_string(f, bpp + Vector2(12, -8), "Du", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
 	if map_edit > 0:
 		var et: String = "Eigenes Rennen: Start anklicken (N = abbrechen)" if map_edit == 1 else "Eigenes Rennen: Ziel anklicken (N = abbrechen)"
@@ -2638,14 +2802,17 @@ func _process(dt: float) -> void:
 	bus.wet = gfx.wetness
 	run_t += dt
 	if state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP:
-		if state == ST_ROUND:
+		if walk.walking or not walk.delivery.is_empty():
+			race.field_block = 1.0
+		if state == ST_ROUND and not walk.walking:
+			yards.update_route(bus.position, traffic)
 			_check_hits(dt)
 			if fm_test == "":   # die Fahrtests messen ohne Flaschen
 				pickups.update(dt, bus)
 				fuel.update(dt, bus, race.is_racing() or not testfahrt.is_empty())
 			if not testfahrt.is_empty():
 				race.field_block = 1.0
-			if not race.is_racing() and testfahrt.is_empty():
+			if not race.is_racing() and testfahrt.is_empty() and walk.delivery.is_empty():
 				_update_comfort(dt)
 				_update_target(dt)
 			if bus.speed > 0.0:
@@ -2655,7 +2822,7 @@ func _process(dt: float) -> void:
 				if km_acc > 100.0:
 					stat_add("km", km_acc / 1000.0)
 					km_acc = 0.0
-			if bus.life <= 0.0:
+			if bus.life <= 0.0 or (not walk.delivery.is_empty() and bus.motor_power() == 0.0):
 				_tow_bus()
 		race.update(dt)
 	if lan:
@@ -2696,8 +2863,8 @@ func _process(dt: float) -> void:
 	if not paused:
 		if traffic.view and traffic.view.platforms:
 			var crowd_limit := mini([6,12,18,22,24][gfx.quality], ceili(traffic.target_peds * 0.2))
-			traffic.view.platforms.update(dt, city, bus.global_position, crowd_limit, gfx.wetness > 0.5)
-		traffic.update(dt, bus.global_position)
+			traffic.view.platforms.update(dt, city, walk.player().position, crowd_limit, gfx.wetness > 0.5)
+		traffic.update(dt, walk.player().position)
 	_update_nitro_fx(dt)
 	_update_camera(dt)
 	gfx.update(dt, cam.global_position)
@@ -2723,6 +2890,9 @@ func _process(dt: float) -> void:
 
 
 func _update_camera(dt: float) -> void:
+	if walk.walking:
+		walk.camera(cam)
+		return
 	if not shot_cam.is_empty():
 		if shot_cam.size() > 2:
 			cam.global_position = bus.global_transform * (shot_cam[0] as Vector3)
@@ -2794,12 +2964,15 @@ func _look_input(event: InputEvent) -> bool:
 			if not mb.pressed and look_drag:
 				_end_look()
 				return true
-		elif active and mb.pressed and cam_mode != 2 and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		elif active and not walk.walking and mb.pressed and cam_mode != 2 and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			cam_zoom = clampf(cam_zoom * (0.9 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.9), ZOOM_MIN, ZOOM_MAX)
 			acc["settings"]["cam_zoom"] = cam_zoom
 			return true
 	elif event is InputEventMouseMotion and look_drag:
 		var mm: InputEventMouseMotion = event
+		if walk.walking:
+			walk.look(mm.screen_relative)
+			return true
 		# screen_relative: echte Bildpunkte, unabhängig von Fenstergröße und Skalierung
 		look_to.x -= mm.screen_relative.x * LOOK_SENS
 		look_to.y = clampf(look_to.y - mm.screen_relative.y * LOOK_SENS, deg_to_rad(-50.0), deg_to_rad(35.0))
@@ -2906,10 +3079,10 @@ func _update_nitro_fx(dt: float) -> void:
 
 
 func _update_maps(dt: float) -> void:
-	var bp: Vector3 = bus.global_position
+	var bp: Vector3 = walk.player().position
 	mini_cam.global_position = Vector3(bp.x, 400.0, bp.z)
-	mini_cam.rotation = Vector3(-PI / 2.0, bus.rotation.y, 0.0)
-	mini_cam.size = lerpf(mini_cam.size, 260.0 + absf(bus.speed) * 6.0, clampf(dt, 0.0, 1.0))
+	mini_cam.rotation = Vector3(-PI / 2.0, walk.player().rotation.y, 0.0)
+	mini_cam.size = lerpf(mini_cam.size, 90.0 if walk.walking else 260.0 + absf(bus.speed) * 6.0, clampf(dt * 3, 0.0, 1.0))
 	mini_over.queue_redraw()
 	if big_map:
 		if map_dirty:
@@ -3088,7 +3261,7 @@ func _update_hud(dt: float) -> void:
 	for n in [top_box, speedo, dmg_icon, life_bar, mini_rect, mini_over, lbl_street, lbl_hint]:
 		(n as CanvasItem).visible = playing
 	# Die Anzeigen im Fahrzeug ersetzen in der Frontansicht den großen HUD-Tacho.
-	var im_wagen: bool = cam_mode == 2 and bus.cockpit != null
+	var im_wagen: bool = not walk.walking and cam_mode == 2 and bus.cockpit != null
 	if im_wagen:
 		speedo.visible = playing and (absf(look_yaw) > 0.52 or absf(look_pitch) > 0.28)
 		lbl_hint.visible = false
@@ -3101,7 +3274,7 @@ func _update_hud(dt: float) -> void:
 				_anchor(item,0,1,0,1,14,-222,222,-14)
 			else:
 				_anchor(item,1,1,1,1,-254,-254,-14,-14)
-	beacon.visible = playing and (next_stop >= 0 or lines.active) and not race.is_racing()
+	beacon.visible = playing and (next_stop >= 0 or lines.active) and not race.is_racing() and yards.target < 0 and not walk.walking
 	toast_t = maxf(0.0, toast_t - dt)
 	lbl_toast.modulate.a = clampf(toast_t, 0.0, 1.0)
 	lbl_money.text = "%s €" % _fmt_money(money)
@@ -3135,6 +3308,8 @@ func _update_hud(dt: float) -> void:
 			lbl_race.text = "%s ... %d %%   %d €" % ["Lädt" if fuel.strom else "Tankt", int(fuel.level * 100.0), int(ceilf(fuel.paid))]
 		elif fuel.near >= 0 and (int(fuel.orte[fuel.near][1]) == 1) == fuel.strom and fuel.level < 0.98:
 			lbl_race.text = "%s: anhalten und F drücken (voll: %d €)" % ["Ladesäule" if fuel.strom else "Tankstelle", int(ceilf(fuel.price_full()))]
+	if playing:
+		_street_hud()
 	lbl_fps.visible = fps_on
 	if fps_on:
 		lbl_fps.text = "%d FPS   %d Autos   %d Fußgänger" % [Engine.get_frames_per_second(), traffic.cars.size(), traffic.peds.size()]
@@ -3149,7 +3324,7 @@ func _update_hud(dt: float) -> void:
 	street_t -= dt
 	if street_t <= 0.0:
 		street_t = 0.4
-		lbl_street.text = city.street_at(bus.global_position)
+		lbl_street.text = city.street_at(walk.player().position)
 	var now := Time.get_ticks_msec()
 	var txt := ""
 	for l in chat_lines:
@@ -3166,6 +3341,39 @@ func _update_hud(dt: float) -> void:
 		for pl in arr:
 			pt += "%d  %s  %s €\n" % [int(pl["number"]), str(pl["name"]), _fmt_money(float(pl["money"]))]
 		player_list.text = pt
+
+
+func _street_hud() -> void:
+	lbl_hint.text = "G Aussteigen   T Werkstatt   V Werkstatt suchen   M Karte   L Linie   C Kamera   Esc Menü"
+	if walk.walking:
+		speedo.hide()
+		dmg_icon.hide()
+		life_bar.hide()
+		lbl_hint.text = "WASD Gehen   Shift Rennen   Q/E oder rechte Maus Drehen   G Fahrzeug   R Zurück"
+		lbl_race.text = ""
+		lbl_stops.text = "Zu Fuß   ·   %s in %s" % [Models.name_of(bus.vehicle), _fmt_dist(walk.position.distance_to(bus.position))]
+		var car := walk.nearest_car(120.0)
+		if not car.is_empty():
+			var dist := Vector2(walk.position.x, walk.position.z).distance_to(car[1])
+			var title := Models.name_of(walk.car_model(car))
+			lbl_target.text = "G   %s klauen" % title if dist < walk.RANGE else "%s · %s   (weißer Punkt)" % [title, _fmt_dist(dist)]
+			if walk.near_own() and dist > walk.RANGE:
+				lbl_target.text += "   ·   G Einsteigen"
+		else:
+			lbl_target.text = "G   Einsteigen" if walk.near_own() else "Gelber Punkt · Dein Fahrzeug"
+		return
+	if race.is_racing() or not testfahrt.is_empty():
+		return
+	if not walk.delivery.is_empty():
+		lbl_stops.text = "Überführung   ·   " + Models.name_of(bus.vehicle)
+		lbl_hint.text = "T Einlagern   M Karte   V Nächste Werkstatt   G Aussteigen   R Überführung abbrechen"
+	if yards.target >= 0:
+		var site: Array = yards.SITES[yards.target]
+		lbl_target.text = "Werkstatt · %s  (%s)" % [site[3], _fmt_dist(bus.position.distance_to(yards.road_points[yards.target]))]
+	if yards.at_site(bus.position) and not fuel.filling:
+		lbl_target.text = "T   Auto einlagern" if not walk.delivery.is_empty() else "T   Werkstatt und Garage"
+		if absf(bus.speed) > 0.3:
+			lbl_target.text = "Werkstatt · Zum Öffnen anhalten"
 
 
 func _fmt_money(v: float) -> String:
@@ -3309,6 +3517,12 @@ func _physics_process(dt: float) -> void:
 		fm_test = ""
 		var btest := preload("res://test_baukasten.gd").new()
 		_finish_game(btest.run(self))
+		return
+	if fm_test == "walk_start":
+		fm_test = ""
+		var test := preload("res://test_freilauf.gd").new()
+		var result = await test.run(self)
+		_finish_game(int(result) if result is int else 1)
 		return
 	if fm_test == "shop_start":
 		fm_test = ""

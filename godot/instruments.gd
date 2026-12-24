@@ -59,6 +59,11 @@ func refresh(game) -> void:
 		title = "RENNEN"
 		target = "Ziel"
 		dest = Vector2(game.race.finish.x,game.race.finish.z)
+	elif game.yards.target >= 0:
+		var site: Array = game.yards.SITES[game.yards.target]
+		title = "WERKSTATT"
+		target = site[3]
+		dest = site[2]
 	elif game.jobs.active:
 		title = "AUFTRAG"
 		var j: int = game.jobs.target()

@@ -1,8 +1,20 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 23.12.2026 · Version 39 für Windows x64.
+Stand 24.12.2026 · Version 40 für Windows x64.
 
-Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
+Die neue Spielwelt wurde mit Grafik unter macOS und mit zwei lokalen LAN-Clients geprüft. Die folgenden Punkte sind für den Praxistest unter Windows und im Schulnetz gedacht.
+
+## Neu in Version 40 – Map, Aussteigen und Garage
+
+- [ ] In freier Fahrt am Altmarkt anhalten, G drücken und mit WASD zum nächsten weißen Punkt gehen. Mit Shift rennen, mit Q/E oder gedrückter rechter Maustaste umsehen. Bleibt der Bus stehen?
+- [ ] Neben einem parkenden Wagen G drücken. Der Parkplatz ist leer und auf der Minikarte erscheint der Weg zur Werkstatt. Mit R abbrechen. Stimmen Tank, Schäden und Umbauten des eigenen Fahrzeugs?
+- [ ] Einen anderen Wagen klauen. Mit M die acht Werkstätten ansehen, ein anderes W wählen und mit V die nächste Werkstatt suchen. Ist die Strecke bis zum Ziel sichtbar?
+- [ ] Vor der Werkstatt im Stand T drücken, das Auto eingelagert lassen und das Spiel neu starten. Ist der Wagen in der Garage?
+- [ ] Teileliste prüfen, „Auto zerlegen“ bestätigen und ein passendes Teil in das eigene Fahrzeug einbauen. Ist der Wagen weg, das Geld unverändert und der Umbau nach dem Neustart noch da?
+- [ ] Ein bisher fehlendes Modell als Serienwagen übernehmen, umbauen und fahren. Sind die eigenen anderen Fahrzeuge unverändert?
+- [ ] Zu zweit im LAN aussteigen. Sieht der andere die Person und nach dem Klauen den leeren Parkplatz? Können beide denselben Wagen nehmen?
+
+Der automatische Test läuft im Projektstamm mit `godot --headless --fixed-fps 60 --path godot -- --test-freilauf`.
 
 ## Neu in Version 38: Baukasten
 

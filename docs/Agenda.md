@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 23.12.2026 · Version 39 · Werkstatt: mehrere Teile planen
+Stand 24.12.2026 · Version 40 · Zu Fuß durch Dresden, Werkstätten und Garage
+
+In Version 40 kannst du in der freien Fahrt aussteigen, geparkte Autos klauen und sie zu einer von acht Werkstätten bringen. In der [Garage](#map-aussteigen-und-fahrzeugumbau) entscheidest du, welche Autos du behältst und welche Teile in dein eigenes Fahrzeug kommen.
 
 Version 39: In der Werkstatt kann man Teile vormerken, mit allen zusammen Probe fahren und unter „Geplant“ den Gesamtpreis sehen (Wunsch von Kjell). Ohne Grafikkarte getestet.
 
@@ -12,7 +14,7 @@ Version 36: Nitro liegt auf der Straße und wird eingesammelt, Start mit 1/3 Tan
 
 Version 35: Nitro soll auf der Straße liegen statt sich selbst aufzufüllen. Nicht gebaut.
 
-Version 34: Idee „Tagezirkus“ (Tageszyklus vom Host, Nachtrennen, Linienwahl mit Wartenden) eingetragen. Nichts davon gebaut.
+Version 34: Idee „Tagezirkus“ (Tageszyklus vom Host, Nachtrennen, Linienwahl mit Wartenden) eingetragen.
 
 Version 33: Baukasten-Entscheidungen eingetragen, Tabellen und Menü-Skizzen nach `docs/Baukasten/` übernommen (unabhängig von Google). Neu: alles in 3D, besseres Hauptmenü. Etappen 34 bis 42, Abschnitt „Plan Baukasten“. Noch nichts davon gebaut.
 
@@ -294,9 +296,21 @@ Gemessen mit `--test-baukasten` (Limousine, 50 km/h, Lenkung Normal):
 
 Diese Werte stammen aus Version 37, damals fuhr die Limousine noch wie der Bus. Heute mit echtem Busdiesel: 1.960 kg, 72 % vorn, 7,8 s auf 50 km/h, Bremsweg 31,5 m, Kurvenradius 50 m statt 28,7 m.
 
-## Idee „Tagezirkus“ (Kjell, 22.12.2026)
+## Map, Aussteigen und Fahrzeugumbau
 
-Noch nicht gebaut und noch nicht in Etappen eingeplant.
+Umgesetzt in Version 40 auf der bestehenden Dresden-Karte.
+
+- **Stadt und Orientierung.** Altstadtpflaster, Parkflächen und parkende Wagen sind überarbeitet. Acht fiktive Werkstatthallen stehen an echten Dresdner Straßen. Die erste liegt an der Wilsdruffer Straße beim Altmarkt. Auf der Karte mit M ein türkises W auswählen oder mit V die nächste Werkstatt suchen. Die Liste zeigt die Luftlinie, die Route folgt dem Straßennetz.
+- **Zu Fuß.** Im Stand mit G aussteigen, mit WASD gehen, mit Shift rennen. Die Minikarte zeigt dein Fahrzeug gelb und parkende Wagen weiß. Direkt am Fahrzeug mit G einsteigen. Autos klauen geht in freier Fahrt bei ausgeschalteter „Freier Werkstatt“. Im LAN sehen andere Spieler die Person und den geleerten Parkplatz.
+- **Überführung.** Nach dem Klauen führt die Route automatisch zur nächsten Werkstatt. Vor der Halle anhalten und T drücken. Erst dann speichert die Garage den Wagen. Mit R kannst du vorher abbrechen und zu deinem bisherigen Fahrzeug zurückkehren.
+- **Garage.** Autos können eingelagert bleiben. Ein Modell, das dir noch fehlt, kannst du in Serienausstattung übernehmen und umbauen. Beim Zerlegen verschwindet das Auto nach Bestätigung. Die Vorschau zeigt vorher die tatsächlich verbauten, kostenpflichtigen Teile.
+- **Teilelager.** Jedes ausgebaute Teil lässt sich dauerhaft kostenlos in passende Fahrzeuge einbauen. Doppelte Teile bringen kein Geld. So kannst du einen Umbau mit Teilen aus mehreren Fahrzeugen finanzieren.
+
+Mit Godot 4.6.2 unter macOS geprüft, einschließlich grafischer Ansicht, Überführung, Teileeinbau, Speichern und Laden. Zwei lokale LAN-Clients haben den Fahrzeugwechsel geprüft. Ein Test direkt unter Windows und eine Fahrt auf mehreren Rechnern stehen aus.
+
+## Idee „Tagezirkus“ (Tageszyklus, Kjell, 22.12.2026)
+
+Die gemeinsame Zeit und das Wetter im LAN, Nachtrennen und die Linienwahl mit Wartenden sind noch offen.
 
 **Idee von Kjell**
 
@@ -305,7 +319,7 @@ Noch nicht gebaut und noch nicht in Etappen eingeplant.
 - **Am Tag:** Man sollte mindestens eine Buslinie schaffen.
 - **Linienwahl:** Man sieht, wie viele Personen wo warten, und entscheidet danach, ob man einen kleinen oder großen Bus nimmt.
 
-**Heute im Spiel:** Jeder stellt Tageszeit und Wetter für sich ein, die Zeit läuft nicht weiter. Fahrgäste entstehen zufällig erst am Halt (0 bis 8).
+**Heute im Spiel:** Jeder stellt Tageszeit und Wetter für sich ein. Die Einstellung „Tageszyklus“ lässt einen lokalen Tag in 20 Minuten durchlaufen. Fahrgäste entstehen zufällig erst am Halt (0 bis 8).
 
 **Vorschläge dazu (nicht bestätigt)**
 

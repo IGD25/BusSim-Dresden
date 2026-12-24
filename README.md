@@ -21,6 +21,8 @@ out/          hier landet die EXE (nicht im Git)
 
 ## Starten und testen
 
+In der **freien Fahrt** mit G aussteigen, mit WASD zu einem weißen Punkt auf der Minikarte gehen und direkt am geparkten Auto erneut G drücken. Die „Freie Werkstatt“ muss dafür ausgeschaltet sein. Folge der Route zum türkisen W oder wähle mit M eine andere Werkstatt. Halte vor der Halle an und drücke T. In der Garage kannst du das Auto einlagern, ein neues Modell in Serie übernehmen oder den Wagen zerlegen und passende Teile kostenlos einbauen.
+
 Unter **Einstellungen → Verkehr in deiner Nähe** lassen sich KI-Autos und Fußgänger getrennt einstellen (je 0 bis 300). „Ruhig“, „Standard“ und „Voll“ setzen beide Regler auf 40, 120 oder 300. Die Änderung wirkt beim Übernehmen auch in der Pause. F3 zeigt die aktuellen Anzahlen und die Bildrate. Im LAN gelten die Einstellungen pro Rechner.
 
 ```
@@ -28,6 +30,7 @@ godot --path godot                                   # Spiel starten
 godot --headless --path godot -- --test-verkehr      # Verkehr ohne Grafikkarte oder GLB-Kacheln prüfen
 godot --headless --path godot -- --test-geld         # ein Test ohne Grafik
 godot --headless --path godot -- --test-linien       # KI fährt alle Linien ab
+godot --headless --fixed-fps 60 --path godot -- --test-freilauf  # Aussteigen, Garage und Umbau
 ```
 
 Alle Tests und Schalter stehen in `CLAUDE.md`. Unter Windows heißt `godot` zum Beispiel `Godot_v4.6.2-stable_win64_console.exe`.
@@ -38,7 +41,7 @@ Alle Tests und Schalter stehen in `CLAUDE.md`. Unter Windows heißt `godot` zum 
 godot --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe
 ```
 
-Ergebnis: `out/BusSim_Dresden.exe` (etwa 277 MB, alles in einer Datei). Die Claude-App lässt .exe-Dateien nicht herunterladen. Zum Verschicken deshalb als ZIP packen.
+Die Datei `out/BusSim_Dresden.exe` enthält das Spiel und die Stadt. Zum Verschicken zusammen mit der Startanleitung und den Godot-Lizenzhinweisen als ZIP packen.
 
 ## Stadt neu bauen
 

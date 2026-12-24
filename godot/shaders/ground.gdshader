@@ -59,19 +59,31 @@ void fragment() {
 		alb = mix(vec3(0.082, 0.092, 0.104), vec3(0.15, 0.145, 0.135), n);
 		alb *= (1.0 + 0.45 * grain) * (1.0 - 0.35 * patch);
 		if (UV2.x > 0.5 && kind == 0) {
-			alb *= 1.15;
+			// Wasserdurchlässiges Verbundpflaster auf den Parkflächen.
+			vec2 blocks = p / vec2(0.24, 0.16);
+			blocks.x += 0.5 * mod(floor(blocks.y), 2.0);
+			vec2 edge = abs(fract(blocks) - 0.5);
+			float gap = smoothstep(0.43, 0.49, max(edge.x, edge.y));
+			alb = mix(alb, vec3(0.23, 0.22, 0.205), 0.68);
+			alb *= 1.0 + detail * (0.32 * (hash12(floor(blocks)) - 0.5) - 0.45 * gap);
 		}
 		rough = 0.83 - 0.13 * patch + 0.16 * grain;
 	} else if (k == 1) {
 		// Versetzt verlegte Gehwegplatten mit schmalen Fugen
 		float n = fbm(p * 0.12);
-		vec2 q = p / vec2(0.60, 0.4);
+		// In der Altstadt liegen warme Granitsteine mit dunklen Bändern.
+		vec2 square = mat2(vec2(0.978, -0.209), vec2(0.209, 0.978)) * p;
+		float old_town = 1.0 - smoothstep(380.0, 620.0, length(p));
+		vec2 q = old_town > 0.5 ? square / vec2(0.32, 0.24) : p / vec2(0.60, 0.4);
 		q.x += mod(floor(q.y), 2.0) * 0.5;
 		vec2 f = abs(fract(q) - 0.5);
 		float joint = smoothstep(0.47, 0.5, max(f.x, f.y)) * (1.0 - clamp(px * 3.0, 0.0, 1.0));
 		float var = mix(0.5, hash12(floor(q)), detail);
 		alb = vec3(0.37, 0.36, 0.345) * (0.85 + 0.15 * var) * (0.85 + 0.25 * n);
 		alb *= 1.0 - 0.35 * joint;
+		vec2 bands = abs(fract(square / vec2(6.4, 4.8)) - 0.5);
+		float border = smoothstep(0.442, 0.455, max(bands.x, bands.y));
+		alb *= mix(vec3(1.0), vec3(1.15, 1.04, 0.90) * (1.0 - 0.32 * border * detail), old_town);
 		rough = 0.85;
 	} else if (k == 2) {
 		float n = fbm(p * 0.05);

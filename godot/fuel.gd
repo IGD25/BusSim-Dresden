@@ -74,11 +74,17 @@ func refresh() -> void:
 	tank = f["tank"]
 	v100 = f["v100"]
 	strom = f["strom"]
-	level = clampf(float((main.acc["fuel"] as Dictionary).get(v, 1.0)), 0.0, 1.0)
+	if not main.walk.delivery.is_empty():
+		level = main.walk.delivery["fuel"]
+	else:
+		level = clampf(float((main.acc["fuel"] as Dictionary).get(v, 1.0)), 0.0, 1.0)
 	main.bus.fuel_ok = level > 0.0
 
 
 func store() -> void:
+	if not main.walk.delivery.is_empty():
+		main.walk.delivery["fuel"] = level
+		return
 	main.acc["fuel"][int(main.bus.vehicle)] = level
 
 

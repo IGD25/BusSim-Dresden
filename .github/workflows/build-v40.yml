@@ -1,0 +1,261 @@
+name: BusSim Dresden v40 für Windows bauen und veröffentlichen
+
+on:
+  push:
+    branches: [release/v40-windows]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bussim-release-v40
+  cancel-in-progress: false
+
+env:
+  SOURCE: ${{ github.sha }}
+  PACKAGE: BusSim_Dresden_v40_Windows_x64.zip
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+
+      - name: Godot 4.6.2 und Windows-Vorlagen installieren
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot/releases/download/4.6.2-stable
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fsSL --retry 4 "$url/Godot_v4.6.2-stable_export_templates.tpz" -o templates.zip
+          echo '30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937  engine.zip' | sha256sum -c
+          echo '942366dc4e27e7686a99da4d3cfb1b8ae8d3eb9444f6d8217eef16245b599ef2  templates.zip' | sha256sum -c
+          unzip -q engine.zip
+          install -m 755 Godot_v4.6.2-stable_linux.x86_64 ./godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/4.6.2.stable"
+          mkdir -p "$dest"
+          unzip -qj templates.zip 'templates/windows*' -d "$dest"
+          test -s "$dest/windows_release_x86_64.exe"
+          ./godot --headless --version
+
+      - name: Simulation und Menü testen
+        run: |
+          cat > "$RUNNER_TEMP/test.sh" <<'SH'
+          set -euo pipefail
+          timeout 240 godot --headless --fixed-fps 60 "$@" 2>&1 | tee "$RUNNER_TEMP/spiel.log"
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:|Kachel fehlt|^VERKEHR .* [1-9][0-9]* Fehler' "$RUNNER_TEMP/spiel.log"; then
+            exit 1
+          fi
+          SH
+          python3 tools/osm/test_architecture.py
+          timeout 180 godot --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite 2>&1 | tee lenkung.log
+          grep -F 'FAHRERTEST OK' lenkung.log
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:' lenkung.log; then exit 1; fi
+          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste komfort tuning auftrag nitro-flaschen baukasten werkstatt freilauf; do
+            bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
+          done
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
+          bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr --auto
+
+      - name: Dresdner Stadt und Linien aus den mitgelieferten Daten bauen
+        run: |
+          python3 -m venv "$RUNNER_TEMP/osm"
+          source "$RUNNER_TEMP/osm/bin/activate"
+          python -m pip install --only-binary=:all: -r tools/osm/requirements.txt
+          python -u tools/osm/build_city.py
+          python tools/osm/lines_build.py
+          python tools/osm/check_facades.py
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          data = Path("godot/data")
+          chunks = json.loads((data / "city.json").read_text())["chunks"]
+          assert len(chunks) == 273, len(chunks)
+          assert all((data / "chunks" / c[0]).stat().st_size > 0 for c in chunks)
+          assert len(json.loads((data / "lines.json").read_text())["lines"]) == 5
+          assert len(json.loads((data / "zebras.json").read_text())) == 196
+          assert set(r[0] for r in json.loads((data / "streetlife.json").read_text())) == set(range(6))
+          assert len(json.loads((data / "tankstellen.json").read_text())) == 122
+          PY
+          timeout 90 godot --headless --path godot --script res://test_streets.gd 2>&1 | tee stadt.log
+          grep -F 'HALT Warten' stadt.log
+          if grep -Eq 'SCRIPT ERROR:|^ERROR:' stadt.log; then exit 1; fi
+
+      - name: Import und Windows-Export
+        run: |
+          mkdir -p out
+          grep -Fx 'config/version="40.0.0"' godot/project.godot
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -100 "$RUNNER_TEMP/import.log"; exit 1; }
+          godot --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe > "$RUNNER_TEMP/export.log" 2>&1 || { tail -100 "$RUNNER_TEMP/export.log"; exit 1; }
+          test -s out/BusSim_Dresden.exe
+          test ! -f out/BusSim_Dresden.pck
+          file out/BusSim_Dresden.exe | grep 'PE32+'
+
+      - name: Eingebettetes Spielpaket mit allen Kacheln prüfen
+        run: |
+          exe="$PWD/out/BusSim_Dresden.exe"
+          cd "$RUNNER_TEMP"
+          bash test.sh --main-pack "$exe" -- --test-geld
+          bash test.sh --main-pack "$exe" -- --test-konto
+          bash test.sh --main-pack "$exe" -- --test-tuning
+          bash test.sh --main-pack "$exe" -- --test-auftrag
+          bash test.sh --main-pack "$exe" -- --test-baukasten
+          bash test.sh --main-pack "$exe" -- --test-werkstatt
+          bash test.sh --main-pack "$exe" -- --test-freilauf
+          grep -F 'FREILAUF Ergebnis: 0 Fehler' spiel.log
+          bash test.sh --main-pack "$exe" -- --test-verkehr
+          grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
+          bash test.sh --main-pack "$exe" -- --start --quality=0 --bench=1
+          grep -F 'BENCH:' spiel.log
+          bash test.sh --main-pack "$exe" -- --start --fahrzeug=22 --cammode=2 --quality=2 --time=2 --wet=1 --bench=1
+          grep -F 'BENCH:' spiel.log
+
+      - name: ZIP mit Hinweisen und Prüfsumme erstellen
+        run: |
+          cd out
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/LICENSE.txt -o Godot-Lizenz.txt
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/godotengine/godot/4.6.2-stable/COPYRIGHT.txt -o Godot-Drittanbieter.txt
+          cat > Start.txt <<'END'
+          Bus Simulator Dresden · Version 40 · Windows 64 Bit
+
+          Entpacke die ZIP vollständig und starte BusSim_Dresden.exe.
+
+          Vom Altmarkt zum eigenen Umbau
+
+          1. Starte die freie Fahrt und lass die „Freie Werkstatt“ ausgeschaltet.
+             Halte an und drücke G zum Aussteigen. Mit WASD gehst du, mit Shift
+             rennst du. Mit Q/E oder gedrückter rechter Maustaste siehst du dich um.
+          2. Geh zu einem weißen Punkt auf der Minikarte. Direkt neben einem
+             parkenden Auto kannst du es mit G klauen. Gelb ist dein Fahrzeug.
+          3. Folge der türkisen Route zur Werkstatt. Mit M kannst du ein anderes
+             W wählen. Links steht die Luftlinie, rechts die Länge der Fahrstrecke.
+             V wählt die nächste Werkstatt. Mit R brichst du die Überführung ab.
+          4. Halte vor der Werkstatt an. Drücke T, sobald „Auto einlagern“
+             erscheint. Erst jetzt ist der Wagen in deiner Garage gespeichert.
+          5. Lass das Auto dort stehen oder übernimm ein Modell, das dir noch
+             fehlt, als Serienwagen zum Umbauen. Brauchst du die angezeigten
+             Teile, wähle „Auto zerlegen“. Nach der Bestätigung ist der Wagen weg.
+             Die Teile kannst du dauerhaft kostenlos in passende Fahrzeuge einbauen.
+             Für ausgebaute Teile gibt es kein Geld zurück.
+
+          Weitere Tasten
+
+          W/S beschleunigen und bremsen, A/D lenken. Leertaste zieht die
+          Handbremse. Shift zündet beim Fahren Nitro. C wechselt die Kamera.
+          L öffnet die Linienwahl (61, 63, 85, 62, 66), M die Karte.
+          K startet im Rennfeld ein Rennen gegen die KI. B zeigt die Bestenlisten.
+          N auf der Karte erstellt ein eigenes Rennen. O startet den Auftrag BSZ ET.
+          Z schleppt im LAN einen Mitspieler mit kaputtem Motor ab.
+          F tankt oder lädt im Stand an der Säule. T öffnet im Stand die Werkstatt.
+          Esc öffnet die Pause. In den Einstellungen kannst du Verkehr, Fußgänger,
+          Tageszeit und Wetter ändern. F3 zeigt die Bildrate an.
+
+          Alle Mitspieler im LAN brauchen dieselbe Version.
+          Der Spielstand liegt in H:\BusSim\spielstand.dat oder im Benutzerordner,
+          wenn H: nicht verfügbar ist. Ein altes konto.json wird übernommen.
+
+          Kartendaten © OpenStreetMap-Mitwirkende, ODbL
+          https://www.openstreetmap.org/copyright
+          Höhenmodell DGM1 © Geodaten Sachsen, dl-de/by-2-0
+          https://www.govdata.de/dl-de/by-2-0
+          Erstellt mit Godot Engine 4.6.2. Lizenzhinweise liegen bei.
+          END
+          zip -q -6 "$PACKAGE" BusSim_Dresden.exe Start.txt Godot-*.txt
+          unzip -tq "$PACKAGE"
+          sha256sum "$PACKAGE" > "$PACKAGE.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-v40
+          path: out/*.zip*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-v40
+      - name: EXE in Windows mit der vollständigen Stadt starten
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash $env:PACKAGE -Algorithm SHA256).Hash -ne (Get-Content "$env:PACKAGE.sha256").Split(' ')[0]) { throw 'Falsche Prüfsumme' }
+          Expand-Archive -Path $env:PACKAGE -DestinationPath spiel
+          $exe = (Resolve-Path .\spiel\BusSim_Dresden.exe).Path
+          function Test-BusSim([string]$Modus, [string]$Optionen) {
+            $log = Join-Path $env:RUNNER_TEMP "$Modus.log"
+            $params = "--headless --fixed-fps 60 --log-file `"$log`" -- $Optionen"
+            $process = Start-Process -FilePath $exe -ArgumentList $params -PassThru -RedirectStandardOutput "$Modus.out" -RedirectStandardError "$Modus.err"
+            if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Zeitüberschreitung $Modus" }
+            if (Test-Path $log) {
+              Get-Content $log | Select-Object -Last 25
+              if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|^ERROR:|Kachel fehlt') { throw "Fehler $Modus" }
+            }
+            Get-Content "$Modus.out" -Tail 6
+            Get-Content "$Modus.err" -Tail 8
+            if ($process.ExitCode -ne 0) { throw "Abbruch $Modus ($($process.ExitCode))" }
+            if (-not (Select-String -Path "$Modus.out","$log" -Pattern 'BENCH:')) { throw "Benchmark fehlt für $Modus" }
+            Write-Host "$Modus erfolgreich"
+          }
+          Test-BusSim 'Stadtbus' '--start --quality=0 --fahrzeug=0 --cammode=2 --bench=1'
+          Test-BusSim 'Limousine' '--start --quality=1 --fahrzeug=1 --cammode=2 --bench=1'
+          Test-BusSim 'Coupe' '--start --quality=1 --fahrzeug=22 --cammode=2 --bench=1'
+          Test-BusSim 'Kleinwagen' '--start --quality=1 --fahrzeug=2 --cammode=2 --bench=1'
+          Test-BusSim 'Menue' '--bench=1'
+          Test-BusSim 'Gelenkbus' '--start --fahrzeug=3 --cammode=2 --quality=2 --time=2 --wet=1 --bench=2'
+
+  release:
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-v40
+      - name: Geprüfte Version 40 auf GitHub veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c "$PACKAGE.sha256"
+          if gh release view v40 >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/v40" >/dev/null 2>&1; then
+            echo "Release oder Tag v40 existiert bereits."
+            exit 1
+          fi
+          cat > notes.md <<'END'
+          **[BusSim Dresden v40 für Windows 10 und 11 (64 Bit) herunterladen](https://github.com/IGD25/BusSim-Dresden/releases/download/v40/BusSim_Dresden_v40_Windows_x64.zip)**
+
+          Entpacke die ZIP vollständig und starte **BusSim_Dresden.exe**. Die ganze Stadt ist enthalten. Im LAN brauchen alle Version 40.
+
+          ## Vom Altmarkt zum eigenen Umbau
+
+          - **Zu Fuß durch Dresden.** Halte in der freien Fahrt an und drücke **G**. Mit **WASD** gehst du, mit **Shift** rennst du. Dein Fahrzeug ist auf der Minikarte gelb markiert.
+          - **Autos klauen.** Geh zu einem weißen Punkt und drücke direkt am parkenden Auto wieder **G**. Die „Freie Werkstatt“ muss dafür ausgeschaltet sein. Im LAN sehen die anderen, wie du aussteigst und den Wagen mitnimmst.
+          - **Acht neue Werkstätten.** Folge der türkisen Route zum nächsten **W**. Mit **M** kannst du ein anderes Ziel auswählen. Die erste Werkstatt liegt an der Wilsdruffer Straße beim Altmarkt.
+          - **Garage und Teilelager.** Halte vor der Halle an und drücke **T**. Erst dann ist der Wagen gespeichert. Lass ihn dort stehen, übernimm ein neues Modell in Serienausstattung oder zerlege den Wagen. Die ausgebauten Teile kannst du dauerhaft kostenlos in passende Fahrzeuge einbauen.
+
+          ## Tests und Hinweise
+
+          Die Spieltests umfassen auch die Fahrt zur Werkstatt, das Zerlegen, den kostenlosen Einbau und das Laden der Garage. Die EXE wurde auf Windows Server 2022 und 2025 ohne Grafikfenster gestartet. Den LAN-Wechsel zwischen Fußgänger und Auto haben wir mit zwei Clients auf einem Rechner getestet. Der Praxistest im Schulnetz steht noch aus.
+
+          Die EXE ist nicht digital signiert. Die automatisch erzeugten Quellcodearchive enthalten keine Stadtmodelle.
+          END
+          gh release create v40 "$PACKAGE" "$PACKAGE.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v40 – Zu Fuß durch Dresden, Autos klauen und umbauen" --notes-file notes.md

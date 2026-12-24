@@ -551,7 +551,7 @@ func on_message(typ: int, from: int, d: Array) -> void:
 			if host_tok == net.my_token:
 				hosting[id] = {"kind": kind_of(int(d[2])), "field": int(d[2]), "parts": parts.duplicate(), "go_at": net.now_ms() + 900,
 					"sent_go": false, "finishes": {}, "first_ms": 0, "t_start": 0, "pot": 0, "done": false}
-			if not parts.has(net.my_token) or state != NONE:
+			if not parts.has(net.my_token) or state != NONE or main.walk.walking or not main.walk.delivery.is_empty():
 				return
 			race = {"id": id, "kind": kind_of(int(d[2])), "field": int(d[2]), "parts": parts, "host": host_tok, "offset": 0, "pings": [],
 				"paid": false, "pot": 0, "ai": false}
