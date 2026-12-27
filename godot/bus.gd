@@ -68,6 +68,7 @@ const DRIFT_MAX := deg_to_rad(65.0)   # größter Driftwinkel
 const TAIL_SLIP := 4.0         # rad Driftwinkel je 100 % hecklastiger: bei 10 Prozentpunkten etwa 23°
 # Nässe: weniger Haftung, größere Kurvenradien, Drift fängt sich langsamer (Vorschlag)
 const WET_GRIP := 0.7          # Haftung bei voller Nässe (1 = trocken)
+const WET_COBBLE := 0.8        # nasses Kopfsteinpflaster: noch einmal so viel weniger (Vorschlag)
 
 var speed := 0.0               # m/s, negativ = rückwärts
 var steer := 0.0               # -1 (rechts) bis +1 (links), geglättet
@@ -101,6 +102,9 @@ var boost_on := false         # true, solange Nitro gerade wirkt (für HUD und T
 var boost_locked := false     # nach leerem Tank: erst nach dem Loslassen von Shift wieder Nitro
 var impacts := 0              # zählt Unfälle (Auto oder Wand), für den Haltestellen-Bonus
 var wet := 0.0                 # 0 trocken .. 1 nass (vom Hauptskript aus dem Wetter)
+var belag := 0                 # Fahrbahn unter dem Fahrzeug, siehe belag.gd (vom Hauptskript)
+var rumpeln := 0.0             # 0 bis etwa 1,5: Stärke des Rumpelns auf Kopfsteinpflaster (Kamera, Ton, Aufbau)
+var rumpel_t := 0.0
 var travel_yaw := 0.0          # Richtung der Bewegung (im Drift anders als die Ausrichtung rotation.y)
 var drifting := false
 var slip := 0.0                # Driftwinkel in rad (Fahrtrichtung minus Ausrichtung)
@@ -370,6 +374,21 @@ func _show_dent(mi: MeshInstance3D, k: float) -> void:
 	mi.scale = Vector3(s, s, s)
 
 
+## Kopfsteinpflaster: Der Aufbau zittert mit dem Tempo, harte Fahrwerke stärker
+func _rumpeln(dt: float) -> void:
+	var soll: float = clampf(absf(speed) / 14.0, 0.0, 1.0) * clampf(float(fx["rough"]), 0.6, 1.5) if belag == 1 else 0.0
+	var war: float = rumpeln
+	rumpeln = lerpf(rumpeln, soll, minf(1.0, dt * 8.0))
+	if rumpeln < 0.002:
+		rumpeln = 0.0
+		if war > 0.0:
+			model_root.position.y = -float(model.get("tune_low", 0.0))
+		return
+	rumpel_t += dt
+	model_root.position.y = -float(model.get("tune_low", 0.0)) + rumpeln * 0.009 * (sin(rumpel_t * 71.0) + 0.6 * sin(rumpel_t * 113.0 + 1.0))
+	model_root.rotation.z += rumpeln * 0.0016 * sin(rumpel_t * 87.0)
+
+
 ## Exakt derselbe Winkel für Vorderachse und Lenkrad, auch beim Rückwärtsfahren.
 func _apply_steering(angle: float) -> void:
 	front_angle = angle
@@ -393,7 +412,8 @@ func _physics_process(dt: float) -> void:
 		drifting = true
 		drifts += 1
 		travel_yaw = rotation.y
-	var grip: float = lerpf(1.0, minf(1.0, WET_GRIP * float(fx["wet"])), clampf(wet, 0.0, 1.0))
+	var nass: float = minf(1.0, WET_GRIP * float(fx["wet"])) * (WET_COBBLE if belag == 1 else 1.0)
+	var grip: float = lerpf(1.0, nass, clampf(wet, 0.0, 1.0))
 	var mp: float = motor_power()
 	var st: float = 0.0
 	if controlled:
@@ -531,6 +551,7 @@ func _physics_process(dt: float) -> void:
 		var roll: float = clampf(-deg_to_rad(ROLL_DEG_PER_G * float(fx["roll"])) * lat_acc / GRAVITY, -deg_to_rad(ROLL_MAX_DEG), deg_to_rad(ROLL_MAX_DEG))
 		model_root.rotation.z = lerpf(model_root.rotation.z, roll + bank, minf(1.0, dt * 5.0))
 		model_root.rotation.x = lerpf(model_root.rotation.x, pitch, minf(1.0, dt * 8.0))
+		_rumpeln(dt)
 
 	_apply_steering(a)
 	# Gelenkbus: Nachläufer folgt dem Vorderwagen (Knickwinkel aus der Fahrt, höchstens 50°)

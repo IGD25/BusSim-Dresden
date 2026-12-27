@@ -37,6 +37,7 @@
 | `godot/tuning.gd`, `stats.gd` | Teile (31 Plätze, Wirkung, Bauplan-Code); Werte-Balken, Leistungsindex, Klassen D bis S |
 | `godot/garage.gd` | Regeln für Besitz, Tausch, Kauf, Geplantes (`planned`), Baupläne, Skins, Freie Werkstatt (ohne Oberfläche) |
 | `godot/werkstatt.gd`, `hauptmenue.gd`, `showroom.gd`, `ui_stil.gd` | Fahrzeugwahl und Werkstatt, Hauptmenü, 3D-Bühne, gemeinsamer Stil. Klick-Test in `test_werkstatt.gd` |
+| `godot/belag.gd` | Belag unter dem Fahrzeug (Asphalt, Kopfstein-, Betonpflaster) aus `city.json`. Wirkung in `bus.gd` (`WET_COBBLE`, `_rumpeln`), `main.gd` (`COMFORT_COBBLE`), `sound.gd`. Test in `test_belag.gd` |
 | `godot/fuel.gd` | Tank, Verbrauch, Tankstellen und Ladesäulen (`data/tankstellen.json` aus `tools/osm/fuel_build.py`) |
 | `godot/streets.gd`, `street_models.gd`, `platforms.gd` | Straßenleben: Stadtmobiliar, parkende Autos, Wartende (`data/streetlife.json` aus `tools/osm/streetlife.py`) |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
@@ -64,7 +65,7 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster)
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster), `--test-belag`
   - Schneller mit `--fixed-fps 60` vor `--path`, Ergebnis gleich. Mehrere Tests nebeneinander brauchen je ein eigenes `--speicher=ORDNER`.
   - Fahrerplätze aller Modelle: `GODOT --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite` (mit `--modelle=0,22` nur diese; mit Grafik auch Bilder nach `$BUSSIM_BILDER`). Straßenleben: `GODOT --headless --path godot --script res://test_streets.gd`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
@@ -86,6 +87,7 @@
 - Rennfelder: `FIELD_DEFS` in `race.gd`. Die Feldnummer ist die Position in der Liste plus 1 und geht so ins Netz. Neue Felder nur hinten anhängen.
 - Lackierungen: `LIST` in `skins.gd` (nach Preis sortiert), Muster in `shaders/bus_paint.gdshader`. Gold und Diamant stehen in `SPECIAL`.
 - Linien: `LINES` in `tools/osm/lines_build.py` (Relation, erster und letzter Halt).
+- Straßenbreite: OSM `width`, sonst `HALF_W` und Spurzahl in `build_city.py` (`breiten_uebertragen`: gemessene Breite gilt bis `BREITE_WEIT` weiter). Belag: `BELAG` in `build_city.py`, steht in UV2.y der Fahrbahn und in `city.json` (Straßen-Flags, Bits 1 und 2; Bit 0 ist die Brücke).
 - Kartenfläche: `AREAS` (Rechtecke) in `tools/osm/build_city.py`, passend dazu die Grenzen in `cut.py` und `AREAS` in `lines_build.py`.
 
 ## Koordinaten

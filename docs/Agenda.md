@@ -1,6 +1,8 @@
 # Bus-Simulator Dresden: Agenda
 
-Stand 23.12.2026 · Version 39 · Werkstatt: mehrere Teile planen
+Stand 27.12.2026 · Version 40 (noch kein Release) · Straßen: Kopfsteinpflaster und echte Breite
+
+Version 40: Straßen mit Kopfstein- und Betonpflaster und mit gemessener Breite aus OpenStreetMap (Abschnitt „Straßen: Belag und Breite“). Ohne Grafikkarte getestet.
 
 Version 39: In der Werkstatt kann man Teile vormerken, mit allen zusammen Probe fahren und unter „Geplant“ den Gesamtpreis sehen (Wunsch von Kjell). Ohne Grafikkarte getestet.
 
@@ -319,6 +321,18 @@ Noch nicht gebaut und noch nicht in Etappen eingeplant.
 2. Zählt eine Fahrtrichtung oder Hin- und Rückweg?
 3. Wie lang soll ein Tag sein?
 4. Ist das Nachtrennen illegal (Einsatz) oder ein Preisrennen?
+
+## Straßen: Belag und Breite (Kjell, 27.12.2026, umgesetzt in Version 40)
+
+Frage von Kjell war, ob Google Earth als Quelle taugt. Antwort: nein, die Regeln von Google verbieten das Herausziehen und die Nutzung offline, und es sind nur Bilder. Dafür nutzt der Stadtbau jetzt zwei Angaben aus OpenStreetMap, die bisher liegen blieben.
+
+- **Belag (`surface`):** Kopfsteinpflaster und glattes Betonpflaster haben ein eigenes Aussehen, alles andere bleibt Asphalt. Auf Kopfsteinpflaster gibt es keine aufgemalten Linien. An Kreuzungen gewinnt die größere Straße.
+- **Breite (`width`):** gemessene Breite, wo sie eingetragen ist. Sie gilt bis 400 m weiter für Abschnitte derselben Straße mit gleicher Spurzahl. Alle übrigen Straßen bleiben nach Typ und Spurzahl geschätzt, das sind immer noch die meisten. Untergrenze 5 m (Einbahnstraße 3,5 m), damit Bus und Gegenverkehr durchpassen.
+- **Wirkung von Kopfsteinpflaster (Vorschläge):** Es rumpelt (Bild, Ton, Aufbau). Über 30 km/h sinkt der Komfort, bei 50 km/h um 2,4 % je Sekunde, bei hartem Fahrwerk mehr. Bei Nässe 20 % weniger Haftung als auf nassem Asphalt, trocken wie Asphalt.
+- **Buslinien:** kaum betroffen, höchstens 230 m auf der 61.
+- **KI:** Die KI-Gegner merken vom Belag nichts.
+
+Test `--test-belag`. Noch offen: Gehwege nach OSM, Abbiegepfeile, Schotterwege, Luftbilder vom Land Sachsen für einzelne Kreuzungen (Lizenz vorher klären).
 
 ## Nitro zum Einsammeln (Kjell, 22.12.2026, umgesetzt in Version 36)
 

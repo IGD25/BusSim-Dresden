@@ -7,7 +7,7 @@ Ergebnis:
 
 Koordinaten: x = Ost, z = Süd (Godot: -z = Norden), Ursprung Altmarkt.
 """
-import json, math, time, random, collections, sys, os
+import heapq, json, math, time, random, collections, sys, os
 import numpy as np
 import osmium
 import mapbox_earcut as earcut
@@ -54,6 +54,13 @@ TYPES = ["service", "residential", "living_street", "unclassified", "tertiary", 
 TIDX = {t: i for i, t in enumerate(TYPES)}
 HALF_W = [2.2, 3.5, 3.0, 3.8, 4.5, 3.5, 5.5, 3.5, 6.5, 4.0, 7.5, 4.0, 9.0, 4.5, 3.5]
 SIDEWALK = [0.0, 2.2, 1.5, 2.2, 3.0, 2.0, 3.2, 2.0, 3.5, 2.0, 3.0, 1.5, 0.0, 0.0, 2.0]
+
+
+# Fahrbahnbelag aus dem OSM-Tag "surface": 0 Asphalt und alles Übrige, 1 Kopfsteinpflaster, 2 glattes Betonpflaster.
+# Der Wert steht in UV2.y der Fahrbahn (ground.gdshader) und in city.json (Straße, Bits 1 und 2 der Flags).
+BELAG = {"sett": 1, "cobblestone": 1, "cobblestone:flattened": 1, "unhewn_cobblestone": 1, "pebblestone": 1,
+         "paving_stones": 2}
+BREITE_WEIT = 400.0   # so viele Meter weit gilt eine gemessene Breite auch für Abschnitte derselben Straße ohne Angabe
 
 
 def P(lon, lat):
@@ -191,7 +198,8 @@ class H(osmium.SimpleHandler):
             lanes = int(num(t.get("lanes"), 0) or 0)
             roads.append({"t": TIDX[hw], "ow": ow, "pts": pts, "ids": ids, "lanes": lanes,
                           "bridge": t.get("bridge") not in (None, "no"), "tunnel": tunnel,
-                          "name": t.get("name", ""), "tram": False})
+                          "name": t.get("name", ""), "tram": False,
+                          "width": num(t.get("width")), "belag": BELAG.get(t.get("surface", "").split(";")[0].strip(), 0)})
             for k, nid in enumerate(ids):
                 node_ways[nid].append((len(roads) - 1, k))
         elif hw in ("footway", "pedestrian", "path", "cycleway", "steps", "bridleway") and t.get("area") != "yes":
@@ -273,6 +281,38 @@ print("OSM gelesen: %.0f s  roads %d foot %d tram %d rail %d water %d trees %d l
 
 # ---------------------------------------------------------------------------- Straßen
 
+def breiten_uebertragen():
+    """Gemessene Breiten (OSM "width") auf angrenzende Abschnitte derselben Straße ohne Angabe übertragen."""
+    laenge = [LineString(r["pts"]).length for r in roads]
+    quelle = {i: (0.0, r["width"]) for i, r in enumerate(roads) if r["width"] and 2.0 <= r["width"] <= 30.0}
+    gemessen = set(quelle)
+    heap = [(0.0, i) for i in quelle]
+    heapq.heapify(heap)
+    while heap:
+        d, i = heapq.heappop(heap)
+        if d > quelle[i][0]:
+            continue
+        a = roads[i]
+        if not a["name"]:
+            continue
+        for nid in (a["ids"][0], a["ids"][-1]):
+            for j, _ in node_ways[nid]:
+                b = roads[j]
+                if j in gemessen or b["name"] != a["name"] or b["t"] != a["t"] or b["ow"] != a["ow"] or b["lanes"] != a["lanes"]:
+                    continue
+                e = d + laenge[j]
+                if e <= BREITE_WEIT and e < quelle.get(j, (1e9, 0))[0]:
+                    quelle[j] = (e, quelle[i][1])
+                    heapq.heappush(heap, (e, j))
+    for i, (_, w) in quelle.items():
+        roads[i]["w"] = w
+    km = sum(laenge) / 1000.0
+    print("Breite: gemessen %.0f km, übertragen %.0f km, geschätzt %.0f km" % (
+        sum(laenge[i] for i in gemessen) / 1000.0, sum(laenge[i] for i in quelle if i not in gemessen) / 1000.0,
+        km - sum(laenge[i] for i in quelle) / 1000.0))
+
+
+breiten_uebertragen()
 for r in roads:
     base = HALF_W[r["t"]]
     if r["lanes"] > 0:
@@ -280,6 +320,10 @@ for r in roads:
             base = max(base * 0.7, r["lanes"] * 1.7 + 0.3)
         else:
             base = max(base * 0.8, r["lanes"] * 1.65 + 0.3)
+    if r.get("w"):
+        # Echte Breite. Untergrenze: ein Bus passt durch, und zwei Autos kommen aneinander vorbei
+        unten = 1.5 if r["t"] == 0 else (1.75 if r["ow"] else 2.5)
+        base = max(r["w"] * 0.5, unten, r["lanes"] * 1.3)
     r["hw"] = round(min(base, 12.0), 2)
 
 # Straßenbahn auf der Straße: Straßen etwas breiter, wenn Gleise darin liegen
@@ -603,15 +647,42 @@ def _cell_pieces(pg):
     return out
 
 
-def add_area(layer, geom, y, uv2=(0.0, 0.0), col=(1, 1, 1, 1)):
+def add_area(layer, geom, y, uv2=(0.0, 0.0), col=(1, 1, 1, 1), klein=0.5):
     for pg in polys_of(geom):
-        if pg.area < 0.5:
+        if pg.area < klein:
             continue
         for pc in _cell_pieces(pg):
             if pc.area < 0.01:
                 continue
             v, t = triangulate(pc)
             layer.add_flat(v, t, y, uv2, col)
+
+
+def belag_teile(fahrbahn, cb):
+    """Fahrbahn einer Kachel nach Belag teilen: {0: Asphalt, 1: Kopfstein, 2: Betonpflaster}. An Kreuzungen gewinnt die
+    größere Straße, bei gleichem Rang der Asphalt. Erst gerade abgeschnittene Enden, dann die runden Kreuzungsecken."""
+    if fahrbahn is None or fahrbahn.is_empty:
+        return {}
+    idx = [i for i in BELAG_TREE.query(cb) if BELAG_POLY[i].intersects(cb)]
+    if not any(ground_roads[i]["belag"] for i in idx):
+        return {0: fahrbahn}
+    gruppen = collections.defaultdict(list)
+    for i in idx:
+        gruppen[-ground_roads[i]["t"], {0: 0, 2: 1, 1: 2}[ground_roads[i]["belag"]]].append(i)
+    teile = {0: [], 1: [], 2: []}
+    rest = fahrbahn
+    for ende in ("flat", "round"):
+        for key in sorted(gruppen):
+            b = ground_roads[gruppen[key][0]]["belag"]
+            g = unary_union([road_poly(ground_roads[i], cap=ende) for i in gruppen[key]])
+            teile[b].append(rest.intersection(g))
+            rest = rest.difference(g)
+            if rest.is_empty:
+                break
+        if rest.is_empty:
+            break
+    teile[0].append(rest)
+    return {b: unary_union([p for g in l for p in polys_of(g)]) for b, l in teile.items() if l}
 
 
 def ring_walls(layer, ring_coords, y0, y1, outward_left, uv2=(0.0, 0.0), col=(1, 1, 1, 1), uv_mode="height"):
@@ -1114,6 +1185,9 @@ def clip_to(geom, cb):
 
 t3 = time.time()
 all_used = unary_union([used, forest_poly, green_poly])
+BELAG_POLY = [road_poly(r) for r in ground_roads]
+BELAG_TREE = STRtree(BELAG_POLY)
+belag_m2 = collections.Counter()
 roads_buf1 = roads_poly_all.buffer(1.0, quad_segs=2)
 T_AREA = 0.0
 T_EDGE = 0.0
@@ -1124,7 +1198,9 @@ for k in chunks:
     add_area(G["base"], cb.difference(clip_to(all_used, cb)), Y_BASE)
     add_area(G["green"], clip_to(green_poly, cb), Y_GREEN, (0.0, 0.0))
     add_area(G["green"], clip_to(forest_poly, cb), Y_GREEN, (1.0, 0.0))
-    add_area(G["roads"], clip_to(roads_on_land, cb), Y_ROAD, (0.0, 0.0))
+    for b, teil in belag_teile(clip_to(roads_on_land, cb), cb).items():
+        add_area(G["roads"], teil, Y_ROAD, (0.0, float(b)), klein=0.01)   # auch Splitter, sonst entstehen Löcher
+        belag_m2[b] += teil.area
     add_area(G["roads"], clip_to(parking_poly, cb), Y_PARK, (1.0, 0.0))
     add_area(G["pave"], clip_to(pave_poly, cb), Y_PAVE, (0.0, 0.0))
     add_area(G["ballast"], clip_to(railbed_poly, cb), Y_PARK, (0.0, 0.0))
@@ -1153,6 +1229,8 @@ for k in chunks:
                 for fl in lines_of(free):
                     ring_walls(G["col"], fl.coords, 0.0, 3.0, outward_left=False)
     T_EDGE += time.time() - tt_a
+print("Belag: Asphalt %.0f, Kopfstein %.0f, Betonpflaster %.0f m², Fahrbahn gesamt %.0f m²" % (
+    belag_m2[0], belag_m2[1], belag_m2[2], roads_on_land.intersection(unary_union([box(i * CHUNK, j * CHUNK, (i + 1) * CHUNK, (j + 1) * CHUNK) for i, j in chunks])).area))
 print("Bodenschichten: %.0f s (Flächen %.0f s, Kanten %.0f s)" % (time.time() - t3, T_AREA, T_EDGE))
 
 # ---------------------------------------------------------------------------- Markierungen
@@ -1161,7 +1239,7 @@ t4 = time.time()
 mark_tree_items = []
 for r in drive:
     t = r["t"]
-    if t in (0, 1, 2, 14) or r["hw"] < 3.0:
+    if t in (0, 1, 2, 14) or r["hw"] < 2.75 or r["belag"] == 1:   # auf Kopfstein keine Linien
         continue
     ls = r["ls"]
     hw = r["hw"]
@@ -1311,7 +1389,7 @@ for r in bridge_roads:
         continue
     L = bridge_layers[k]
     # Fahrbahn der Brücke (auf Deckhöhe), Brüstungen, Seitenflächen, Unterseite
-    add_area(L, road_poly(r, 1.4, cap="flat"), Y_ROAD + 0.02, (0.0, 0.0))
+    add_area(L, road_poly(r, 1.4, cap="flat"), Y_ROAD + 0.02, (0.0, float(r["belag"])))
     for sgn in (1, -1):
         for piece in lines_of(ls.offset_curve(sgn * hw)):
             c = list(piece.coords)
@@ -1594,7 +1672,7 @@ for r in roads:
     flat = []
     for x, z in r["pts"]:
         flat.extend([round(x, 1), round(z, 1)])
-    flags = (1 if r["bridge"] else 0)
+    flags = (1 if r["bridge"] else 0) | r["belag"] << 1
     road_out.append([r["t"], r["ow"], flat, r["ids"], r["hw"], flags, name_idx[nm]])
 
 out = {

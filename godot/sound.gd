@@ -26,6 +26,8 @@ var rpm := 0.0
 var load_k := 0.0
 var noise_lp := 0.0
 var rain_lp := 0.0
+var stein_lp := 0.0
+var stein_ph := 0.0
 var volume := 0.8
 var rng := RandomNumberGenerator.new()
 
@@ -221,6 +223,7 @@ func update(dt: float, bus) -> void:
 	var base_f: float = 32.0 + rpm * 70.0
 	var vol: float = (0.32 + 0.25 * load_k) if playing else 0.0
 	var wind: float = clampf(spd / 40.0, 0.0, 1.0) * 0.35 if playing else 0.0
+	var stein: float = bus.rumpeln * 0.3 if playing else 0.0
 	for i in range(frames):
 		phase = fmod(phase + base_f / RATE, 1.0)
 		phase2 = fmod(phase2 + base_f * 0.5 / RATE, 1.0)
@@ -231,6 +234,12 @@ func update(dt: float, bus) -> void:
 		noise_lp = lerpf(noise_lp, rng.randf_range(-1.0, 1.0), 0.08 + 0.2 * wind)
 		rain_lp = lerpf(rain_lp, rng.randf_range(-1.0, 1.0), 0.6)
 		var v: float = s * pulse * vol * 0.5 + noise_lp * (wind + 0.05 * load_k) + rain_lp * wet * 0.07
+		if stein > 0.001:
+			# Kopfsteinpflaster: Schläge im Takt der Steine (alle 16 cm)
+			stein_ph = fmod(stein_ph + spd / 0.16 / RATE, 1.0)
+			stein_lp = lerpf(stein_lp, rng.randf_range(-1.0, 1.0), 0.22)
+			var schlag: float = sin(PI * stein_ph)
+			v += (stein_lp * (0.3 + 0.9 * schlag * schlag) + (schlag - 0.64) * 0.25) * stein
 		if boost_k > 0.01:
 			# Nitro: helles Zischen (Rauschen ohne tiefe Anteile)
 			var nz: float = rng.randf_range(-1.0, 1.0)

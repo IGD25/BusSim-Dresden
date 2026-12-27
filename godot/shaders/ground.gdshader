@@ -1,6 +1,6 @@
 shader_type spatial;
 // Bodenflächen. UV = Weltkoordinaten (x, z) in Metern.
-// kind: 0 Asphalt (UV2.x: 0 Straße, 1 Parkplatz), 1 Gehweg/Platz, 2 Grün (UV2.x: 0 Rasen, 1 Wald),
+// kind: 0 Fahrbahn (UV2.x: 0 Straße, 1 Parkplatz; UV2.y: 0 Asphalt, 1 Kopfsteinpflaster, 2 Betonpflaster), 1 Gehweg/Platz, 2 Grün (UV2.x: 0 Rasen, 1 Wald),
 // 3 Boden (Rasen/Erde gemischt), 4 Bordstein/Kante, 5 Markierung, 6 Gleisbett, 7 Schiene, 8 Brücke/Ufer (Sandstein)
 
 uniform int kind = 0;
@@ -62,6 +62,35 @@ void fragment() {
 			alb *= 1.15;
 		}
 		rough = 0.83 - 0.13 * patch + 0.16 * grain;
+		if (UV2.y > 1.5) {
+			// Betonpflaster: 20 x 10 cm im Verband, heller als Asphalt
+			vec2 q = p / vec2(0.20, 0.10);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 f = abs(fract(q) - 0.5);
+			float nah = 1.0 - smoothstep(0.02, 0.09, px);
+			float fuge = smoothstep(0.43, 0.5, max(f.x, f.y)) * nah;
+			alb = vec3(0.245, 0.235, 0.225) * (0.85 + 0.3 * n) * (1.0 + 0.22 * (hash12(floor(q)) - 0.5) * nah);
+			alb *= 1.0 - 0.45 * fuge;
+			rough = 0.86;
+		} else if (UV2.y > 0.5) {
+			// Kopfsteinpflaster: Granitsteine in Reihen, leicht unregelmäßig, dunkle Fugen, runde Kuppen
+			vec2 g = p + (vec2(vnoise(p * 2.3), vnoise(p * 2.3 + 31.0)) - 0.5) * 0.10;
+			vec2 q = g / vec2(0.21, 0.16);
+			q.x += hash12(vec2(floor(q.y), 3.0));
+			vec2 id = floor(q);
+			vec2 f = fract(q) - 0.5;
+			float nah = 1.0 - smoothstep(0.03, 0.13, px);
+			float rand = max(abs(f.x) * 1.05, abs(f.y));
+			float fuge = smoothstep(0.36, 0.49, rand) * nah;
+			float ton = hash12(id + 5.0);
+			vec3 stein = mix(vec3(0.20, 0.205, 0.215), vec3(0.31, 0.29, 0.265), ton);
+			stein = mix(vec3(0.25, 0.245, 0.24), stein, max(nah, 0.25));
+			alb = stein * (0.8 + 0.4 * n) * (1.0 - 0.26 * (1.0 - nah));
+			alb *= 1.0 - 0.72 * fuge;
+			rough = mix(0.72, 0.95, fuge);
+			vec3 kuppe = mat3(VIEW_MATRIX) * vec3(f.x, 0.0, f.y);
+			NORMAL = normalize(NORMAL + kuppe * (0.75 * nah * smoothstep(0.12, 0.5, rand)));
+		}
 	} else if (k == 1) {
 		// Versetzt verlegte Gehwegplatten mit schmalen Fugen
 		float n = fbm(p * 0.12);

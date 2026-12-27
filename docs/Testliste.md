@@ -1,8 +1,17 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 23.12.2026 · Version 39 für Windows x64.
+Stand 27.12.2026 · Version 40 für Windows x64.
 
 Bisher lief das Spiel nur ohne echte Grafikkarte (Software-Rendering, 1 bis 3 FPS) und das Netz nur mit Test-Bots auf einem Rechner. Was am echten PC und mit echten Mitspielern passiert, zeigt erst dieser Test.
+
+## Neu in Version 40: Straßen
+
+- [ ] Königsbrücker Straße oder Augsburger Straße: Kopfsteinpflaster ist zu sehen. Sieht es nah und aus der Ferne gut aus, flimmert es beim Fahren? ____
+- [ ] Mit 50 km/h darüber: Es rumpelt und klappert, der Komfort sinkt. Mit 25 km/h bleibt er stehen. Zu stark oder zu schwach? ____
+- [ ] Bei Regen auf Kopfsteinpflaster eine Kurve fahren: Es rutscht deutlich mehr als auf Asphalt.
+- [ ] Bekannte Straßen vergleichen: Stimmt die Breite ungefähr? Wo nicht: ____
+- [ ] Kommen Bus und Gegenverkehr in schmalen Straßen aneinander vorbei? Wo nicht: ____
+- [ ] Übergänge zwischen Asphalt und Pflaster: Gibt es Löcher oder Flackern im Boden? Wo: ____
 
 ## Neu in Version 38: Baukasten
 

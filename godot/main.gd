@@ -28,6 +28,7 @@ const GarageScript = preload("res://garage.gd")
 const FuelScript = preload("res://fuel.gd")
 const WerkstattScript = preload("res://werkstatt.gd")
 const MenuScript = preload("res://hauptmenue.gd")
+const Belag = preload("res://belag.gd")
 const JobsScript = preload("res://jobs.gd")
 
 const MAX_LIFE := 100.0
@@ -72,6 +73,8 @@ const COMFORT_LAT := 3.0        # m/s² Querbeschleunigung, ab der es unangenehm
 const PERFECT_COMFORT := 90.0   # % Komfort im Schnitt für eine perfekte Linie (Etappe 41)
 const COMFORT_HIT := 20.0       # je Unfall
 const COMFORT_DRIFT := 25.0     # je Sekunde Drift
+const COBBLE_KMH := 30.0         # Kopfsteinpflaster: bis hierhin angenehm
+const COMFORT_COBBLE := 0.12     # darüber je km/h und Sekunde (50 km/h: 2,4 % je Sekunde, Vorschlag)
 const COMFORT_BACK := 1.5       # je Sekunde ruhiger Fahrt zurück
 var comfort := 100.0
 var comfort_v := 0.0
@@ -197,6 +200,7 @@ var set_cars: HSlider
 var set_peds: HSlider
 var set_back_to := 0
 var garage_panel: Control      # werkstatt.gd: Fahrzeuge und Umbau
+var belag := Belag.new()       # Kopfsteinpflaster unter dem Fahrzeug
 var garage                     # garage.gd: Besitz, Aufbauten, Preise
 var fuel                       # fuel.gd: Tank, Verbrauch, Tankstellen
 var seats_n := 60              # Plätze des aktuellen Fahrzeugs
@@ -345,6 +349,7 @@ func _ready() -> void:
 	traffic = TrafficScript.new()
 	add_child(traffic)
 	traffic.build(city.data["roads"], CityScript.HALF_W)
+	belag.setup(city.data["roads"])
 	if not lite:
 		if city.data.has("trams"):
 			traffic.build_trams(city.data["trams"])
@@ -605,6 +610,8 @@ func _parse_args() -> void:
 			fm_test = "sweet_start"
 		elif s == "--test-baukasten":
 			fm_test = "build_start"
+		elif s == "--test-belag":
+			fm_test = "belag_start"
 		elif s == "--test-werkstatt":
 			fm_test = "shop_start"
 		elif s == "--test-nitro-flaschen":
@@ -1061,6 +1068,7 @@ func _tutorial_text() -> String:
 		+ "LAN: Fahrt ihr dieselbe Linie mit 300 m bis 2,5 km Abstand, gibt es an jedem Halt +%d € Takt-Bonus. Z schleppt einen Mitspieler mit kaputtem Motor ab (+%d €).\n" % [int(ECON.TAKT_BONUS), int(ECON.TOW_PAY)]
 		+ "O: Auftrag vom BSZ Elektrotechnik (Strehlener Platz): Schüler abholen und wegbringen, mit Zeitvorgabe. O noch einmal bricht ab.\n"
 		+ "Extra-Turbo: Nitro genau bei 18 bis 22 km/h zünden (gelbe Marke im Tacho): 3 Sekunden doppelte Kraft, der Tank verbraucht so lange nichts.\n"
+		+ "Kopfsteinpflaster rumpelt: über 30 km/h sinkt der Komfort, und bei Regen rutscht es dort stärker.\n"
 		+ "Leertaste: Handbremse (stärker als S, bricht Nitro ab). Bei Tempo mit Lenkeinschlag: Driften, das Heck bricht aus.\n"
 		+ "F: tanken oder laden (im Ring an der Säule, im Stand)\n"
 		+ "L: Buslinie wählen   T: Werkstatt (nur im Stand)   M: große Karte   C: Kamera wechseln   H: Hupe\n"
@@ -2636,6 +2644,7 @@ func _update_remote_displays() -> void:
 
 func _process(dt: float) -> void:
 	bus.wet = gfx.wetness
+	bus.belag = belag.at(bus.global_position)
 	run_t += dt
 	if state == ST_ROUND or state == ST_PAUSE or state == ST_SHOP:
 		if state == ST_ROUND:
@@ -2862,6 +2871,7 @@ func _look_orbit(off: Vector3) -> Vector3:
 ## Leichtes Zittern der Kamera bei Nitro, kräftiger Ruck beim Zünden
 func _cam_shake(dt: float, kmh: float, k: float) -> void:
 	var amp: float = deg_to_rad(0.35) * nitro_fx * clampf(kmh / 100.0, 0.3, 1.0) + deg_to_rad(1.3) * nitro_kick * nitro_kick
+	amp += deg_to_rad(0.09) * bus.rumpeln
 	amp *= k
 	if amp < 0.0001:
 		return
@@ -3057,6 +3067,8 @@ func _update_comfort(dt: float) -> void:
 		pen += (lat - COMFORT_LAT) * 8.0 * dt
 	if bus.drifting:
 		pen += COMFORT_DRIFT * dt
+	if bus.belag == Belag.KOPFSTEIN:
+		pen += maxf(0.0, absf(bus.speed) * 3.6 - COBBLE_KMH) * COMFORT_COBBLE * dt
 	pen *= float(bus.fx["rough"])   # Etappe 35: Sportteile machen die Fahrt unruhiger
 	if bus.impacts != comfort_imp:
 		pen += COMFORT_HIT * float(bus.impacts - comfort_imp)
@@ -3309,6 +3321,11 @@ func _physics_process(dt: float) -> void:
 		fm_test = ""
 		var btest := preload("res://test_baukasten.gd").new()
 		_finish_game(btest.run(self))
+		return
+	if fm_test == "belag_start":
+		fm_test = ""
+		var gtest := preload("res://test_belag.gd").new()
+		_finish_game(gtest.run(self))
 		return
 	if fm_test == "shop_start":
 		fm_test = ""
