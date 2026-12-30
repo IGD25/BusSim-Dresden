@@ -139,6 +139,8 @@ static func fresh(default_name: String) -> Dictionary:
 		"vehicle": 0,
 		"tuning": Tuning.fresh(),     # Etappe 31: eingebaute Stufe je Teil
 		"parts": [],                  # gekaufte Teile "motor:2"
+		"donors": [],                 # in der Werkstatt abgegebene Fahrzeuge
+		"salvage": [],                # ausgebaute Teile, ohne Kaufpreis
 		# Baukasten (Etappen 37 bis 41), siehe garage.gd. Schlüssel der Tabellen ist die Modellnummer
 		"models": [0],                # Modelle im Besitz
 		"builds": {}, "names": {},    # Aufbau und eigener Name je Modell

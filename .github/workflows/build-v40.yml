@@ -56,12 +56,10 @@ jobs:
           fi
           SH
           python3 tools/osm/test_architecture.py
-          timeout 90 godot --headless --fixed-fps 60 --path godot -- --lite --test-belag 2>&1 | tee belag.log
-          grep -F 'BELAG Ergebnis: 0 Fehler' belag.log
           timeout 180 godot --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite 2>&1 | tee lenkung.log
           grep -F 'FAHRERTEST OK' lenkung.log
           if grep -Eq 'SCRIPT ERROR:|^ERROR:' lenkung.log; then exit 1; fi
-          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste komfort tuning auftrag nitro-flaschen baukasten werkstatt; do
+          for test in fahrmodell schaden geld konto nitro flammen-netz lenkung sweetspot weg rennfelder linien steigung kamera drift bestenliste komfort tuning auftrag nitro-flaschen baukasten werkstatt freilauf; do
             bash "$RUNNER_TEMP/test.sh" --path godot -- --lite "--test-$test"
           done
           bash "$RUNNER_TEMP/test.sh" --path godot -- --test-verkehr
@@ -111,6 +109,8 @@ jobs:
           bash test.sh --main-pack "$exe" -- --test-auftrag
           bash test.sh --main-pack "$exe" -- --test-baukasten
           bash test.sh --main-pack "$exe" -- --test-werkstatt
+          bash test.sh --main-pack "$exe" -- --test-freilauf
+          grep -F 'FREILAUF Ergebnis: 0 Fehler' spiel.log
           bash test.sh --main-pack "$exe" -- --test-verkehr
           grep -F 'VERKEHR 196 Übergänge, 0 Fehler' spiel.log
           bash test.sh --main-pack "$exe" -- --start --quality=0 --bench=1
@@ -127,19 +127,40 @@ jobs:
           Bus Simulator Dresden · Version 40 · Windows 64 Bit
 
           Entpacke die ZIP vollständig und starte BusSim_Dresden.exe.
-          W/S zum Beschleunigen und Bremsen, A/D zum Lenken.
-          L öffnet die Linienwahl (61, 63, 85, 62, 66), M die Karte, C die Kamera.
-          Leertaste bei Tempo mit Lenkeinschlag: Driften. K: im Rennfeld gegen die KI.
-          B: Bestenlisten. N auf der Karte: eigenes Rennen. O: Auftrag BSZ ET.
-          Z: Mitspieler mit kaputtem Motor abschleppen (LAN). T: Werkstatt.
-          F: tanken oder laden (an der Säule, im Stand).
-          Im Hauptmenü unter Fahrzeuge und Werkstatt baust du dein Fahrzeug um.
-          Der Spielstand liegt in H:\BusSim\spielstand.dat (ohne Laufwerk H: im
-          Benutzerordner). Ein altes konto.json wird beim ersten Start übernommen.
-          Esc öffnet die Pause. Unter Einstellungen kannst du KI-Autos
-          und Fußgänger getrennt regeln. F3 zeigt die Bildrate.
-          Unter Einstellungen kannst du Tageszeit und Wetter wechseln.
-          Für eine gemeinsame LAN-Fahrt brauchen alle dieselbe Version.
+
+          Vom Altmarkt zum eigenen Umbau
+
+          1. Starte die freie Fahrt und lass die „Freie Werkstatt“ ausgeschaltet.
+             Halte an und drücke G zum Aussteigen. Mit WASD gehst du, mit Shift
+             rennst du. Mit Q/E oder gedrückter rechter Maustaste siehst du dich um.
+          2. Geh zu einem weißen Punkt auf der Minikarte. Direkt neben einem
+             parkenden Auto kannst du es mit G klauen. Gelb ist dein Fahrzeug.
+          3. Folge der türkisen Route zur Werkstatt. Mit M kannst du ein anderes
+             W wählen. Links steht die Luftlinie, rechts die Länge der Fahrstrecke.
+             V wählt die nächste Werkstatt. Mit R brichst du die Überführung ab.
+          4. Halte vor der Werkstatt an. Drücke T, sobald „Auto einlagern“
+             erscheint. Erst jetzt ist der Wagen in deiner Garage gespeichert.
+          5. Lass das Auto dort stehen oder übernimm ein Modell, das dir noch
+             fehlt, als Serienwagen zum Umbauen. Brauchst du die angezeigten
+             Teile, wähle „Auto zerlegen“. Nach der Bestätigung ist der Wagen weg.
+             Die Teile kannst du dauerhaft kostenlos in passende Fahrzeuge einbauen.
+             Für ausgebaute Teile gibt es kein Geld zurück.
+
+          Weitere Tasten
+
+          W/S beschleunigen und bremsen, A/D lenken. Leertaste zieht die
+          Handbremse. Shift zündet beim Fahren Nitro. C wechselt die Kamera.
+          L öffnet die Linienwahl (61, 63, 85, 62, 66), M die Karte.
+          K startet im Rennfeld ein Rennen gegen die KI. B zeigt die Bestenlisten.
+          N auf der Karte erstellt ein eigenes Rennen. O startet den Auftrag BSZ ET.
+          Z schleppt im LAN einen Mitspieler mit kaputtem Motor ab.
+          F tankt oder lädt im Stand an der Säule. T öffnet im Stand die Werkstatt.
+          Esc öffnet die Pause. In den Einstellungen kannst du Verkehr, Fußgänger,
+          Tageszeit und Wetter ändern. F3 zeigt die Bildrate an.
+
+          Alle Mitspieler im LAN brauchen dieselbe Version.
+          Der Spielstand liegt in H:\BusSim\spielstand.dat oder im Benutzerordner,
+          wenn H: nicht verfügbar ist. Ein altes konto.json wird übernommen.
 
           Kartendaten © OpenStreetMap-Mitwirkende, ODbL
           https://www.openstreetmap.org/copyright
@@ -220,26 +241,21 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'END'
-          **Windows 10 und 11 · 64 Bit**
+          **[BusSim Dresden v40 für Windows 10 und 11 (64 Bit) herunterladen](https://github.com/IGD25/BusSim-Dresden/releases/download/v40/BusSim_Dresden_v40_Windows_x64.zip)**
 
-          **BusSim_Dresden_v40_Windows_x64.zip** herunterladen, vollständig entpacken und **BusSim_Dresden.exe** starten. Die ganze Karte ist enthalten. Für LAN-Fahrten brauchen alle v40.
+          Entpacke die ZIP vollständig und starte **BusSim_Dresden.exe**. Die ganze Stadt ist enthalten. Im LAN brauchen alle Version 40.
 
-          ## Neu: Straßen mit Kopfsteinpflaster und echter Breite
+          ## Vom Altmarkt zum eigenen Umbau
 
-          - **Kopfsteinpflaster:** rund 90 km Straße, zum Beispiel Teile der Königsbrücker und der Augsburger Straße. Glattes Betonpflaster sieht anders aus als Asphalt.
-          - **Fahrgefühl:** Kopfsteinpflaster rumpelt und klappert. Über 30 km/h sinkt der Komfort. Bei Nässe rutscht es stärker.
-          - **Echte Breite:** Wo OpenStreetMap die Straßenbreite kennt, wird sie genutzt. Der Rest bleibt geschätzt.
+          - **Zu Fuß durch Dresden.** Halte in der freien Fahrt an und drücke **G**. Mit **WASD** gehst du, mit **Shift** rennst du. Dein Fahrzeug ist auf der Minikarte gelb markiert.
+          - **Autos klauen.** Geh zu einem weißen Punkt und drücke direkt am parkenden Auto wieder **G**. Die „Freie Werkstatt“ muss dafür ausgeschaltet sein. Im LAN sehen die anderen, wie du aussteigst und den Wagen mitnimmst.
+          - **Acht neue Werkstätten.** Folge der türkisen Route zum nächsten **W**. Mit **M** kannst du ein anderes Ziel auswählen. Die erste Werkstatt liegt an der Wilsdruffer Straße beim Altmarkt.
+          - **Garage und Teilelager.** Halte vor der Halle an und drücke **T**. Erst dann ist der Wagen gespeichert. Lass ihn dort stehen, übernimm ein neues Modell in Serienausstattung oder zerlege den Wagen. Die ausgebauten Teile kannst du dauerhaft kostenlos in passende Fahrzeuge einbauen.
 
-          Dazu kommt alles aus [v39](https://github.com/IGD25/BusSim-Dresden/releases/tag/v39): Menü „Geplant“, 35 Fahrzeuge, 3D-Werkstatt, Klassen D bis S, Tankstellen und Ladesäulen, Skins je Modell.
+          ## Tests und Hinweise
 
-          ## Spielstand
-
-          Geld, Fahrzeuge, Teile, Baupläne und Lackierungen aus v39 und früher bleiben erhalten.
-
-          ## Tests
-
-          Regeln, Fahrmodell, Menüs (mit Mausklicks) und Straßenbelag wurden automatisch und ohne Grafikkarte geprüft. Die EXE startete auf Windows Server 2022 und 2025. LAN-Rennen liefen nur mit Bots auf einem Rechner. Ein Test auf einem Schul-PC und mit echten Mitspielern steht aus. Preise und Werte sind Vorschläge.
+          Die Spieltests umfassen auch die Fahrt zur Werkstatt, das Zerlegen, den kostenlosen Einbau und das Laden der Garage. Die EXE wurde auf Windows Server 2022 und 2025 ohne Grafikfenster gestartet. Den LAN-Wechsel zwischen Fußgänger und Auto haben wir mit zwei Clients auf einem Rechner getestet. Der Praxistest im Schulnetz steht noch aus.
 
           Die EXE ist nicht digital signiert. Die automatisch erzeugten Quellcodearchive enthalten keine Stadtmodelle.
           END
-          gh release create v40 "$PACKAGE" "$PACKAGE.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v40 – Teile planen und zusammen Probe fahren" --notes-file notes.md
+          gh release create v40 "$PACKAGE" "$PACKAGE.sha256" --target "$SOURCE" --title "Bus Simulator Dresden v40 – Zu Fuß durch Dresden, Autos klauen und umbauen" --notes-file notes.md

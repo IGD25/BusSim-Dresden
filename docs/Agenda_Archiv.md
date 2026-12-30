@@ -336,6 +336,18 @@ Frage von Kjell war, ob Google Earth als Quelle taugt. Antwort: nein, die Regeln
 
 Test `--test-belag`. Noch offen: Gehwege nach OSM, Abbiegepfeile, Schotterwege, Luftbilder vom Land Sachsen für einzelne Kreuzungen (Lizenz vorher klären).
 
+## Map, Aussteigen und Fahrzeugumbau
+
+Umgesetzt in Version 40 auf der bestehenden Dresden-Karte.
+
+- **Stadt und Orientierung.** Altstadtpflaster, Parkflächen und parkende Wagen sind überarbeitet. Acht fiktive Werkstatthallen stehen an echten Dresdner Straßen. Die erste liegt an der Wilsdruffer Straße beim Altmarkt. Auf der Karte mit M ein türkises W auswählen oder mit V die nächste Werkstatt suchen. Die Liste zeigt die Luftlinie, die Route folgt dem Straßennetz.
+- **Zu Fuß.** Im Stand mit G aussteigen, mit WASD gehen, mit Shift rennen. Die Minikarte zeigt dein Fahrzeug gelb und parkende Wagen weiß. Direkt am Fahrzeug mit G einsteigen. Autos klauen geht in freier Fahrt bei ausgeschalteter „Freier Werkstatt“. Im LAN sehen andere Spieler die Person und den geleerten Parkplatz.
+- **Überführung.** Nach dem Klauen führt die Route automatisch zur nächsten Werkstatt. Vor der Halle anhalten und T drücken. Erst dann speichert die Garage den Wagen. Mit R kannst du vorher abbrechen und zu deinem bisherigen Fahrzeug zurückkehren.
+- **Garage.** Autos können eingelagert bleiben. Ein Modell, das dir noch fehlt, kannst du in Serienausstattung übernehmen und umbauen. Beim Zerlegen verschwindet das Auto nach Bestätigung. Die Vorschau zeigt vorher die tatsächlich verbauten, kostenpflichtigen Teile.
+- **Teilelager.** Jedes ausgebaute Teil lässt sich dauerhaft kostenlos in passende Fahrzeuge einbauen. Doppelte Teile bringen kein Geld. So kannst du einen Umbau mit Teilen aus mehreren Fahrzeugen finanzieren.
+
+Mit Godot 4.6.2 unter macOS geprüft, einschließlich grafischer Ansicht, Überführung, Teileeinbau, Speichern und Laden. Zwei lokale LAN-Clients haben den Fahrzeugwechsel geprüft. Ein Test direkt unter Windows und eine Fahrt auf mehreren Rechnern stehen aus.
+
 ## Nitro zum Einsammeln (Kjell, 22.12.2026, umgesetzt in Version 36)
 
 Nitro füllt sich nicht mehr von selbst auf. Blaue Flaschen liegen auf der Straße und werden eingesammelt. **Jeder startet mit einem Drittel** Tank, beim Spielstart und bei jedem Rennstart. Der Tank wird nicht gespeichert.

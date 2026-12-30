@@ -24,11 +24,16 @@ var cloth := ShaderMaterial.new()
 var quality := 0
 var last := Vector2.INF
 var seats: Array = []
+var parked: Array = []       # nur tatsächlich eingeblendete Wagen
+var taken := {}              # leere Stellplätze dieser Runde
+var signs: Array[Label3D] = []
+var city_map
 var radius_sq := PackedFloat32Array()
 var search := 0
 
 
 func setup(city, q: int) -> void:
+	city_map = city
 	cloth.shader = preload("res://shaders/streets.gdshader")
 	for k in range(LIMITS[0].size()):
 		var mm := MultiMesh.new()
@@ -62,6 +67,13 @@ func setup(city, q: int) -> void:
 			if kind == 0 and int(r[4]) % 3 == 1:
 				kind = WAGON
 			_add(kind, Vector2(r[1], r[2]), r[3], int(r[4]))
+	# Am Start liegen die nächsten großen Parkplätze mehrere Straßen entfernt.
+	# Zusätzliche Stellplätze an freien Straßenrändern nahe dem Altmarkt.
+	_add(0, Vector2(-51.33, 63.22), 7.62718, 12)
+	_add(WAGON, Vector2(-8.70, 73.98), 7.63084, 19)
+	_add(0, Vector2(-35.38, 98.69), 4.55679, 32)
+	_add(WAGON, Vector2(-46.45, 96.65), 4.50418, 40)
+	_add(0, Vector2(23.35, 91.08), 4.49945, 8)
 	for s in city.data["signals"]:
 		_add(SIGNAL, Vector2(s[0],s[1]), s[2], 0)
 	for b in city.data["benches"]:
@@ -112,6 +124,9 @@ func refresh(pos: Vector3) -> void:
 		return
 	last = p
 	seats.clear()
+	parked.clear()
+	var sign_count := 0
+	var labelled := {}
 	var cell := Vector2i((p / CELL).floor())
 	var nearby: Array = []
 	for k in range(batches.size()):
@@ -123,6 +138,8 @@ func refresh(pos: Vector3) -> void:
 				continue
 			for r in group:
 				var k: int = r[0]
+				if (k == 0 or k == WAGON) and taken.has(r[1]):
+					continue
 				if p.distance_squared_to(r[1]) <= radius_sq[k]:
 					nearby[k].append(r)
 	for k in range(batches.size()):
@@ -139,9 +156,16 @@ func refresh(pos: Vector3) -> void:
 			if k == 3 and p.distance_squared_to(r[1]) < 72.0*72.0:
 				_terrace(xf, r[1])
 			if mm.use_colors:
+				parked.append(r)
 				mm.set_instance_color(i, Vehicles.CAR_COLS[t % Vehicles.CAR_COLS.size()])
 			elif k == SIGNAL:
 				var xy: Vector2 = r[1]
+				if sign_count < 12 and xy.distance_squared_to(p) < 105.0 * 105.0:
+					var street: String = city_map.street_at(xf.origin)
+					if street != "" and not labelled.has(street):
+						_sign(sign_count, xf, street)
+						labelled[street] = true
+						sign_count += 1
 				var phase := xy.x * 0.013 + xy.y * 0.007
 				if absf(sin(r[2])) > 0.7:
 					phase += 0.5
@@ -149,6 +173,45 @@ func refresh(pos: Vector3) -> void:
 			elif mm.use_custom_data:
 				mm.set_instance_custom_data(i, PALETTE[t % PALETTE.size()].srgb_to_linear())
 		mm.visible_instance_count = count
+	for i in range(sign_count, signs.size()):
+		signs[i].hide()
+
+
+func _sign(i: int, xf: Transform3D, street: String) -> void:
+	if signs.size() <= i:
+		var label := Label3D.new()
+		label.font = ThemeDB.fallback_font
+		label.font_size = 48
+		label.pixel_size = 0.0045
+		label.outline_size = 8
+		label.outline_modulate = Color("122440")
+		label.layers = 2
+		var board := MeshInstance3D.new()
+		board.mesh = BoxMesh.new()
+		board.layers = 2
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("124580")
+		board.material_override = material
+		board.position.z = -0.035
+		label.add_child(board)
+		add_child(label)
+		signs.append(label)
+	var sign := signs[i]
+	sign.text = street
+	var width := sign.font.get_string_size(street, HORIZONTAL_ALIGNMENT_LEFT, -1, sign.font_size).x * sign.pixel_size + 0.22
+	(sign.get_child(0).mesh as BoxMesh).size = Vector3(width, 0.39, 0.05)
+	sign.transform = xf.translated_local(Vector3(0, 3.71, -0.12)).rotated_local(Vector3.UP, PI)
+	sign.show()
+
+
+func take_car(p: Vector2) -> void:
+	taken[p] = true
+	last = Vector2.INF
+
+
+func reset_cars() -> void:
+	taken.clear()
+	last = Vector2.INF
 
 
 ## Gäste nur an sichtbaren Tischen. Derselbe Platz hat bei Rückkehr dieselben Gäste.

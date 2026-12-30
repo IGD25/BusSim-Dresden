@@ -65,7 +65,7 @@
 - Skript prüfen: `GODOT --headless --path godot --check-only --script race.gd`
 - Tests (ohne Grafik, Simulationszeit), jeweils `GODOT --headless --path godot -- <Schalter>`:
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
-  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster), `--test-belag`
+  - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster), `--test-belag`, `--test-freilauf` (aussteigen, Autos klauen, Werkstätten; `freilauf.gd`, `werkhoefe.gd`)
   - Schneller mit `--fixed-fps 60` vor `--path`, Ergebnis gleich. Mehrere Tests nebeneinander brauchen je ein eigenes `--speicher=ORDNER`.
   - Fahrerplätze aller Modelle: `GODOT --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite` (mit `--modelle=0,22` nur diese; mit Grafik auch Bilder nach `$BUSSIM_BILDER`). Straßenleben: `GODOT --headless --path godot --script res://test_streets.gd`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.

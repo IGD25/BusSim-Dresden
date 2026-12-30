@@ -40,6 +40,9 @@ var prev := -1                 # Stufe in der Vorschau, -1 = keine
 var prev_skin := ""
 var plaene := false
 var geplant := false           # Liste „Geplant“: vorgemerkte Teile mit Gesamtpreis
+var depot := false
+var donor_index := -1          # -1 zeigt die ausgebauten Teile
+var confirm_strip := false
 var details := false
 var ui: Control                # wird bei jedem Wechsel neu aufgebaut
 var linien: Control
@@ -77,6 +80,7 @@ func setup(m) -> void:
 
 ## Öffnen. teil: direkt in Menü 2 mit diesem Feld (z. B. nach der Probefahrt)
 func open(shop: bool, in_werkstatt := false, teil := "", stufe := -1, liste := false) -> void:
+	depot = false
 	from_shop = shop
 	visible = true
 	buehne.set_active(true)
@@ -107,7 +111,9 @@ func close() -> void:
 
 ## Esc: eine Ebene zurück. false = ganz schließen
 func back() -> bool:
-	if plaene or geplant:
+	if depot:
+		depot = false
+	elif plaene or geplant:
 		plaene = false
 		geplant = false
 	elif slot != "" or prev_skin != "":
@@ -124,7 +130,7 @@ func back() -> bool:
 
 
 func _process(_dt: float) -> void:
-	if visible and teile and slot == "" and seite < 4 and not plaene and not geplant:
+	if visible and not depot and teile and slot == "" and seite < 4 and not plaene and not geplant:
 		linien.queue_redraw()
 
 
@@ -138,6 +144,9 @@ func _neu() -> void:
 	felder.clear()
 	stats = null
 	linien.queue_redraw()
+	if depot:
+		_depot_view()
+		return
 	_modell()
 	_kopf()
 	if teile:
@@ -174,6 +183,8 @@ func _kopf() -> void:
 	_add(b, [0, 0, 0, 0], [16, 12, 256, 52])
 	if teile:
 		_add(Stil.button("Probefahrt", _probefahrt), [0, 0, 0, 0], [266, 12, 396, 52])
+	if not g.is_free():
+		_add(Stil.button("Garage  ·  %d" % main.acc["donors"].size(), open_depot), [0, 0, 0, 0], [408, 12, 572, 52])
 	var geld: Label = Stil.label(("Spielgeld: %s €" if g.is_free() else "Guthaben: %s €") % Stil.money(main.money), 20, Stil.GELB)
 	geld.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_add(geld, [1, 0, 1, 0], [-330, 16, -18, 48])
@@ -1018,3 +1029,114 @@ func _code_laden(text: String) -> void:
 	_nach_plan("Bauplan übernommen: %s" % Models.name_of(int(d["model"])), err)
 	main.save_now()
 	_neu()
+
+
+## Garage: Der Spender bleibt bis zur Entscheidung vollständig im Spielstand.
+func open_depot(index := 0) -> void:
+	if g.is_free():
+		return
+	depot = true
+	confirm_strip = false
+	donor_index = clampi(index, -1, main.acc["donors"].size() - 1)
+	_neu()
+
+
+func _depot_view() -> void:
+	var cars: Array = main.acc["donors"]
+	var stock: Array = main.acc["salvage"]
+	var current: int = main.acc["vehicle"]
+	_add(Stil.button("◀  Garage", back), [0,0,0,0], [16,12,240,54])
+	_add(Stil.button("Fertig", main._close_garage), [1,0,1,0], [-184,12,-16,54])
+	var left := Stil.panel()
+	_add(left, [0,0,0,1], [16,68,295,-16])
+	var menu := VBoxContainer.new()
+	left.add_child(menu)
+	menu.add_theme_constant_override("separation", 10)
+	menu.add_child(Stil.button("Teilelager  ·  %d" % stock.size(), open_depot.bind(-1), 2 if donor_index == -1 else 0))
+	menu.add_child(Stil.label("Eingelagerte Autos", 19))
+	var rows := _scroll_list(menu)
+	for i in range(cars.size()):
+		var title := "%02d   %s" % [i + 1, Models.name_of(cars[i]["model"])]
+		var row := Stil.button(title, open_depot.bind(i), 1 if donor_index == i else 0, 16)
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		rows.add_child(row)
+	menu.add_child(Stil.label("G zum Aussteigen und Klauen. Bring das Auto zum türkis markierten W und drücke dort T.", 15, Stil.GRAU, true))
+	var right := Stil.panel()
+	_add(right, [1,0,1,1], [-365,68,-16,-16])
+	var info := VBoxContainer.new()
+	right.add_child(info)
+	info.add_theme_constant_override("separation", 10)
+	buehne.shift = Vector2(-0.027, 0.02)
+	buehne.weit = 1.42
+	if donor_index == -1:
+		buehne.show_model(current, g.build(current), Skins.by_id(g.skin_of(current)))
+		info.add_child(Stil.label("Teile für " + g.name_of(current), 21, Stil.GELB, true))
+		info.add_child(Stil.label("Wähle ein Teil für die Vorschau in der Werkstatt. Der Einbau ist kostenlos.", 15, Stil.GRAU, true))
+		var items := _scroll_list(info)
+		for id in stock:
+			var key: String = id.get_slice(":", 0)
+			var lv := int(id.get_slice(":", 1))
+			var title: String = Tuning.part(key)["name"] + " · " + Tuning.item(key, lv)["name"]
+			var fits := Tuning.fits(current, key, lv)
+			var b := Stil.button(title if fits else title + " (passt nicht)", _preview_stock.bind(key, lv), 0, 14)
+			b.disabled = not fits
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			items.add_child(b)
+		if stock.is_empty():
+			items.add_child(Stil.label("Zerlege ein eingelagertes Auto, um seine Teile hier abzulegen.", 15, Stil.HELL, true))
+		return
+	var car: Dictionary = cars[donor_index]
+	var m: int = car["model"]
+	buehne.show_model(m, car["tuning"], car["skin"])
+	info.add_child(Stil.label(Models.name_of(m), 24, Stil.GELB))
+	info.add_child(Stil.label("Beim Zerlegen erhältst du", 16))
+	var parts := _scroll_list(info)
+	var contents: Dictionary = g.donor_parts(car)
+	for key in contents:
+		var lv: int = contents[key]
+		var owned := stock.has(g.tag(key, lv))
+		var title: String = Tuning.part(key)["name"] + " · " + Tuning.item(key, lv)["name"]
+		parts.add_child(Stil.label(title + ("  ✓" if owned else ""), 15, Stil.GRAU if owned else Stil.HELL, true))
+	if confirm_strip:
+		info.add_child(Stil.label("Der Wagen wird zerlegt. Du behältst seine Teile und kannst sie mehrmals verwenden.", 15, Stil.HELL, true))
+		info.add_child(Stil.button("Zerlegen bestätigen", _strip_car, 1))
+		info.add_child(Stil.button("Abbrechen", open_depot.bind(donor_index)))
+	else:
+		var owned: bool = g.owns_model(m)
+		info.add_child(Stil.label("Du besitzt dieses Modell schon." if owned else "Übernimm den Wagen in Serie oder zerlege ihn für die aufgeführten Teile.", 15, Stil.GRAU, true))
+		if not owned:
+			info.add_child(Stil.button("Als Serienwagen übernehmen", _keep_car, 1, 16))
+		info.add_child(Stil.button("Auto zerlegen", func(): confirm_strip = true; _neu(), 2))
+		info.add_child(Stil.button("Eingelagert lassen", back))
+
+
+func _scroll_list(parent: VBoxContainer) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 7)
+	scroll.add_child(list)
+	return list
+
+
+func _preview_stock(key: String, lv: int) -> void:
+	open(from_shop, true, key, lv)
+
+
+func _keep_car() -> void:
+	if g.keep_car(donor_index):
+		main.save_now()
+		open(from_shop, true)
+		main.toast("Dein %s ist bereit zum Umbauen." % g.name_of(model))
+
+
+func _strip_car() -> void:
+	if not confirm_strip:
+		return
+	var count: int = g.dismantle(donor_index)
+	main.save_now()
+	open_depot(-1)
+	main.toast("%d neue Teile im Lager" % count)
