@@ -2,6 +2,18 @@
 
 Stand 30.12.2026. Alle Daten sind aus 2026. Ausführliche Beschreibungen, Messwerte und Entscheidungen stehen im [Agenda-Archiv](Agenda_Archiv.md), die Haken-Liste in der [Testliste](Testliste.md).
 
+## Karte
+
+Gezeichnet aus den Spieldaten (Stand v41) mit `python tools/osm/karte_bild.py`. Anklicken öffnet das Bild groß. Kartendaten © OpenStreetMap-Mitwirkende, ODbL.
+
+**Ganze Spielwelt:** Straßen nach Belag, Buslinien, Werkstätten W1 bis W8, Tankstellen, Ladesäulen, Rennfelder 1 bis 9.
+
+[![Übersicht der Spielwelt](karte/uebersicht.png)](karte/uebersicht.png)
+
+**Innenstadt:** zusätzlich Straßennamen und Haltestellen.
+
+[![Karte der Innenstadt](karte/innenstadt.png)](karte/innenstadt.png)
+
 ## 1. Was wann entwickelt wurde
 
 | Datum | Version | Inhalt | Als EXE |
