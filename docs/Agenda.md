@@ -36,20 +36,23 @@ Gezeichnet aus den Spieldaten (Stand v41) mit `python tools/osm/karte_bild.py`. 
 
 ## 2. Was geplant ist
 
-| Thema | Inhalt | Wunsch oder Vorschlag | Aufwand |
-|---|---|---|---|
-| Farbstimmung | Warmer Abend, kühle Nacht, grauer Regen | Vorschlag, noch nicht bestätigt | S |
-| Echte Texturen | Putz, Sandstein, Ziegel, Asphalt (nur freie Texturen) | Vorschlag, noch nicht bestätigt | L |
-| Nitro im Rennen | Drei Flaschen nebeneinander, kommen nach 2 s wieder | Wunsch Kjell | S |
-| Tagezirkus | Host gibt Zeit und Wetter vor, Nachtrennen, Linienwahl mit Wartenden | Wunsch Kjell | L |
-| Geld auf der Linie | 20 € je Halt und 8 € je Fahrgast, mehr Wartende auf vollen Linien | Wunsch aus dem Baukasten-Plan | M |
-| Straßen Teil 2 | Gehwege nach OpenStreetMap, Abbiegepfeile, Schotterwege | Vorschlag | M |
-| Skin-Stufe „Meister“ | Vierte Stufe nach Gold und Diamant | Idee | S |
-| Bus-Details | Türen, Kollision am Gelenkbus-Anhänger | Offen aus Etappe 31 | M |
-| Linie 66 bis Nickern | Karte dafür vergrößern | Offen | M |
-| Fahrplan, Schaltung | Pünktlichkeit auf Linien, Gänge | Nicht entschieden | M |
+| Nr. | Thema | Inhalt | Wunsch oder Vorschlag | Aufwand |
+|---|---|---|---|---|
+| 1 | Farbstimmung | Warmer Abend, kühle Nacht, grauer Regen | Vorschlag, noch nicht bestätigt | S |
+| 2 | Echte Texturen | Putz, Sandstein, Ziegel, Asphalt (nur freie Texturen) | Vorschlag, noch nicht bestätigt | L |
+| 3 | Nitro im Rennen | Drei Flaschen nebeneinander, kommen nach 2 s wieder | Wunsch Kjell | S |
+| 4 | Tagezirkus | Host gibt Zeit und Wetter vor, Nachtrennen, Linienwahl mit Wartenden | Wunsch Kjell | L |
+| 5 | Geld auf der Linie | 20 € je Halt und 8 € je Fahrgast, mehr Wartende auf vollen Linien | Wunsch aus dem Baukasten-Plan | M |
+| 6 | Straßen Teil 2 | Gehwege nach OpenStreetMap, Abbiegepfeile, Schotterwege | Vorschlag | M |
+| 7 | Skin-Stufe „Meister“ | Vierte Stufe nach Gold und Diamant | Idee | S |
+| 8 | Bus-Details | Türen, Kollision am Gelenkbus-Anhänger | Offen aus Etappe 31 | M |
+| 9 | Linie 66 bis Nickern | Karte dafür vergrößern | Offen | M |
+| 10 | Fahrplan, Schaltung | Pünktlichkeit auf Linien, Gänge | Nicht entschieden | M |
+| 11 | Detailreiche Karte im Spiel | Die große Karte zeigt so viel wie die Bilder oben: Straßennamen, Belag, Haltestellen, Werkstätten, Tankstellen | Neue Idee Kjell, Umfang ist mein Vorschlag | M |
 
 S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
+
+Auftrag zum Beispiel: „Entwickle alles von 3 bis 5“. Die Nummern bleiben fest, neue Punkte kommen hinten dran, erledigte wandern mit ihrer Nummer nach Abschnitt 1.
 
 ## 3. Was getestet werden muss
 
@@ -74,10 +77,10 @@ Alles wurde bisher automatisch, ohne Grafikkarte und im LAN nur mit Bots auf ein
 
 | Nr. | Frage | Mein Vorschlag |
 |---|---|---|
-| 1 | Formelmotor im Bus abschwächen? Voll ausgebaut ist der Stadtbus schneller als der Formelwagen | Ja |
-| 2 | Dürfen PKW Buslinien fahren? | Nein, nur Busse (steht so im Balance-Plan) |
-| 3 | Wiegen Fahrgäste mit (ein voller Bus rund 4,5 t mehr)? | Ja |
-| 4 | Tagezirkus: eine Linie am Tag als Pflicht oder als Ziel mit Bonus? | Ziel mit Bonus |
+| E1 | Formelmotor im Bus abschwächen? Voll ausgebaut ist der Stadtbus schneller als der Formelwagen | Ja |
+| E2 | Dürfen PKW Buslinien fahren? | Nein, nur Busse (steht so im Balance-Plan) |
+| E3 | Wiegen Fahrgäste mit (ein voller Bus rund 4,5 t mehr)? | Ja |
+| E4 | Tagezirkus: eine Linie am Tag als Pflicht oder als Ziel mit Bonus? | Ziel mit Bonus |
 
 ## 5. Vorschläge (umgesetzt, noch nicht bestätigt)
 
