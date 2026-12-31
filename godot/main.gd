@@ -140,6 +140,7 @@ var bot_motor_broken := false  # Bots: Motor kaputt (wartet aufs Abschleppen)
 var tow_after := -1.0          # Bots: ab so vielen Sekunden jede Sekunde Z (abschleppen) versuchen
 var auto_accept := false     # Bots: Einladungen sofort annehmen
 var map_dirty := true
+var karte := preload("res://karte.gd").new()
 var map_drag := false
 var map_edit := 0               # Etappe 28: eigenes Rennen auf der Karte. 0 aus, 1 Start wählen, 2 Ziel wählen
 var map_edit_start := Vector2.ZERO
@@ -358,6 +359,7 @@ func _ready() -> void:
 	add_child(traffic)
 	traffic.build(city.data["roads"], CityScript.HALF_W)
 	belag.setup(city.data["roads"])
+	karte.setup(city.data["roads"], city.data["names"])
 	if not lite:
 		if city.data.has("trams"):
 			traffic.build_trams(city.data["trams"])
@@ -997,7 +999,8 @@ func _build_hud() -> void:
 	map_info.add_child(HSeparator.new())
 	for item in [["W    Werkstatt und Garage", yards.TEAL], ["●    Haltestelle", Color("8fbaff")],
 			["●    Nitro", Color("46e3ff")], ["■    Tankstelle", Color("ffaf49")],
-			["■    Ladesäule", Color("51de89")], ["◯    Organisiertes Rennen", Color("56c9ff")],
+			["■    Ladesäule", Color("51de89")], ["▬    Kopfsteinpflaster", Color("ee73cc")],
+			["▬    Betonpflaster", Color("f2d459")], ["◯    Organisiertes Rennen", Color("56c9ff")],
 			["◯    Illegales Rennen", Color("ff8170")], ["◯    Eigene Strecke", Color("65ef91")]]:
 		_label(map_info, 16, item[1]).text = item[0]
 	var mh := _label(big_root, 15, Color(0.9, 0.9, 0.9))
@@ -2323,6 +2326,8 @@ func _draw_big() -> void:
 	var box := Rect2(Vector2.ZERO, c.size)
 	var names := {}
 	var labels: Array[Rect2] = []
+	var halte: Array = []          # [Rechteck, Name]: wird nach den Straßennamen gezeichnet
+	karte.draw_belag(c, map_center, map_size)
 	if map_size <= 3300 and not lines.active and not race.is_racing():
 		for i in range(city.stop_pos.size()):
 			var point := _map_project(city.stop_pos[i])
@@ -2334,23 +2339,36 @@ func _draw_big() -> void:
 			var rect := Rect2(point + Vector2(6, -10), f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13))
 			if not box.encloses(rect) or labels.any(func(r: Rect2): return r.intersects(rect)):
 				continue
-			labels.append(rect.grow(14.0))
+			labels.append(rect.grow(14.0 if map_size > 1700 else 3.0))
 			names[title] = true
-			c.draw_string_outline(f, rect.position + Vector2(0, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, yards.INK)
-			c.draw_string(f, rect.position + Vector2(0, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+			halte.append([rect, title])
+	var frei: Array[Rect2] = labels.duplicate()      # Straßennamen nicht unter Werkstatt und Spieler legen
+	for wp in yards.road_points:
+		frei.append(Rect2(_map_project(wp) - Vector2(14, 14), Vector2(28, 28)))
+	frei.append(Rect2(_map_project(walk.player().position) - Vector2(14, 22), Vector2(56, 36)))
+	karte.draw_namen(c, f, map_center, map_size, frei)
+	for h in halte:
+		var hp: Vector2 = h[0].position + Vector2(0, 14)
+		c.draw_string_outline(f, hp, h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, yards.INK)
+		c.draw_string(f, hp, h[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	for p in city.stop_pos:
 		var v: Vector2 = _map_project(p)
 		if box.has_point(v):
 			c.draw_circle(v, 2.5 * zoom_k, Color(0.4, 0.65, 1.0))
 	for fo in fuel.orte:
 		var fv: Vector2 = _map_project(fo[0])
-		if box.has_point(fv) and (int(fo[1]) == 1) == fuel.strom:
-			var fc: Color = Color(0.2, 0.85, 0.45) if fuel.strom else Color(1.0, 0.6, 0.1)
-			var fr := Rect2(fv - Vector2(4.5, 6.0) * clampf(zoom_k, 1.0, 1.6), Vector2(9.0, 12.0) * clampf(zoom_k, 1.0, 1.6))
-			c.draw_rect(fr, fc)
-			c.draw_rect(fr, Color(1, 1, 1), false, 1.5)
+		if box.has_point(fv):
+			var el: bool = int(fo[1]) == 1
+			var meins: bool = el == fuel.strom
+			if not meins and map_size > 3300:
+				continue
+			var fc: Color = Color(0.2, 0.85, 0.45) if el else Color(1.0, 0.6, 0.1)
+			var gr: float = clampf(zoom_k, 1.0, 1.6) if meins else 0.75
+			var fr := Rect2(fv - Vector2(4.5, 6.0) * gr, Vector2(9.0, 12.0) * gr)
+			c.draw_rect(fr, fc if meins else Color(fc, 0.6))
+			c.draw_rect(fr, Color(1, 1, 1, 1.0 if meins else 0.6), false, 1.5)
 			if zoom_k > 1.2:
-				c.draw_string(f, fv + Vector2(8, 4), "Laden" if fuel.strom else "Tanken", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, fc.lightened(0.4))
+				c.draw_string(f, fv + Vector2(8, 4), "Laden" if el else "Tanken", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, fc.lightened(0.4))
 	for bp3 in pickups.all_spots():
 		var bv: Vector2 = _map_project(bp3)
 		if box.has_point(bv):

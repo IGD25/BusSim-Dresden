@@ -33,6 +33,7 @@ Gezeichnet aus den Spieldaten (Stand v41) mit `python tools/osm/karte_bild.py`. 
 | 23.12. | v39 | Teile vormerken, Menü „Geplant“ mit Gesamtpreis | ja |
 | 24.12. | v40 | Zu Fuß, Autos klauen, 8 Werkstätten, Garage, Teilelager | ja |
 | 30.12. | v41 | Kopfsteinpflaster und echte Straßenbreite, mit v40 zusammengeführt | ja |
+| 31.12. | nach v41 | Nr. 11, detailreiche Karte im Spiel: Straßennamen, Belag, beide Arten Tankstellen | noch nicht |
 
 ## 2. Was geplant ist
 
@@ -48,7 +49,6 @@ Gezeichnet aus den Spieldaten (Stand v41) mit `python tools/osm/karte_bild.py`. 
 | 8 | Bus-Details | Türen, Kollision am Gelenkbus-Anhänger | Offen aus Etappe 31 | M |
 | 9 | Linie 66 bis Nickern | Karte dafür vergrößern | Offen | M |
 | 10 | Fahrplan, Schaltung | Pünktlichkeit auf Linien, Gänge | Nicht entschieden | M |
-| 11 | Detailreiche Karte im Spiel | Die große Karte zeigt so viel wie die Bilder oben: Straßennamen, Belag, Haltestellen, Werkstätten, Tankstellen | Neue Idee Kjell, Umfang ist mein Vorschlag | M |
 
 S = eine Unterrichtsstunde, M = ein bis zwei Stunden, L = mehrere Abende.
 
@@ -72,6 +72,7 @@ Alles wurde bisher automatisch, ohne Grafikkarte und im LAN nur mit Bots auf ein
 | 3 | Buslinien | 61, 63, 85, 62, 66: Weg, Halte, Geld, Komfort | v41 | |
 | 3 | Fahrerplätze und Stadt | Anzeigen, Scheibenwischer, Gebäude, Marktstände | v41 | |
 | 2 | Kopfsteinpflaster | Rumpeln, Nässe, Flimmern, Straßenbreiten | v41 | |
+| 2 | Große Karte (M) | Namen lesbar, Farben verständlich, kein Ruckeln beim Ziehen und Zoomen | nach v41 | |
 
 ## 4. Offene Entscheidungen
 

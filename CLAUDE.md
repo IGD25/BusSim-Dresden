@@ -38,6 +38,7 @@
 | `godot/garage.gd` | Regeln für Besitz, Tausch, Kauf, Geplantes (`planned`), Baupläne, Skins, Freie Werkstatt (ohne Oberfläche) |
 | `godot/werkstatt.gd`, `hauptmenue.gd`, `showroom.gd`, `ui_stil.gd` | Fahrzeugwahl und Werkstatt, Hauptmenü, 3D-Bühne, gemeinsamer Stil. Klick-Test in `test_werkstatt.gd` |
 | `godot/belag.gd` | Belag unter dem Fahrzeug (Asphalt, Kopfstein-, Betonpflaster) aus `city.json`. Wirkung in `bus.gd` (`WET_COBBLE`, `_rumpeln`), `main.gd` (`COMFORT_COBBLE`), `sound.gd`. Test in `test_belag.gd` |
+| `godot/karte.gd` | Ebenen der großen Karte: Straßennamen und Belag (Zoomgrenzen oben in der Datei). Test: `--script res://test_karte.gd` |
 | `godot/fuel.gd` | Tank, Verbrauch, Tankstellen und Ladesäulen (`data/tankstellen.json` aus `tools/osm/fuel_build.py`) |
 | `godot/streets.gd`, `street_models.gd`, `platforms.gd` | Straßenleben: Stadtmobiliar, parkende Autos, Wartende (`data/streetlife.json` aus `tools/osm/streetlife.py`) |
 | `godot/city.gd` | Stadt laden: Kacheln (`data/chunks/*.glb`), Kollision, Bäume, Laternen, Haltestellen, Sichtweite |
@@ -67,7 +68,7 @@
   - `--test-fahrmodell`, `--test-schaden`, `--test-geld`, `--test-konto`, `--test-verkehr` (ohne GLB-Kacheln, auch mit `--auto` oder `--lite`), `--test-nitro`, `--test-flammen-netz`
   - `--test-lenkung`, `--test-sweetspot`, `--test-weg`, `--test-rennfelder`, `--test-linien`, `--test-steigung`, `--test-kamera`, `--test-drift`, `--test-bestenliste`, `--test-komfort`, `--test-tuning`, `--test-auftrag`, `--test-nitro-flaschen`, `--test-baukasten`, `--test-werkstatt` (Mausklicks im 1280 × 720 großen Fenster), `--test-belag`, `--test-freilauf` (aussteigen, Autos klauen, Werkstätten; `freilauf.gd`, `werkhoefe.gd`)
   - Schneller mit `--fixed-fps 60` vor `--path`, Ergebnis gleich. Mehrere Tests nebeneinander brauchen je ein eigenes `--speicher=ORDNER`.
-  - Fahrerplätze aller Modelle: `GODOT --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite` (mit `--modelle=0,22` nur diese; mit Grafik auch Bilder nach `$BUSSIM_BILDER`). Straßenleben: `GODOT --headless --path godot --script res://test_streets.gd`
+  - Fahrerplätze aller Modelle: `GODOT --headless --fixed-fps 60 --path godot --script "$PWD/tools/cockpit_check.gd" -- --start --bench=5000 --lite` (mit `--modelle=0,22` nur diese; mit Grafik auch Bilder nach `$BUSSIM_BILDER`). Straßenleben: `GODOT --headless --path godot --script res://test_streets.gd`. Kartenebenen: `GODOT --headless --path godot --script res://test_karte.gd`
   - `--flach`: Spiel ohne Höhen (Physik). Die Testfeld-Tests setzen das selbst, damit ihre Werte gleich bleiben.
 - EXE bauen (Export-Vorlagen 4.6.2 nötig): `GODOT --headless --path godot --export-release "Windows Desktop" ../out/BusSim_Dresden.exe`
 - EXE prüfen: `GODOT --headless --main-pack out/BusSim_Dresden.exe -- --test-geld`

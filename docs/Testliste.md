@@ -4,6 +4,13 @@ Stand 30.12.2026 · Version 41 für Windows x64.
 
 Die neue Spielwelt wurde mit Grafik unter macOS und mit zwei lokalen LAN-Clients geprüft. Die folgenden Punkte sind für den Praxistest unter Windows und im Schulnetz gedacht.
 
+## Neu nach Version 41: Detailreiche Karte (noch nicht in der EXE)
+
+- [ ] M drücken und nah heranzoomen. Stehen die Straßennamen an den richtigen Straßen und sind sie lesbar?
+- [ ] Sind Kopfsteinpflaster (pink) und Betonpflaster (gelb) dort eingefärbt, wo es beim Fahren rumpelt?
+- [ ] Sind die Tankstellen und Ladesäulen für das eigene Fahrzeug groß und die anderen klein und blass zu sehen?
+- [ ] Karte ziehen und zoomen. Bleibt das flüssig?
+
 ## Neu in Version 40: Aussteigen und Garage
 
 - [ ] In freier Fahrt am Altmarkt anhalten, G drücken und mit WASD zum nächsten weißen Punkt gehen. Mit Shift rennen, mit Q/E oder gedrückter rechter Maustaste umsehen. Bleibt der Bus stehen?
