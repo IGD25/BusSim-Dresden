@@ -33,7 +33,7 @@ Gezeichnet aus den Spieldaten (Stand v41) mit `python tools/osm/karte_bild.py`. 
 | 23.12. | v39 | Teile vormerken, Menü „Geplant“ mit Gesamtpreis | ja |
 | 24.12. | v40 | Zu Fuß, Autos klauen, 8 Werkstätten, Garage, Teilelager | ja |
 | 30.12. | v41 | Kopfsteinpflaster und echte Straßenbreite, mit v40 zusammengeführt | ja |
-| 31.12. | nach v41 | Nr. 11, detailreiche Karte im Spiel: Straßennamen, Belag, beide Arten Tankstellen | noch nicht |
+| 31.12. | v42 | Nr. 11, detailreiche Karte im Spiel: Straßennamen, Belag, beide Arten Tankstellen | ja |
 
 ## 2. Was geplant ist
 
@@ -60,19 +60,19 @@ Alles wurde bisher automatisch, ohne Grafikkarte und im LAN nur mit Bots auf ein
 
 | Rang | Was | Worauf achten | Welche Version | Ergebnis |
 |---|---|---|---|---|
-| 1 | Start am Schul-PC | EXE startet, Ladezeit, Meldung von Windows | v41 | |
-| 1 | Bildrate (F3) | Grafik Hoch, Ultra, Maximal; Tag und Nacht; voller Verkehr | v41 | |
-| 1 | LAN im Klassenraum | Alle finden sich, Firewall, flüssig bei vielen Spielern | v41 | |
-| 1 | Alter Spielstand | Geld, Fahrzeuge, Teile sind nach dem Update da | v41 | |
-| 2 | Aussteigen und Klauen | G, Route zur Werkstatt, Zerlegen, Teil einbauen, speichern | v41 | |
-| 2 | Werkstatt und „Geplant“ | Vormerken, Probefahrt, Gesamtpreis, kaufen | v41 | |
-| 2 | Fahrzeuge und Klassen | Fühlen sie sich verschieden an, ist eines zu stark | v41 | |
-| 2 | Rennen im LAN | Einladung, Klassen, Geisterstart, Nitro-Flaschen | v41 | |
-| 2 | Tanken und Laden | Zu oft oder zu selten, Säulen an sinnvollen Stellen | v41 | |
-| 3 | Buslinien | 61, 63, 85, 62, 66: Weg, Halte, Geld, Komfort | v41 | |
-| 3 | Fahrerplätze und Stadt | Anzeigen, Scheibenwischer, Gebäude, Marktstände | v41 | |
-| 2 | Kopfsteinpflaster | Rumpeln, Nässe, Flimmern, Straßenbreiten | v41 | |
-| 2 | Große Karte (M) | Namen lesbar, Farben verständlich, kein Ruckeln beim Ziehen und Zoomen | nach v41 | |
+| 1 | Start am Schul-PC | EXE startet, Ladezeit, Meldung von Windows | v42 | |
+| 1 | Bildrate (F3) | Grafik Hoch, Ultra, Maximal; Tag und Nacht; voller Verkehr | v42 | |
+| 1 | LAN im Klassenraum | Alle finden sich, Firewall, flüssig bei vielen Spielern | v42 | |
+| 1 | Alter Spielstand | Geld, Fahrzeuge, Teile sind nach dem Update da | v42 | |
+| 2 | Aussteigen und Klauen | G, Route zur Werkstatt, Zerlegen, Teil einbauen, speichern | v42 | |
+| 2 | Werkstatt und „Geplant“ | Vormerken, Probefahrt, Gesamtpreis, kaufen | v42 | |
+| 2 | Fahrzeuge und Klassen | Fühlen sie sich verschieden an, ist eines zu stark | v42 | |
+| 2 | Rennen im LAN | Einladung, Klassen, Geisterstart, Nitro-Flaschen | v42 | |
+| 2 | Tanken und Laden | Zu oft oder zu selten, Säulen an sinnvollen Stellen | v42 | |
+| 3 | Buslinien | 61, 63, 85, 62, 66: Weg, Halte, Geld, Komfort | v42 | |
+| 3 | Fahrerplätze und Stadt | Anzeigen, Scheibenwischer, Gebäude, Marktstände | v42 | |
+| 2 | Kopfsteinpflaster | Rumpeln, Nässe, Flimmern, Straßenbreiten | v42 | |
+| 2 | Große Karte (M) | Namen lesbar, Farben verständlich, kein Ruckeln beim Ziehen und Zoomen | v42 | |
 
 ## 4. Offene Entscheidungen
 

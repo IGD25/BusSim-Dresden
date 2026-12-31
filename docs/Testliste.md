@@ -1,10 +1,10 @@
 # Bus-Simulator Dresden · Testliste
 
-Stand 30.12.2026 · Version 41 für Windows x64.
+Stand 31.12.2026 · Version 42 für Windows x64.
 
 Die neue Spielwelt wurde mit Grafik unter macOS und mit zwei lokalen LAN-Clients geprüft. Die folgenden Punkte sind für den Praxistest unter Windows und im Schulnetz gedacht.
 
-## Neu nach Version 41: Detailreiche Karte (noch nicht in der EXE)
+## Neu in Version 42: Detailreiche Karte
 
 - [ ] M drücken und nah heranzoomen. Stehen die Straßennamen an den richtigen Straßen und sind sie lesbar?
 - [ ] Sind Kopfsteinpflaster (pink) und Betonpflaster (gelb) dort eingefärbt, wo es beim Fahren rumpelt?
